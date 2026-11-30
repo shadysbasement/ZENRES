@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
-	import Logo from '$design/components/Logo.svelte';
+	import Brand from '$lib/components/Brand.svelte';
 	import { magnetic, scrambleText, scrollToTarget, lockScroll } from '$design/motion';
 	import { NAV_LINKS } from '$lib/content';
 	import { ui } from '$lib/stores/ui.svelte';
@@ -46,7 +46,7 @@
 	<span class="progress" aria-hidden="true" style="transform:scaleX({progress})"></span>
 	<div class="container-wide inner">
 		<a href="/" class="brand" aria-label="ZENRES home" onclick={() => { ui.menuOpen = false; lockScroll(false); }}>
-			<Logo size={26} inverse={ui.menuOpen} />
+			<Brand size={24} inverse={ui.menuOpen} />
 		</a>
 
 		<nav class="links" aria-label="Primary">
@@ -269,7 +269,7 @@
 		right: 0;
 		bottom: -1px;
 		height: 2px;
-		background: linear-gradient(90deg, #6ab8ff, #a98fcf 60%, #cfa3f6);
+		background: #111111;
 		transform-origin: left;
 		opacity: 0;
 		transition: opacity 400ms var(--ease-out);

@@ -9,8 +9,8 @@
 			items: [
 				['Factory workspace', 'Production, inventory, finance and a factory twin with sample records.'],
 				['Carbon workspace', 'Activity capture, CBAM comparisons, XML previews and a calculation simulator.'],
-				['Trace & freight', 'Linked QR passports, route matching and proof-of-delivery previews.'],
-				['Buyer workspace', 'Supplier discovery, RFQ and importer portfolio previews.']
+				['Trace & freight', 'Linked QR passports, network matching and proof-of-delivery previews.'],
+				['Buyer workspace', 'Supplier discovery, RFQ and supplier-network portfolio previews.']
 			]
 		},
 		{
@@ -29,6 +29,8 @@
 			state: 'Not launched',
 			intro: 'These require operating processes, partners or verified production infrastructure before ZENRES can offer them to customers.',
 			items: [
+				['Export lifecycle automation', 'Costing & FOB quotes, T&A plans, inline/midline/final inspections, the compliance vault, auto-drafted shipping documents and payment, e-BRC and incentive tracking are the product direction shown on the homepage. They are being built in stages and are not in the demo workspace yet.'],
+				['FreightLink network re-dispatch', 'Matching a freed container to the next shipper’s load in the network is shown with sample corridors; live carrier and shipper onboarding is not open yet.'],
 				['Business verification', 'No live GSTIN, PAN, IEC or representative-verification workflow is connected.'],
 				['Payments and subscriptions', 'Prices are illustrative plan information; there is no checkout or live billing.'],
 				['Evidence storage', 'The demo does not upload documents to a secure evidence vault.'],

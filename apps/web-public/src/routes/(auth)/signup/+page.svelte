@@ -3,7 +3,7 @@
 	import SplitText from '$design/components/SplitText.svelte';
 	import { page } from '$app/state';
 	const plan = page.url.searchParams.get('plan');
-	const planName: Record<string, string> = { starter: 'MSME Starter', growth: 'MSME Growth', importer_hub: 'EU Importer Hub' };
+	const planName: Record<string, string> = { starter: 'MSME Starter', growth: 'MSME Growth', importer_hub: 'Export Enterprise' };
 </script>
 
 <svelte:head><title>Create your workspace — ZENRES</title></svelte:head>

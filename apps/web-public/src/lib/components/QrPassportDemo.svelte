@@ -27,7 +27,7 @@
 		qrSvg = await QR.toString(`${location.origin}/verify/c/${PASSPORT_DEMO.container.token}`, {
 			type: 'svg',
 			margin: 0,
-			color: { dark: '#0E1412', light: '#FFFFFF' },
+			color: { dark: '#111111', light: '#FFFFFF' },
 			errorCorrectionLevel: 'M'
 		});
 	});
@@ -172,12 +172,12 @@
 		letter-spacing: -0.02em;
 	}
 	.container-node .pill-emerald {
-		background: rgba(56, 184, 132, 0.14);
+		background: rgba(245, 245, 246, 0.1);
 		color: var(--vault-phosphor);
 	}
 	.route {
 		font-size: var(--fs-xs);
-		color: #b4c2bc;
+		color: #b9bcc2;
 	}
 	.token {
 		font-size: 10.5px;

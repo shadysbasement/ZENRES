@@ -27,11 +27,13 @@ test('gate route is noindex/no-store and renders the terminal', async ({ request
 });
 
 test('no client bundle references the gate path', async ({ page }) => {
-	const scripts: string[] = [];
-	page.on('response', async (res) => {
-		if (res.url().endsWith('.js')) scripts.push(await res.text());
+	// Collect every script body; await them all so late lazy chunks can't race page teardown.
+	const bodies: Promise<string>[] = [];
+	page.on('response', (res) => {
+		if (res.url().endsWith('.js')) bodies.push(res.text().catch(() => ''));
 	});
 	await page.goto('/');
 	await page.waitForLoadState('networkidle');
+	const scripts = await Promise.all(bodies);
 	expect(scripts.join('\n')).not.toContain('e2e-gate');
 });

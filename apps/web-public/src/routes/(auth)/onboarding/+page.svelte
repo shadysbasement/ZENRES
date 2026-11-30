@@ -4,12 +4,12 @@
 	import { TIERS } from '$lib/content';
 
 	const roles = [
-		{ value: 'msme', label: 'Indian MSME Manufacturer', body: 'Factories exporting CBAM goods to the EU.' },
-		{ value: 'eu_importer', label: 'EU Importer / Broker', body: 'Importers, brokers and trading houses managing suppliers.' },
-		{ value: 'transporter', label: 'Logistics Transporter', body: 'Carriers listing return capacity on FreightLink.' },
+		{ value: 'msme', label: 'Manufacturer & exporter', body: 'Factories exporting their own products, from first orders to full scale.' },
+		{ value: 'eu_importer', label: 'Importer / Buying agent', body: 'Importers, buying houses and agents sourcing from ZENRES suppliers.' },
+		{ value: 'transporter', label: 'Logistics Transporter', body: 'Carriers taking network loads through FreightLink.' },
 		{ value: 'buyer', label: 'International Buyer', body: 'Sourcing verified, carbon-transparent suppliers.' }
 	] as const;
-	const sectors = ['Steel', 'Aluminium', 'Cement', 'Fertilisers', 'Hydrogen', 'General Manufacturing'];
+	const sectors = ['Home décor & handicrafts', 'Metalware & lighting', 'Furniture', 'Textiles', 'Aluminium & steel', 'Industrial components', 'General Manufacturing'];
 	const countries = [
 		['IN', 'India'],
 		['DE', 'Germany'],
@@ -30,8 +30,8 @@
 	let orgName = $state('');
 	let country = $state(qp.get('role') === 'eu_importer' ? 'DE' : 'IN');
 	let taxId = $state('');
-	let sector = $state('Aluminium');
-	let plan = $state<string>(qp.get('plan') ?? (qp.get('role') === 'eu_importer' ? 'importer_hub' : 'growth'));
+	let sector = $state('Home décor & handicrafts');
+	let plan = $state<string>(qp.get('plan') ?? 'growth');
 	let sandbox = $state(true);
 	let busy = $state(false);
 	let error = $state('');
@@ -103,7 +103,7 @@
 				<div class="form">
 					<label class="field">
 						<span class="label">Organisation name</span>
-						<input class="input" bind:value={orgName} placeholder={role === 'eu_importer' ? 'Rhein Metall Import GmbH' : 'Deccan Alloy Works Pvt. Ltd.'} required />
+						<input class="input" bind:value={orgName} placeholder={role === 'eu_importer' ? 'Nordhaus Living Import GmbH' : 'Deccan Alloy Works Pvt. Ltd.'} required />
 					</label>
 					<div class="two">
 						<label class="field">
@@ -134,7 +134,7 @@
 						<label class="opt sel">
 							<input type="radio" checked />
 							<span class="radio" aria-hidden="true"></span>
-							<span><span class="opt-t">Free Transporter Registration</span><span class="opt-b">List return capacity, get verified and receive matched loads. Organic ranking never depends on payment.</span></span>
+							<span><span class="opt-t">Free Transporter Registration</span><span class="opt-b">List freed capacity, get verified and receive matched network loads. Organic ranking never depends on payment.</span></span>
 							<span class="price mono">$0</span>
 						</label>
 					{:else}

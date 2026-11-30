@@ -1,6 +1,8 @@
 <script lang="ts">
 	import '$design/styles/fonts.css';
 	import '$design/styles/tokens.css';
+	import '@fontsource-variable/manrope';
+	import '@fontsource/michroma/400.css';
 	import '../app.css';
 	import { onMount } from 'svelte';
 	import { onNavigate } from '$app/navigation';

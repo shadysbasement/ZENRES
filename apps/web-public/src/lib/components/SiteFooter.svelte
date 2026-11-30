@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Logo from '$design/components/Logo.svelte';
+	import Brand from '$lib/components/Brand.svelte';
 	import { reveal, magnetic } from '$design/motion';
 	import SplitText from '$design/components/SplitText.svelte';
 	import { DISCLAIMERS } from '$lib/content';
@@ -7,9 +7,9 @@
 	let { legalAvailable = false }: { legalAvailable?: boolean } = $props();
 
 	const columns = [
-		{ title: 'Platform', links: [['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#cbam'], ['ZENRES Trace', '/#traceability'], ['ZENRES Connect', '/#platform']] },
-		{ title: 'Logistics', links: [['FreightLink', '/freightlink'], ['Delhi ↔ Mumbai', '/freightlink#corridors'], ['Ludhiana ↔ Delhi', '/freightlink#corridors'], ['Free carrier onboarding', '/signup?role=transporter']] },
-		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['EU Importer Hub', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
+		{ title: 'Export OS', links: [['The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
+		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Free carrier onboarding', '/signup?role=transporter']] },
+		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
 		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', '/signup'], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
 	];
 
@@ -31,15 +31,14 @@
 <footer class="footer">
 	<section class="cta container-wide">
 		<div class="cta-inner">
-			<span class="eyebrow" use:reveal>(Next step)</span>
-			<SplitText
-				tag="h2"
-				class="cta-title"
-				lines={[[{ text: 'Be ready before your' }], [{ text: 'EU importer asks.', serif: true }]]}
-			/>
-			<div class="cta-actions" use:reveal={{ delay: 200 }}>
-				<span use:magnetic><a href="/signup" class="btn btn-primary btn-lg" data-cursor="Start">Create Workspace <span class="arrow">→</span></a></span>
-				<a href="/pricing" class="btn btn-lg">Compare plans</a>
+			<span use:reveal><svg class="cta-mark" viewBox="-2 -2 104 104" aria-hidden="true">
+				<polygon points="2.5,2.5 76,2.5 2.5,76" fill="#f5f5f6" stroke="#f5f5f6" stroke-width="5" stroke-linejoin="round" />
+				<polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="5" stroke-linejoin="round" />
+			</svg></span>
+			<SplitText tag="h2" class="cta-title" lines={[[{ text: 'From CAD to cash.' }], [{ text: 'Automated.', accent: true }]]} />
+			<div class="cta-actions on-dark" use:reveal={{ delay: 200 }}>
+				<span use:magnetic><a href="/signup" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
+				<a href="/pricing" class="btn btn-outline btn-lg">Compare plans</a>
 			</div>
 		</div>
 	</section>
@@ -47,8 +46,8 @@
 	<div class="container-wide">
 		<div class="cols">
 			<div class="brandcol">
-				<Logo size={28} inverse />
-				<p>Zero Emission Vision, Responsible Advancement. CBAM evidence, dual-QR traceability and return freight for Indian manufacturers and the EU importers who buy from them.</p>
+				<Brand size={26} inverse />
+				<p>The export operating system for Indian manufacturers — costing, production, quality, compliance, shipping and payment, from CAD to cash.</p>
 			</div>
 			{#each columns as col (col.title)}
 				<div class="col">
@@ -83,9 +82,9 @@
 
 <style>
 	.footer {
-		background: var(--obsidian);
-		color: #a9b6b0;
-		margin-top: 120px;
+		background: #0e0e0f;
+		color: #8a8f98;
+		margin-top: 0;
 		overflow: hidden;
 	}
 	.cta {
@@ -97,18 +96,19 @@
 		flex-direction: column;
 		gap: 28px;
 	}
-	.cta .eyebrow {
-		color: var(--vault-phosphor);
-	}
 	:global(.cta-title) {
 		color: var(--ink-inverse) !important;
 		font-size: var(--fs-display);
-		font-weight: 500;
-		letter-spacing: var(--tracking-display);
-		line-height: 0.98;
+		font-weight: 700;
+		letter-spacing: -0.06em;
+		line-height: 0.95;
 	}
-	:global(.cta-title .serif) {
-		color: var(--vault-phosphor);
+	:global(.cta-title .accent) {
+		color: #8a8f98 !important;
+	}
+	.cta-mark {
+		width: 56px;
+		height: 56px;
 	}
 	.cta-actions {
 		display: flex;
@@ -147,7 +147,7 @@
 	}
 	.col a {
 		font-size: var(--fs-sm);
-		color: #d4ddd9;
+		color: #dcdce0;
 	}
 	.notes {
 		display: grid;
@@ -157,7 +157,7 @@
 		border-top: 1px solid var(--obsidian-line);
 		font-size: var(--fs-xs);
 		line-height: 1.6;
-		color: #7f8f88;
+		color: #6b6f77;
 	}
 	.notes .mono {
 		color: var(--vault-phosphor);
@@ -185,7 +185,7 @@
 		padding-block: 22px 28px;
 		border-top: 1px solid var(--obsidian-line);
 		font-size: var(--fs-xs);
-		color: #6c7b75;
+		color: #6b6f77;
 	}
 	.build {
 		font-family: var(--font-mono);
@@ -193,7 +193,7 @@
 		user-select: none;
 	}
 	.legal-links { display: flex; flex-wrap: wrap; gap: 10px 20px; padding-bottom: 26px; font-size: 12px; }
-	.legal-links a { color: #c9d5d4; }
+	.legal-links a { color: #b9bcc2; }
 	.legal-links a:hover { color: #fff; }
 	@media (max-width: 1024px) {
 		.cols {

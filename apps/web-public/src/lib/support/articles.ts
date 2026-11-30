@@ -31,7 +31,7 @@ export const articles: SupportArticle[] = [
 	{
 		id: 'freight', category: 'Logistics',
 		title: { en: 'Managing shipments and logistics', hi: 'शिपमेंट और लॉजिस्टिक्स का प्रबंधन' },
-		answer: { en: 'FreightLink demonstrates return-load matching, shipment milestones and proof-of-delivery flows. These are sample workspace records today. Transport is priced separately from a ZENRES subscription.', hi: 'FreightLink वापसी लोड मिलान, शिपमेंट चरण और डिलीवरी प्रमाण के उदाहरण दिखाता है। अभी वर्कस्पेस में नमूना रिकॉर्ड हैं। परिवहन शुल्क सदस्यता से अलग है।' },
+		answer: { en: 'FreightLink demonstrates network re-dispatch of freed containers, shipment milestones and proof-of-delivery flows. These are sample workspace records today. Transport is priced separately from a ZENRES subscription.', hi: 'FreightLink खाली कंटेनर के नेटवर्क पुनः-प्रेषण, शिपमेंट चरण और डिलीवरी प्रमाण के उदाहरण दिखाता है। अभी वर्कस्पेस में नमूना रिकॉर्ड हैं। परिवहन शुल्क सदस्यता से अलग है।' },
 		keywords: ['freight', 'shipment', 'logistics', 'transport', 'truck', 'delivery']
 	},
 	{
@@ -43,7 +43,7 @@ export const articles: SupportArticle[] = [
 	{
 		id: 'billing', category: 'Account',
 		title: { en: 'Billing and subscriptions', hi: 'बिलिंग और सदस्यता' },
-		answer: { en: 'The current public pricing is $99/month for MSME Starter, $249/month for MSME Growth and $499/month for EU Importer Hub, excluding applicable taxes. Billing is not yet active in the demo workspace. Contact the team through a support ticket for an account-specific question.', hi: 'वर्तमान सार्वजनिक मूल्य MSME Starter के लिए $99/माह, Growth के लिए $249/माह और EU Importer Hub के लिए $499/माह हैं; लागू कर अलग हैं। डेमो वर्कस्पेस में बिलिंग अभी सक्रिय नहीं है।' },
+		answer: { en: 'The current public pricing is $99/month for MSME Starter, $249/month for MSME Growth and $499/month for Export Enterprise (large-scale exporters), excluding applicable taxes. Billing is not yet active in the demo workspace. Contact the team through a support ticket for an account-specific question.', hi: 'वर्तमान सार्वजनिक मूल्य MSME Starter के लिए $99/माह, Growth के लिए $249/माह और Export Enterprise (बड़े निर्यातकों) के लिए $499/माह हैं; लागू कर अलग हैं। डेमो वर्कस्पेस में बिलिंग अभी सक्रिय नहीं है।' },
 		keywords: ['billing', 'price', 'subscription', 'plan', 'payment']
 	},
 	{

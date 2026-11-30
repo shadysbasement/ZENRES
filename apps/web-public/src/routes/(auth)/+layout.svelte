@@ -1,5 +1,5 @@
 <script lang="ts">
-	import Logo from '$design/components/Logo.svelte';
+	import Brand from '$lib/components/Brand.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 
 	let { children, data } = $props();
@@ -16,7 +16,7 @@
 <div class="auth">
 	<aside class="spec" aria-label="Security specification">
 		<div class="spec-grid" aria-hidden="true">{#each Array(8) as _, i (i)}<span style="--i:{i}"></span>{/each}</div>
-		<a href="/" class="brand"><Logo size={26} inverse /></a>
+		<a href="/" class="brand"><Brand size={24} inverse /></a>
 		<div class="spec-body">
 			<span class="eyebrow">Security specification</span>
 			<SplitText tag="p" class="spec-title" lines={[[{ text: 'Your factory data,' }], [{ text: 'isolated by design.', serif: true }]]} />
@@ -30,7 +30,7 @@
 	</aside>
 	<main class="pane">
 		<div class="pane-top">
-			<a href="/" class="mobile-brand"><Logo size={22} /></a>
+			<a href="/" class="mobile-brand"><Brand size={22} /></a>
 			<a href="/" class="back link-u">← Back to ZENRES</a>
 		</div>
 		<div class="pane-body">{@render children()}</div>
@@ -49,7 +49,7 @@
 		top: 0;
 		height: 100dvh;
 		background: var(--obsidian);
-		color: #a9b6b0;
+		color: #8f8f8f;
 		padding: 36px clamp(28px, 4vw, 56px);
 		display: flex;
 		flex-direction: column;

@@ -72,7 +72,7 @@
 					</p>
 					<p class="segment">{tier.segment}</p>
 					<a href="/signup?plan={tier.id}" class="btn {tier.flagship ? 'btn-primary' : 'btn-dark'} btn-lg cta" data-cursor="Select">
-						{tier.id === 'importer_hub' ? 'Open Importer Hub' : 'Start with ' + tier.name.replace('MSME ', '')}
+						{'Start with ' + tier.name.replace('MSME ', '').replace('Export ', '')}
 						<span class="arrow">→</span>
 					</a>
 					<ul role="list" class="feats">
@@ -156,7 +156,7 @@
 		content: '';
 		position: absolute;
 		inset: 0;
-		background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(20, 83, 60, 0.06), transparent 60%);
+		background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(17, 17, 17, 0.04), transparent 60%);
 		opacity: 0;
 		transition: opacity 400ms;
 		pointer-events: none;
@@ -167,10 +167,10 @@
 	.flagship .tier-inner {
 		background: var(--obsidian);
 		border-color: var(--obsidian);
-		color: #b9c6c0;
+		color: #b9bcc2;
 	}
 	.flagship .tier-inner::before {
-		background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(56, 184, 132, 0.14), transparent 60%);
+		background: radial-gradient(420px circle at var(--mx, 50%) var(--my, 0%), rgba(245, 245, 246, 0.1), transparent 60%);
 	}
 	.flagship h3,
 	.flagship .amount {
@@ -180,7 +180,7 @@
 		color: var(--vault-dim);
 	}
 	.flagship .pill-emerald {
-		background: rgba(56, 184, 132, 0.14);
+		background: rgba(245, 245, 246, 0.1);
 		color: var(--vault-phosphor);
 	}
 	.tier-head {
@@ -252,7 +252,7 @@
 		color: var(--ink-primary);
 	}
 	.flagship .feats li {
-		color: #dfe7e3;
+		color: #e6e6e7;
 	}
 	.tick {
 		width: 14px;
@@ -265,7 +265,7 @@
 			center no-repeat;
 	}
 	.flagship .tick {
-		background-color: rgba(56, 184, 132, 0.16);
+		background-color: rgba(245, 245, 246, 0.12);
 		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='8' height='6' fill='none'%3E%3Cpath stroke='%2338B884' stroke-width='1.5' d='m1 3 2 2 4-4'/%3E%3C/svg%3E");
 	}
 	.addon {

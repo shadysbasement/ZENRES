@@ -6,7 +6,7 @@
 	import { DISCLAIMERS } from '$lib/content';
 
 	const onboarding = [
-		['Business identity', 'Legal name, GSTIN, contact person and service corridors.'],
+		['Business identity', 'Legal name, GSTIN, contact person and the regions you operate in.'],
 		['Vehicle registration (RC)', 'Registration number, vehicle type and rated payload per truck.'],
 		['Insurance & permits', 'Valid insurance, national and state permits with expiry tracking.'],
 		['Document verification', 'A checklist reviewed by ZENRES — the verified badge is never for sale.']
@@ -20,23 +20,23 @@
 </script>
 
 <svelte:head>
-	<title>FreightLink — Return-load backhaul matching · ZENRES</title>
-	<meta name="description" content="FreightLink matches empty return truck capacity to load demand on Delhi–Mumbai and Ludhiana–Delhi corridors, with QR pickup and digital POD." />
+	<title>FreightLink — The ZENRES logistics network · ZENRES</title>
+	<meta name="description" content="Once your consignment is delivered, FreightLink re-dispatches the freed container to the next shipper’s load in the ZENRES network — no empty runs back to base, with QR pickup and digital POD." />
 </svelte:head>
 
 <section class="hero container-wide">
-	<span class="eyebrow" use:reveal>FreightLink — ZENRES Trace</span>
-	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Every return leg' }], [{ text: 'is a load waiting', serif: true }], [{ text: 'to be matched.', serif: true, accent: true }]]} />
+	<span class="eyebrow" use:reveal>FreightLink — the ZENRES network</span>
+	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Delivered is not' }], [{ text: 'the end of the road.' }], [{ text: 'No empty kilometres.', accent: true }]]} />
 	<div class="hero-row">
-		<p class="lede" use:reveal={{ delay: 200 }}>Transporters list empty return capacity for free. Shippers post load demand on the same corridor. ZENRES’s deterministic matcher applies hard filters first, then ranks by detour, availability, quote and reliability.</p>
+		<p class="lede" use:reveal={{ delay: 200 }}>When your consignment is delivered, the container is free — but it doesn’t drive home empty. FreightLink releases that capacity to the ZENRES network, where the next shipper near the drop point books it for their own load, to wherever it’s going. Hard filters first, then ranked by pickup detour, availability, quote and reliability.</p>
 		<div class="ctas" use:reveal={{ delay: 300 }}>
 			<span use:magnetic><a class="btn btn-primary btn-lg" href="/signup?role=transporter">Register as transporter — free</a></span>
 			<a class="btn btn-lg" href="/signup?plan=growth">Ship with FreightLink</a>
 		</div>
 	</div>
 	<dl class="stats">
-		<div use:reveal><dt class="eyebrow">Pilot corridors</dt><dd><CountUp value={2} /></dd></div>
-		<div use:reveal={{ delay: 80 }}><dt class="eyebrow">Journey stages</dt><dd><CountUp value={8} /></dd></div>
+		<div use:reveal><dt class="eyebrow">Pilot lanes</dt><dd><CountUp value={2} /></dd></div>
+		<div use:reveal={{ delay: 80 }}><dt class="eyebrow">Network stages</dt><dd><CountUp value={8} /></dd></div>
 		<div use:reveal={{ delay: 160 }}><dt class="eyebrow">Carrier registration</dt><dd class="num">$0</dd></div>
 		<div use:reveal={{ delay: 240 }}><dt class="eyebrow">Illustrative commission</dt><dd><CountUp value={2} suffix="%" /></dd></div>
 	</dl>

@@ -16,7 +16,7 @@
 
 	// Schematic geometry (not a geographic map): cities placed relative to each other.
 	const outD = $derived(curve(c.from, c.to, 1));
-	const retD = $derived(curve(c.to, c.from, 1));
+	const retD = $derived(curve(c.to, c.next, -1)); // freed container → next shipper in the network
 
 	function curve(a: { x: number; y: number }, b: { x: number; y: number }, side: number) {
 		const mx = (a.x + b.x) / 2;
@@ -106,7 +106,7 @@
 				</defs>
 				<rect width="420" height="400" fill="url(#fc-grid)" />
 				{#each cities as city (city.code)}
-					{@const onRoute = city.code === c.from.code || city.code === c.to.code}
+					{@const onRoute = city.code === c.from.code || city.code === c.to.code || city.code === c.next.code}
 					<g transform="translate({city.x} {city.y})" class="city" class:on={onRoute}>
 						<circle r={onRoute ? 6 : 3} />
 						<text x="12" y="4">{city.code}<tspan class="cname"> {city.name}</tspan></text>
@@ -122,8 +122,8 @@
 				</g>
 			</svg>
 			<div class="legend mono">
-				<span><i class="k k-out"></i>Outbound loaded</span>
-				<span><i class="k k-ret"></i>{matchedVisible ? 'Return matched' : 'Return (empty)'}</span>
+				<span><i class="k k-out"></i>Your shipment</span>
+				<span><i class="k k-ret"></i>{matchedVisible ? 'Re-dispatched to the network' : 'Freed capacity'}</span>
 				<span class="muted">Schematic — not to scale</span>
 			</div>
 		</div>
@@ -151,13 +151,14 @@
 			<div class="facts">
 				<div><span class="eyebrow">Distance</span><span class="num">{c.km.toLocaleString('en-US')} km</span></div>
 				<div><span class="eyebrow">Vehicle</span><span>{c.vehicle}</span></div>
-				<div><span class="eyebrow">Outbound</span><span>{c.outbound}</span></div>
-				<div><span class="eyebrow">Return cargo</span><span class:muted={!matchedVisible}>{matchedVisible ? c.returnCargo : 'Awaiting match'}</span></div>
+				<div><span class="eyebrow">Your shipment</span><span>{c.outbound}</span></div>
+				<div><span class="eyebrow">Next network load</span><span class:muted={!matchedVisible}>{matchedVisible ? c.networkLoad : 'Matching in the network…'}</span></div>
 			</div>
 
 			<div class="calc card">
-				<div class="calc-row"><span>Baseline (empty return + separate trip)</span><span class="num">{c.baselineFuelL} L</span></div>
-				<div class="calc-row"><span>Matched backhaul journey</span><span class="num">{c.matchedFuelL} L</span></div>
+				<div class="calc-row"><span>Empty run back to base, avoided</span><span class="num">{c.emptyKmAvoided.toLocaleString('en-US')} km</span></div>
+				<div class="calc-row"><span>Detour to the next network pickup</span><span class="num">{c.pickupKm} km</span></div>
+				<div class="calc-row"><span>Fuel: separate trips vs re-dispatched</span><span class="num">{c.baselineFuelL} L → {c.matchedFuelL} L</span></div>
 				<div class="calc-row total"><span>Illustrative avoided fuel</span><span class="num">{saved} L ≈ {Math.round(saved * DIESEL_KG_CO2_PER_L)} kg CO₂</span></div>
 				<p class="fine">{DISCLAIMERS.freight}</p>
 			</div>

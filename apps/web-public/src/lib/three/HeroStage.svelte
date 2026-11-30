@@ -12,35 +12,35 @@
 	const HOTSPOTS: Record<HotspotId, { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string }> = {
 		factory: {
 			n: '01',
-			pillar: 'ZENRES Business · Carbon',
-			title: 'Your plant, measured',
-			body: 'Tally vouchers, meters and floor sheets stream into Scope 1 & 2 accounting — every figure labelled Measured, Supplier-Reported or Estimated.',
-			stat: ['5.50', 'tCO₂e/t measured vs 7.9 default'],
-			href: '#cbam'
+			pillar: 'Costing · Production · QC',
+			title: 'Your plant, on autopilot',
+			body: 'Quotes, T&A plans and three-tier inspections run from the records you already keep in Tally and on the floor.',
+			stat: ['3', 'inspections per order — inline, midline, final'],
+			href: '#lifecycle'
 		},
 		container: {
 			n: '02',
-			pillar: 'ZENRES Trace',
-			title: 'A passport for every batch',
-			body: 'Container ZV-001 links batches A-101 to A-103. Buyers scan once and see only what their role permits.',
-			stat: ['3', 'batches linked · hash-anchored'],
-			href: '#traceability'
+			pillar: 'Compliance · Documents',
+			title: 'Paperwork that files itself',
+			body: 'Invoice, packing list, e-way bill and shipping bill are drafted from one order — and every batch carries a QR passport.',
+			stat: ['28', 'documents per shipment, handled'],
+			href: '#lifecycle'
 		},
 		freight: {
 			n: '03',
-			pillar: 'FreightLink',
-			title: 'No more empty return trips',
-			body: 'Return capacity on Delhi ↔ Mumbai is matched to load demand with hard filters first — and never auto-booked.',
-			stat: ['−40 L', 'illustrative fuel avoided per trip'],
+			pillar: 'FreightLink network',
+			title: 'No empty kilometres',
+			body: 'Once your consignment is delivered, the freed container is re-dispatched to the next shipper’s load in the ZENRES network.',
+			stat: ['0', 'empty runs back to base'],
 			href: '#freightlink'
 		},
 		port: {
 			n: '04',
-			pillar: 'ZENRES Connect',
-			title: 'Discoverable to EU buyers',
-			body: 'Carbon-enriched catalogues and Registry-ready XML go out with every shipment your importer files.',
-			stat: ['15–500', 'suppliers per Importer Hub'],
-			href: '#platform'
+			pillar: 'Shipping · Payment',
+			title: 'From port to paid',
+			body: 'FOB on board, B/L held until funds land, then e-BRC, RoDTEP and drawback filed — the cycle closes itself.',
+			stat: ['$51,456', 'realised, loop closed'],
+			href: '#lifecycle'
 		}
 	};
 
@@ -89,10 +89,10 @@
 			<div class="fallback">
 				<svg viewBox="0 0 400 300" aria-hidden="true">
 					<defs>
-						<linearGradient id="hs-g" x1="0" x2="1"><stop offset="0" stop-color="#a4d4f7" /><stop offset="1" stop-color="#cbb5ed" /></linearGradient>
+						<linearGradient id="hs-g" x1="0" x2="1"><stop offset="0" stop-color="#dcdce0" /><stop offset="1" stop-color="#b9bcc2" /></linearGradient>
 					</defs>
-					<path d="M40 200 L200 110 L360 200 L200 290 Z" fill="#f5f8fd" stroke="#dfe7f2" />
-					<path d="M90 190 L170 145 L230 178 L150 223 Z" fill="#fbfcff" stroke="#e4ebf5" />
+					<path d="M40 200 L200 110 L360 200 L200 290 Z" fill="#f4f4f3" stroke="#e2e2e1" />
+					<path d="M90 190 L170 145 L230 178 L150 223 Z" fill="#fafafa" stroke="#e6e6e6" />
 					<rect x="230" y="190" width="60" height="26" rx="5" fill="url(#hs-g)" />
 				</svg>
 			</div>
@@ -156,8 +156,8 @@
 		inset: 8% 4% 10% 6%;
 		border-radius: 50%;
 		background:
-			radial-gradient(closest-side at 38% 46%, rgba(164, 212, 247, 0.55), transparent 70%),
-			radial-gradient(closest-side at 66% 58%, rgba(203, 181, 237, 0.5), transparent 72%);
+			radial-gradient(closest-side at 38% 46%, rgba(220, 220, 224, 0.55), transparent 70%),
+			radial-gradient(closest-side at 66% 58%, rgba(200, 201, 206, 0.35), transparent 72%);
 		filter: blur(20px);
 		pointer-events: none;
 		animation: aura 12s ease-in-out infinite alternate;
@@ -241,7 +241,7 @@
 		border-radius: 999px;
 		background: rgba(252, 253, 255, 0.62);
 		border: 1px solid rgba(255, 255, 255, 0.9);
-		box-shadow: 0 10px 30px -16px rgba(67, 92, 140, 0.45);
+		box-shadow: 0 10px 30px -16px rgba(17, 17, 17, 0.45);
 		backdrop-filter: blur(14px) saturate(1.4);
 		-webkit-backdrop-filter: blur(14px) saturate(1.4);
 	}
@@ -272,11 +272,11 @@
 	.legend button[aria-selected='true'] {
 		background: #fff;
 		color: var(--ink-primary);
-		box-shadow: 0 2px 10px -4px rgba(67, 92, 140, 0.4);
+		box-shadow: 0 2px 10px -4px rgba(17, 17, 17, 0.4);
 	}
 	.legend button[aria-selected='true'] .n {
-		background: linear-gradient(135deg, #a4d4f7, #cbb5ed);
-		color: #32435c;
+		background: #111111;
+		color: #f5f5f6;
 	}
 	.info {
 		position: absolute;
@@ -287,7 +287,7 @@
 		border-radius: var(--radius-md);
 		background: rgba(252, 253, 255, 0.72);
 		border: 1px solid rgba(255, 255, 255, 0.95);
-		box-shadow: 0 24px 60px -28px rgba(67, 92, 140, 0.55);
+		box-shadow: 0 24px 60px -28px rgba(17, 17, 17, 0.55);
 		backdrop-filter: blur(18px) saturate(1.5);
 		-webkit-backdrop-filter: blur(18px) saturate(1.5);
 		display: flex;
@@ -314,7 +314,7 @@
 		align-items: baseline;
 		gap: 8px;
 		padding-top: 8px;
-		border-top: 1px solid rgba(189, 203, 220, 0.5);
+		border-top: 1px solid rgba(201, 202, 207, 0.6);
 		font-size: 11.5px;
 		color: var(--ink-muted);
 	}

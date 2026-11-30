@@ -73,7 +73,7 @@
 {#if mode === 'flat'}
 	<JourneyStrip />
 {:else}
-	<section class="j3d" bind:this={section} aria-labelledby="journey3d-title" style="--steps:{JOURNEY.length}">
+	<section class="j3d on-dark" id="lifecycle" bind:this={section} aria-labelledby="journey3d-title" style="--steps:{JOURNEY.length}">
 		<div class="pin">
 			<div class="scene" aria-hidden="true">
 				{#if Canvas && Scene}
@@ -86,8 +86,8 @@
 
 			<header class="container-wide head">
 				<div>
-					<span class="eyebrow" use:reveal><span class="idx">(03)</span> — End-to-end customer journey</span>
-					<h2 id="journey3d-title" use:reveal={{ delay: 80 }}>From a Tally voucher <span class="accent">to a CBAM submission.</span></h2>
+					<span class="eyebrow" use:reveal><span class="idx">02</span> — The export lifecycle</span>
+					<h2 id="journey3d-title" use:reveal={{ delay: 80 }}>From CAD sign-off <span class="accent">to cash in the bank.</span></h2>
 				</div>
 				<div class="counter" aria-hidden="true">
 					<span class="cur">{String(step + 1).padStart(2, '0')}</span><span class="of">/ 08</span>
@@ -143,8 +143,8 @@
 		inset: 0;
 		pointer-events: none;
 		background:
-			linear-gradient(180deg, var(--surface-canvas) 0%, transparent 26%, transparent 70%, var(--surface-canvas) 100%),
-			linear-gradient(90deg, rgba(227, 234, 242, 0.85) 0%, transparent 32%);
+			linear-gradient(180deg, #0e0e0f 0%, transparent 26%, transparent 70%, #0e0e0f 100%),
+			linear-gradient(90deg, rgba(14, 14, 15, 0.9) 0%, transparent 34%);
 	}
 	.head {
 		position: relative;
@@ -155,22 +155,20 @@
 		padding-top: clamp(84px, 11vh, 120px);
 		pointer-events: none;
 	}
-	.head .idx {
-		color: var(--brand-emerald);
+	.j3d {
+		background: #0e0e0f;
 	}
 	h2 {
 		margin-top: 14px;
 		font-size: clamp(2.2rem, 3.8vw, 3.8rem);
-		font-weight: 600;
-		letter-spacing: -0.04em;
+		font-weight: 700;
+		letter-spacing: -0.045em;
 		line-height: 1;
 		max-width: 15ch;
+		color: #f5f5f6;
 	}
 	.accent {
-		background: linear-gradient(100deg, #436c9b 0%, #6a8fd6 45%, #8265a8 100%);
-		-webkit-background-clip: text;
-		background-clip: text;
-		color: transparent;
+		color: #8a8f98;
 	}
 	.counter {
 		display: flex;
@@ -180,14 +178,15 @@
 	}
 	.cur {
 		font-size: clamp(3rem, 6vw, 5.5rem);
-		font-weight: 600;
-		letter-spacing: -0.05em;
+		font-family: var(--font-mark);
+		font-weight: 400;
+		letter-spacing: 0;
 		line-height: 1;
-		color: var(--ink-primary);
+		color: #f5f5f6;
 	}
 	.of {
 		font-size: 14px;
-		color: var(--ink-muted);
+		color: #6b6f77;
 	}
 	.foot {
 		position: absolute;
@@ -203,11 +202,9 @@
 	.card {
 		padding: 22px 22px 20px;
 		border-radius: var(--radius-lg);
-		background: rgba(252, 253, 255, 0.7);
-		border: 1px solid rgba(255, 255, 255, 0.95);
-		box-shadow: 0 30px 70px -36px rgba(67, 92, 140, 0.6);
-		backdrop-filter: blur(18px) saturate(1.5);
-		-webkit-backdrop-filter: blur(18px) saturate(1.5);
+		background: #f5f5f6;
+		border: 1px solid #f5f5f6;
+		box-shadow: 0 40px 80px -40px rgba(0, 0, 0, 0.8);
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
@@ -230,25 +227,32 @@
 		width: 38px;
 		height: 38px;
 		border-radius: 50%;
-		background: linear-gradient(135deg, #a4d4f7, #cbb5ed);
-		font-weight: 700;
-		font-size: 13px;
-		color: #32435c;
+		background: #111111;
+		font-family: var(--font-mark);
+		font-weight: 400;
+		font-size: 12px;
+		color: #f5f5f6;
 	}
 	h3 {
 		font-size: 1.45rem;
 		letter-spacing: -0.025em;
+		color: #111111;
 	}
 	.card p {
 		font-size: 14px;
 		line-height: 1.6;
+		color: #45484f;
+	}
+	.card .pill {
+		background: #eeeef0;
+		color: #45484f;
 	}
 	.rail {
 		position: relative;
 		padding: 14px 18px 12px;
 		border-radius: 999px;
-		background: rgba(252, 253, 255, 0.55);
-		border: 1px solid rgba(255, 255, 255, 0.9);
+		background: rgba(24, 25, 28, 0.7);
+		border: 1px solid rgba(245, 245, 246, 0.1);
 		backdrop-filter: blur(14px);
 		-webkit-backdrop-filter: blur(14px);
 	}
@@ -259,14 +263,14 @@
 		top: 50%;
 		height: 2px;
 		margin-top: -1px;
-		background: rgba(189, 203, 220, 0.6);
+		background: #2e3035;
 		border-radius: 2px;
 		overflow: hidden;
 	}
 	.track span {
 		display: block;
 		height: 100%;
-		background: linear-gradient(90deg, #6ab8ff, #cfa3f6);
+		background: #f5f5f6;
 		transform-origin: left;
 	}
 	.rail ol {
@@ -288,20 +292,20 @@
 		width: 12px;
 		height: 12px;
 		border-radius: 50%;
-		background: var(--surface-card);
-		border: 2px solid var(--border-strong);
+		background: #18191c;
+		border: 2px solid #3a3d44;
 		transition: all 400ms var(--ease-expo);
 	}
 	.rail .done i {
-		background: #8fbff0;
-		border-color: #8fbff0;
+		background: #8a8f98;
+		border-color: #8a8f98;
 	}
 	.rail .on i {
 		width: 16px;
 		height: 16px;
-		background: linear-gradient(135deg, #6ab8ff, #cfa3f6);
-		border-color: #fff;
-		box-shadow: 0 0 0 5px rgba(164, 212, 247, 0.4);
+		background: #f5f5f6;
+		border-color: #f5f5f6;
+		box-shadow: 0 0 0 6px rgba(245, 245, 246, 0.14);
 	}
 	.rail button span {
 		position: absolute;
@@ -310,8 +314,8 @@
 		transform: translate(-50%, 4px);
 		padding: 5px 10px;
 		border-radius: 8px;
-		background: var(--ink-primary);
-		color: #fff;
+		background: #f5f5f6;
+		color: #111;
 		font-size: 11.5px;
 		font-weight: 500;
 		white-space: nowrap;

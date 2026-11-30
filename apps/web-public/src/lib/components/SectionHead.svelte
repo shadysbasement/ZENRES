@@ -16,7 +16,7 @@
 
 <div class="sh">
 	<div class="sh-left">
-		<span class="eyebrow" use:reveal><span class="idx">({index})</span> — {label}</span>
+		<span class="eyebrow" use:reveal><span class="idx">{index}</span> — {label}</span>
 		<SplitText tag="h2" class="sh-title" lines={[[{ text: title + (serif ? ' ' : '') }, ...(serif ? [{ text: serif, serif: true, accent: true }] : [])]]} />
 	</div>
 	{#if children}
@@ -35,9 +35,7 @@
 		padding-bottom: 40px;
 		margin-bottom: 48px;
 	}
-	.idx {
-		color: var(--brand-emerald);
-	}
+
 	.sh-left {
 		display: flex;
 		flex-direction: column;
@@ -45,6 +43,7 @@
 	}
 	:global(.sh-title) {
 		font-size: var(--fs-h1);
+		font-weight: 700;
 		letter-spacing: var(--tracking-display);
 		line-height: 1;
 		max-width: 18ch;

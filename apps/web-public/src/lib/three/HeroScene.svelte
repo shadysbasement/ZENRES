@@ -74,9 +74,9 @@
 		c.width = c.height = 256;
 		const g = c.getContext('2d')!;
 		const grad = g.createRadialGradient(128, 128, 10, 128, 128, 128);
-		grad.addColorStop(0, 'rgba(67, 92, 140, 0.30)');
-		grad.addColorStop(0.55, 'rgba(67, 92, 140, 0.12)');
-		grad.addColorStop(1, 'rgba(67, 92, 140, 0)');
+		grad.addColorStop(0, 'rgba(17, 17, 17, 0.30)');
+		grad.addColorStop(0.55, 'rgba(17, 17, 17, 0.12)');
+		grad.addColorStop(1, 'rgba(17, 17, 17, 0)');
 		g.fillStyle = grad;
 		g.fillRect(0, 0, 256, 256);
 		return new CanvasTexture(c);
@@ -193,10 +193,10 @@
 	});
 
 	const PINS: { id: HotspotId; n: string; label: string; pos: [number, number, number] }[] = [
-		{ id: 'factory', n: '01', label: 'Tally & carbon', pos: [-4.3, 4.7, -1.9] },
-		{ id: 'container', n: '02', label: 'QR passports', pos: [1.4, 3.7, 1.15] },
-		{ id: 'freight', n: '03', label: 'Return freight', pos: [5.9, 1.6, 2.2] },
-		{ id: 'port', n: '04', label: 'Global buyers', pos: [5.4, 4.0, -2.9] }
+		{ id: 'factory', n: '01', label: 'Your plant', pos: [-4.3, 4.7, -1.9] },
+		{ id: 'container', n: '02', label: 'Docs & passports', pos: [1.4, 3.7, 1.15] },
+		{ id: 'freight', n: '03', label: 'FreightLink network', pos: [5.9, 1.6, 2.2] },
+		{ id: 'port', n: '04', label: 'Port to paid', pos: [5.4, 4.0, -2.9] }
 	];
 	const sawteeth = [0, 1, 2, 3];
 	const ribs = Array.from({ length: 9 }, (_, i) => -1.05 + i * 0.26);
@@ -231,7 +231,7 @@
 	/>
 </T.PerspectiveCamera>
 
-<T.HemisphereLight args={['#ffffff', '#9fb2cf', 0.55]} />
+<T.HemisphereLight args={['#ffffff', '#a9abb0', 0.55]} />
 <T.DirectionalLight
 	position={[-7, 18, 9]}
 	intensity={2.8}
@@ -259,7 +259,7 @@
 		<T.Mesh position.y={-0.45} receiveShadow castShadow>
 			<RoundedBoxGeometry args={[17, 0.9, 11.6]} radius={0.42} smoothness={6} />
 			<T.MeshStandardMaterial color={C.plinth} roughness={0.9} />
-			<Edges color="#c3d1e4" thresholdAngle={30} />
+			<Edges color="#c9cacf" thresholdAngle={30} />
 		</T.Mesh>
 		<T.Mesh position.y={-1.0} receiveShadow>
 			<RoundedBoxGeometry args={[16.4, 0.3, 11]} radius={0.15} />
@@ -275,7 +275,7 @@
 			<T.Group position={[x, y, z]} scale={0.85 + (i % 3) * 0.18}>
 				<T.Mesh position.y={0.78} castShadow>
 					<T.ConeGeometry args={[0.42, 1.25, 7]} />
-					<T.MeshStandardMaterial color={i % 2 ? '#bcd9ee' : '#d5c6ef'} roughness={0.75} flatShading />
+					<T.MeshStandardMaterial color={i % 2 ? '#d4d5d8' : '#c4c6cb'} roughness={0.75} flatShading />
 				</T.Mesh>
 				<T.Mesh position.y={0.12}>
 					<T.CylinderGeometry args={[0.06, 0.08, 0.25, 6]} />
@@ -296,7 +296,7 @@
 		<T.Mesh position.y={0.9} castShadow receiveShadow>
 			<RoundedBoxGeometry args={[5.2, 1.8, 3.6]} radius={0.08} />
 			<T.MeshStandardMaterial color={C.clay} roughness={0.8} />
-			<Edges color="#b3c2d8" thresholdAngle={25} />
+			<Edges color="#bcbec3" thresholdAngle={25} />
 		</T.Mesh>
 		<!-- sawtooth roof with solar + north-light glazing -->
 		{#each sawteeth as i (i)}
@@ -329,7 +329,7 @@
 		<T.Mesh position={[1.2, 0.35, 2.05]} castShadow>
 			<T.BoxGeometry args={[2.2, 0.7, 0.5]} />
 			<T.MeshStandardMaterial color={C.clay2} />
-			<Edges color="#b3c2d8" thresholdAngle={25} />
+			<Edges color="#bcbec3" thresholdAngle={25} />
 		</T.Mesh>
 		<T.Mesh position.y={0.02} rotation.x={-Math.PI / 2} scale={1 + Math.sin(t * 2.4) * 0.03}>
 			<T.RingGeometry args={[3.3, 3.42, 96]} />
@@ -360,12 +360,12 @@
 		<T.Mesh position.y={0.62} castShadow receiveShadow>
 			<RoundedBoxGeometry args={[2.6, 1.1, 1.1]} radius={0.05} />
 			<T.MeshStandardMaterial color={C.blueSoft} roughness={0.55} />
-			<Edges color="#7fb0dc" thresholdAngle={25} />
+			<Edges color="#8a8f98" thresholdAngle={25} />
 		</T.Mesh>
 		{#each ribs as x (x)}
 			<T.Mesh position={[x, 0.62, 0.56]}>
 				<T.BoxGeometry args={[0.05, 0.98, 0.03]} />
-				<T.MeshStandardMaterial color="#8fc2ec" />
+				<T.MeshStandardMaterial color="#8a8f98" />
 			</T.Mesh>
 		{/each}
 		{#each [-0.55, 0.55] as z (z)}
@@ -390,7 +390,7 @@
 		</T.Mesh>
 	</T.Group>
 
-	<!-- 03 FREIGHTLINK trucks on the backhaul loop -->
+	<!-- 03 FREIGHTLINK trucks on the network loop -->
 	{#each [truckA, truckB] as tk, i (i)}
 		<T.Group position={[tk.p[0], tk.p[1] + up(3, -1), tk.p[2]]} rotation.y={tk.r} scale={isHot('freight') ? 1.55 : 1.35} {...hot('freight')}>
 			<T.Mesh position={[0, 0.12, 0.62]} castShadow>
@@ -420,7 +420,7 @@
 			<T.Mesh position={[0, 3.05, -1.4]} castShadow>
 				<T.BoxGeometry args={[3.0, 0.22, 2.6]} />
 				<T.MeshStandardMaterial color={C.lilacSoft} roughness={0.55} />
-				<Edges color="#a98fcf" thresholdAngle={25} />
+				<Edges color="#8a8f98" thresholdAngle={25} />
 			</T.Mesh>
 			<T.Mesh position={[Math.sin(t * 0.7) * 0.9, 2.75, -1.6]} castShadow>
 				<T.BoxGeometry args={[0.5, 0.32, 0.5]} />
@@ -486,11 +486,11 @@
 		border-radius: 999px;
 		background: rgba(252, 253, 255, 0.72);
 		border: 1px solid rgba(255, 255, 255, 0.9);
-		box-shadow: 0 8px 24px -10px rgba(67, 92, 140, 0.45);
+		box-shadow: 0 8px 24px -10px rgba(17, 17, 17, 0.45);
 		backdrop-filter: blur(10px) saturate(1.4);
 		-webkit-backdrop-filter: blur(10px) saturate(1.4);
 		font-family: 'Urbanist Variable', sans-serif;
-		color: #2c3137;
+		color: #111111;
 		cursor: pointer;
 		white-space: nowrap;
 		opacity: 0;
@@ -510,10 +510,10 @@
 		width: 24px;
 		height: 24px;
 		border-radius: 50%;
-		background: linear-gradient(135deg, #a4d4f7, #cbb5ed);
+		background: #111111;
 		font-size: 10.5px;
 		font-weight: 700;
-		color: #32435c;
+		color: #f5f5f6;
 	}
 	.l {
 		max-width: 0;
@@ -529,6 +529,6 @@
 	}
 	.pin.show.hot {
 		transform: translateY(-3px);
-		box-shadow: 0 12px 30px -10px rgba(130, 101, 168, 0.55);
+		box-shadow: 0 12px 30px -10px rgba(17, 17, 17, 0.35);
 	}
 </style>

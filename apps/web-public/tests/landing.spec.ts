@@ -1,21 +1,22 @@
 import { test, expect } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
-	await page.addInitScript(() => sessionStorage.setItem('zv-preloaded', '1'));
+	await page.addInitScript(() => sessionStorage.setItem('zr-floor-loaded', '1'));
 });
 
-test('landing renders hero, pillars, pricing and disclaimers without console errors', async ({ page }) => {
+test('landing renders the export lifecycle, platform, pricing and disclaimers without console errors', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('EU CBAM proof');
-	await expect(page.getByText('One ledger.')).toBeVisible();
-	await expect(page.getByText('Illustrative estimate').first()).toBeVisible();
+	await expect(page.getByRole('heading', { level: 1 })).toContainText('From CAD');
+	await expect(page.getByText('Plus everything')).toBeAttached();
+	await expect(page.getByRole('heading', { name: /One shipment/ })).toBeAttached();
+	await expect(page.getByText('illustrative logistics estimates').first()).toBeAttached();
 	await expect(page.getByText('not legal, tax or accounting advice').first()).toBeAttached();
 	// The hero is a live 3D scene, so assert its structure rather than a pixel snapshot.
 	await expect(page.getByRole('tablist', { name: 'Explore the platform' })).toBeVisible();
 	await expect(page.locator('.stage canvas, .stage .fallback').first()).toBeAttached({ timeout: 15_000 });
-	await expect(page.getByRole('heading', { name: /From a Tally voucher/ })).toBeAttached();
+	await expect(page.getByRole('heading', { name: /From CAD sign-off/ })).toBeAttached();
 	expect(errors).toEqual([]);
 });
 
@@ -30,13 +31,14 @@ test('pricing toggles: monthly/annual and USD/INR/EUR', async ({ page }) => {
 	await expect(page.getByText('14 dimensions')).toBeVisible();
 });
 
-test('FreightLink corridor steps update the readout', async ({ page }) => {
+test('FreightLink network stages update the readout', async ({ page }) => {
 	await page.goto('/freightlink');
-	await page.getByRole('button', { name: /Corridor match/ }).click();
+	await page.getByRole('button', { name: /Network match/ }).click();
 	await expect(page.getByText('Hard filters first').first()).toBeVisible();
 	await expect(page.getByText('40 L').first()).toBeVisible();
-	await page.getByRole('button', { name: 'Ludhiana ↔ Delhi' }).click();
-	await expect(page.getByText('310 km')).toBeVisible();
+	await expect(page.getByText(/Next network load/).first()).toBeVisible();
+	await page.getByRole('button', { name: 'Ludhiana → Delhi' }).click();
+	await expect(page.getByText('310 km').first()).toBeVisible();
 });
 
 test('QR resolver: valid, revoked and unknown tokens', async ({ page }) => {

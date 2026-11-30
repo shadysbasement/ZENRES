@@ -33,49 +33,218 @@
 	}
 }
 
-/* Carry the workspace's visual language through the public and sign-in surfaces. */
-:root { --font-serif: var(--font-sans); }
-.serif { font-style: normal; font-weight: inherit; }
-.btn { border-radius: 100px; }
-.btn-primary { background: linear-gradient(105deg, #a4d4f7, #cbb5ed); border-color: #ffffffc9; color: #32435c; }
-.btn-primary::before { background: linear-gradient(105deg, #93c9f0, #bfa4e4); }
-.pill { border-radius: 100px; font-family: var(--font-sans); text-transform: none; letter-spacing: 0; }
-.eyebrow { font-family: var(--font-sans); letter-spacing: .06em; }
-.card { border-color: #ffffffce; box-shadow: 0 4px 24px #53668a08; }
+/* ═══════════════════════════════════════════════════════════════════════
+ * ZENRES public site — premium monochrome theme.
+ * Mirrors the brand sheet used in the film: Black / Graphite / Steel / Silver / Paper,
+ * Michroma for the mark and indices, Manrope for type. Colour is reserved for meaning
+ * (blue = business & data, lilac = network, rose = carbon). Unlayered, so it overrides
+ * the shared design tokens for this app only; the web app keeps its own theme.
+ * ═══════════════════════════════════════════════════════════════════════ */
+:root {
+	--surface-canvas: #f5f5f6;
+	--surface-card: #ffffff;
+	--surface-subtle: #eeeef0;
+	--surface-sunken: #e7e7ea;
+	--border-hairline: #e3e3e7;
+	--border-strong: #c9cacf;
 
-/* ——— High-end finish ——— */
+	--ink-primary: #111111;
+	--ink-secondary: #45484f;
+	--ink-muted: #6b6f77;
+	--ink-faint: #8a8f98;
+	--ink-inverse: #f5f5f6;
 
-/* Gradient accent words in every split headline (hero, section heads, page titles). */
-.split .accent {
-	background: linear-gradient(100deg, #436c9b 0%, #6a8fd6 45%, #8265a8 100%);
-	-webkit-background-clip: text;
-	background-clip: text;
-	color: transparent;
+	--brand-emerald: #111111;
+	--brand-emerald-hover: #2b2d32;
+	--brand-emerald-tint: #eeeef0;
+	--brand-emerald-mid: #8a8f98;
+	--accent-cobalt: #436c9b;
+	--accent-cobalt-tint: #e7f1fc;
+	--accent-cobalt-mid: #6ab8ff;
+
+	--obsidian: #111111;
+	--obsidian-2: #18191c;
+	--obsidian-3: #222428;
+	--obsidian-line: #2e3035;
+	--vault-bg: #0c0c0d;
+	--vault-panel: #151618;
+	--vault-border: #2a2c30;
+
+	/* Brand constants */
+	--zr-black: #111111;
+	--zr-graphite: #3a3d44;
+	--zr-steel: #8a8f98;
+	--zr-silver: #dcdce0;
+	--zr-paper: #f5f5f6;
+	--zr-blue: #436c9b;
+	--zr-sky: #99c7f2;
+	--zr-lilac: #8265a8;
+	--zr-lilac-soft: #cfa3f6;
+	--zr-rose: #c3899d;
+	--zr-terracotta: #c05a3c;
+
+	--font-sans: 'Manrope Variable', 'Helvetica Neue', Arial, sans-serif;
+	--font-serif: var(--font-sans);
+	--font-mark: 'Michroma', 'Manrope Variable', sans-serif;
+
+	--fs-display: clamp(3.2rem, 7.6vw, 8.4rem);
+	--fs-h1: clamp(2.6rem, 5vw, 5.4rem);
+	--tracking-display: -0.05em;
+	--tracking-tight: -0.03em;
+
+	--radius-xs: 6px;
+	--radius-sm: 10px;
+	--radius-md: 16px;
+	--radius-lg: 22px;
+
+	--shadow-float: 0 1px 0 rgba(17, 17, 17, 0.04), 0 18px 40px -22px rgba(17, 17, 17, 0.28);
+	--shadow-pop: 0 1px 0 rgba(17, 17, 17, 0.05), 0 40px 90px -40px rgba(17, 17, 17, 0.45);
+}
+
+body {
+	font-feature-settings: 'ss01' 0;
+}
+h1,
+h2,
+h3,
+h4 {
+	font-weight: 700;
+	letter-spacing: var(--tracking-tight);
+}
+::selection {
+	background: #111;
+	color: #f5f5f6;
+}
+
+/* Type primitives */
+.serif {
+	font-style: normal;
+	font-weight: inherit;
+}
+.eyebrow {
+	font-family: var(--font-sans);
+	font-size: 12px;
+	font-weight: 600;
+	letter-spacing: 0.18em;
+	text-transform: uppercase;
+	color: var(--ink-faint);
+}
+.eyebrow .idx,
+.mark-font {
+	font-family: var(--font-mark);
+	letter-spacing: 0.02em;
+	color: var(--ink-primary);
+}
+.split .split-inner.accent {
+	color: var(--zr-steel);
 	padding-right: 0.04em;
 }
 
-/* A whisper of film grain so large pastel surfaces feel printed rather than flat. */
+/* Buttons: quiet black pills, hairline secondaries. */
+.btn {
+	border-radius: 999px;
+	height: 46px;
+	padding: 0 22px;
+	font-weight: 600;
+	letter-spacing: -0.01em;
+}
+.btn-lg {
+	height: 56px;
+	padding: 0 30px;
+	font-size: 15.5px;
+}
+.btn-primary {
+	--btn-bg: #111111;
+	--btn-fg: #f5f5f6;
+	--btn-bd: #111111;
+	background: #111111;
+	color: #f5f5f6;
+}
+.btn-primary::before {
+	background: #34363c;
+}
+.btn-glass,
+.btn-outline {
+	--btn-bg: transparent;
+	--btn-fg: var(--ink-primary);
+	--btn-bd: var(--border-strong);
+	background: transparent;
+}
+.btn-glass:hover,
+.btn-outline:hover {
+	border-color: var(--ink-primary);
+}
+.on-dark .btn-primary,
+.btn-light {
+	--btn-bg: #f5f5f6;
+	--btn-fg: #111111;
+	--btn-bd: #f5f5f6;
+	background: #f5f5f6;
+	color: #111111;
+}
+.on-dark .btn-primary::before,
+.btn-light::before {
+	background: #ffffff;
+}
+.on-dark .btn-glass,
+.on-dark .btn-outline {
+	--btn-fg: #f5f5f6;
+	--btn-bd: rgba(245, 245, 246, 0.28);
+	color: #f5f5f6;
+}
+
+.pill {
+	border-radius: 999px;
+	font-family: var(--font-sans);
+	text-transform: none;
+	letter-spacing: 0;
+	font-weight: 600;
+}
+.card {
+	border-color: var(--border-hairline);
+	box-shadow: none;
+	border-radius: var(--radius-lg);
+	transition:
+		box-shadow 500ms var(--ease-expo),
+		transform 600ms var(--ease-expo),
+		border-color 300ms var(--ease-out);
+}
+.card:hover {
+	border-color: var(--border-strong);
+}
+
+/* Dark chapters */
+.on-dark {
+	background: #111111;
+	color: #b9bcc2;
+}
+.on-dark h1,
+.on-dark h2,
+.on-dark h3,
+.on-dark h4 {
+	color: #f5f5f6;
+}
+.on-dark .eyebrow {
+	color: var(--zr-steel);
+}
+.on-dark .eyebrow .idx {
+	color: #f5f5f6;
+}
+
+/* A whisper of neutral film grain so large flat surfaces feel printed. */
 body::after {
 	content: '';
 	position: fixed;
 	inset: -50%;
 	z-index: 9998;
 	pointer-events: none;
-	opacity: 0.045;
-	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.2 0 0 0 0 0.25 0 0 0 0 0.35 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-}
-
-/* Softer, deeper elevation on interactive glass cards. */
-.card {
-	transition:
-		box-shadow 500ms var(--ease-expo),
-		transform 600ms var(--ease-expo),
-		border-color 300ms var(--ease-out);
+	opacity: 0.035;
+	background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0.07 0 0 0 0 0.07 0 0 0 0 0.07 0 0 0 0.9 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
 }
 
 /* Section rhythm: generous breathing room between chapters. */
 @media (min-width: 1100px) {
 	main > .section {
-		padding-block: 132px;
+		padding-block: 148px;
 	}
 }

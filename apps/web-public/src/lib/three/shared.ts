@@ -1,24 +1,24 @@
 import { PMREMGenerator, type Texture, type WebGLRenderer } from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
-/** Soft-clay maquette palette tuned to the ZENRES blue & lilac glass theme. */
+/** Architectural-clay maquette palette: paper, silver and graphite, with blue / lilac reserved for live signals. */
 export const C = {
-	clay: '#f7f9fd',
-	clay2: '#eaf0f8',
-	clay3: '#e4ebf5',
-	plinth: '#e2eaf4',
-	plinthEdge: '#c3d1e4',
-	road: '#ccd8e8',
-	ink: '#2c3137',
-	blue: '#436c9b',
-	blueSoft: '#a4d4f7',
+	clay: '#f4f4f3',
+	clay2: '#e6e6e7',
+	clay3: '#d3d4d7',
+	plinth: '#ececec',
+	plinthEdge: '#c9cacf',
+	road: '#d6d7da',
+	ink: '#1a1b1e',
+	blue: '#3a3d44',
+	blueSoft: '#dcdce0',
 	blueMid: '#6ab8ff',
-	lilac: '#8265a8',
-	lilacSoft: '#cbb5ed',
+	lilac: '#5b5f67',
+	lilacSoft: '#c4c6cb',
 	lilacMid: '#cfa3f6',
-	glass: '#dcecff',
-	solar: '#56698a',
-	mint: '#d6e8f4'
+	glass: '#eceef2',
+	solar: '#3a3d44',
+	mint: '#ededee'
 } as const;
 
 /** Studio reflections without fetching an HDR: three's RoomEnvironment pre-filtered once. */

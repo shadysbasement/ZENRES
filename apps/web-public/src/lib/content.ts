@@ -5,11 +5,10 @@
  */
 
 export const NAV_LINKS = [
+	{ label: 'Export OS', href: '/#lifecycle' },
 	{ label: 'Platform', href: '/#platform' },
 	{ label: 'Features', href: '/features' },
-	{ label: 'CBAM & Carbon', href: '/#cbam' },
 	{ label: 'FreightLink', href: '/freightlink' },
-	{ label: 'Traceability', href: '/#traceability' },
 	{ label: 'Pricing', href: '/pricing' },
 	{ label: 'Support', href: '/support' }
 ] as const;
@@ -28,9 +27,9 @@ export const DISCLAIMERS = {
 	cbamEstimate:
 		'Illustrative estimate. Uses indicative default values, a sample measured intensity and an indicative certificate price. Not a tariff assessment.',
 	freight:
-		'Avoided-fuel figures are illustrative logistics estimates reported separately from statutory CBAM embedded emissions.',
+		'Avoided empty-kilometre and fuel figures are illustrative logistics estimates, reported separately from statutory embedded emissions.',
 	commercial:
-		'Freight transport is paid separately. The optional 2% FreightLink commission is illustrative and always disclosed before booking. Basic carrier registration is free and independent of paid ranking.',
+		'Freight transport is paid separately. The optional 2% FreightLink network commission is illustrative and always disclosed before booking. Basic carrier registration is free and independent of paid ranking.',
 	pricing: 'All contract pricing is in USD, excluding applicable taxes. INR and EUR figures are indicative conversions.'
 } as const;
 
@@ -74,67 +73,67 @@ export const TIERS: Tier[] = [
 	{
 		id: 'starter',
 		name: 'MSME Starter',
-		tagline: 'Single-plant CBAM readiness',
+		tagline: 'One plant, export-ready',
 		monthly: 99,
 		annual: 990,
-		segment: 'Single-plant MSMEs (~50–300t/yr to EU)',
-		coverage: '1 plant • up to 5 CN-code SKUs',
-		ingestion: 'Manual bills/PDFs/photos + Tally CSV',
-		cbam: 'Basic Scope 1 & 2, Default vs Actual, XML/Excel, Email support',
+		segment: 'Single-plant exporters shipping their first regular orders',
+		coverage: '1 plant • up to 5 product lines',
+		ingestion: 'Tally CSV + bills, PDFs and photos',
+		cbam: 'BOM costing & FOB quotes, compliance vault, basic carbon',
 		freight: 'Not included',
 		addons: 'Optional $350 assisted setup sprint',
 		features: [
-			'1 plant, up to 5 CN-code SKUs',
+			'1 plant, up to 5 product lines',
 			'Tally.ERP 9 CSV import',
-			'Scope 1 & 2 activity capture',
-			'Default vs Actual CBAM comparison',
-			'EU Registry XML & Excel export',
-			'Evidence vault & verifier marketplace',
-			'Dual QR passports & ZENRES Connect profile'
+			'BOM costing & FOB quote builder',
+			'Compliance vault: IEC, RCMC, LUT, Sedex',
+			'Commercial invoice & packing list templates',
+			'Measured carbon basics (Scope 1 & 2)',
+			'Batch QR passports & ZENRES Connect profile'
 		]
 	},
 	{
 		id: 'growth',
 		name: 'MSME Growth',
-		tagline: 'Multi-line compliance + FreightLink',
+		tagline: 'The full export lifecycle, automated',
 		monthly: 249,
 		annual: 2490,
 		flagship: true,
-		segment: 'Multi-line / multi-plant MSMEs (~300–1,500+t/yr)',
-		coverage: 'Up to 3 plants • Unlimited CN-code SKUs',
-		ingestion: 'OCR + WhatsApp + Vernacular floor-bot + Tally CSV',
-		cbam: 'Full CN engine, Art. 9/CCTS, Precursor tracking, Tamper-evident Audit Locker, Capex ROI, Priority CA workspace',
-		freight: 'Included: Empty truck finder, return-load matching, negotiation, QR pickup/POD, cost analytics',
-		addons: '$350 setup fee per matrix; optional verifier/solar referrals',
+		segment: 'Growing exporters running several lines and buyers at once',
+		coverage: 'Up to 3 plants • unlimited product lines',
+		ingestion: 'OCR + WhatsApp floor-bot + Tally CSV / XML sync',
+		cbam: 'T&A plans, inline/midline/final QC, document automation, full carbon engine',
+		freight: 'Included: FreightLink network re-dispatch, QR pickup & digital POD',
+		addons: '$350 setup fee per plant; optional verifier referrals',
 		features: [
-			'Up to 3 plants, unlimited CN-code SKUs',
-			'OCR, WhatsApp & vernacular floor-bot ingestion',
-			'Full CN engine with precursor tracking',
-			'Article 9 / CCTS carbon-price deductions',
-			'Tamper-evident hash-chained audit locker',
-			'Decarbonisation Capex ROI simulator',
-			'FreightLink backhaul matching & digital POD'
+			'Up to 3 plants, unlimited product lines',
+			'Time & Action plans with delay alerts',
+			'Inline, midline & final inspections + lab reports',
+			'Auto-drafted invoice, packing list, e-way bill & shipping bill pack',
+			'B/L hold, payment tracking, e-BRC, RoDTEP & drawback',
+			'Full carbon engine with audit locker',
+			'FreightLink network re-dispatch & digital POD'
 		]
 	},
 	{
 		id: 'importer_hub',
-		name: 'EU Importer Hub',
-		tagline: 'B2B2B supplier network',
+		name: 'Export Enterprise',
+		tagline: 'For large-scale exporters',
 		monthly: 499,
 		annual: 4990,
-		segment: 'EU importers, brokers, trading houses & logistics operators',
-		coverage: '15 suppliers included (15–500 portal; +$25/mo extra supplier)',
-		ingestion: 'Bulk supplier invitation links, automated reminders, status tracker',
-		cbam: 'Consolidated Registry XML pack, Portfolio carbon/tariff benchmarking, Dedicated AM & EU Customs Audit Defence Pack',
-		freight: 'Advanced: Multi-truck live fleet, AI/bulk backhaul, cargo consolidation, international coordination, green logistics score',
-		addons: 'Extra suppliers $25/mo; custom ERP/fleet integrations quoted',
+		segment: 'Large-scale exporters — multiple plants, entities, buyers and job-workers',
+		coverage: 'Unlimited plants • 15 suppliers & job-workers included (+$25/mo each)',
+		ingestion: 'Multi-entity Tally sync, bulk supplier & job-worker onboarding',
+		cbam: 'Portfolio carbon, buyer audit packs, consolidated compliance & dedicated AM',
+		freight: 'Advanced: fleet view, network re-dispatch at scale, cargo consolidation, forwarder & CHA coordination',
+		addons: 'Extra suppliers/job-workers $25/mo; custom ERP & port integrations quoted',
 		features: [
-			'15 suppliers included, scales to 500',
-			'Bulk invitation links & reminder cadences',
-			'Consolidated multi-supplier Registry XML',
-			'Supplier carbon & tariff benchmarking',
-			'EU Customs Audit Defence Pack',
-			'Live multi-truck fleet & cargo consolidation',
+			'Unlimited plants & export entities',
+			'Supplier & job-worker network (15 included, scales to 500)',
+			'Portfolio T&A, QC and shipment control tower',
+			'Consolidated compliance & buyer audit packs',
+			'Forwarder & CHA coordination workspace',
+			'FreightLink fleet view & cargo consolidation',
 			'Dedicated account manager'
 		]
 	}
@@ -142,19 +141,19 @@ export const TIERS: Tier[] = [
 
 export const COMPARISON: { dimension: string; values: [string, string, string] }[] = [
 	{ dimension: 'Monthly / Annual', values: ['$99 / mo • $990 / yr', '$249 / mo • $2,490 / yr', '$499 / mo • $4,990 / yr'] },
-	{ dimension: 'Target segment', values: ['Single-plant MSMEs (~50–300t/yr to EU)', 'Multi-line / multi-plant MSMEs (~300–1,500+t/yr)', 'EU importers, brokers, trading houses & logistics operators'] },
-	{ dimension: 'Plants', values: ['1', 'Up to 3', 'Supplier network'] },
-	{ dimension: 'CN-code SKUs', values: ['Up to 5', 'Unlimited', 'Unlimited across suppliers'] },
-	{ dimension: 'Supplier portal', values: ['—', '—', '15 included • 15–500 • +$25/mo per extra supplier'] },
-	{ dimension: 'Data ingestion', values: ['Manual bills/PDFs/photos + Tally CSV', 'OCR + WhatsApp + Vernacular floor-bot + Tally CSV', 'Bulk supplier invitation links, automated reminders, status tracker'] },
-	{ dimension: 'Tally.ERP 9 integration', values: ['CSV / Excel import', 'CSV + XML / ODBC middleware + freight sync', 'Per-supplier sync + custom ERP quoted'] },
-	{ dimension: 'Scope 1 & 2 • Default vs Actual', values: ['Basic', 'Full', 'Consolidated portfolio'] },
-	{ dimension: 'Full CN engine • Art. 9 / CCTS • Precursors', values: ['—', 'Included', 'Included'] },
-	{ dimension: 'Audit Evidence Locker', values: ['Central vault + verifier marketplace', 'Tamper-evident hash trail + Priority CA workspace', 'EU Customs Audit Defence Pack + dedicated AM'] },
-	{ dimension: 'Decarbonisation Capex ROI simulator', values: ['—', 'Included', 'Included'] },
-	{ dimension: 'Dual QR traceability • ZENRES Connect', values: ['Included', 'Included', 'Included'] },
-	{ dimension: 'FreightLink logistics', values: ['Not included', 'Empty truck finder, return-load matching, negotiation, QR pickup/POD, cost analytics', 'Multi-truck live fleet, AI/bulk backhaul, cargo consolidation, international coordination, green logistics score'] },
-	{ dimension: 'Support & setup', values: ['Email support • optional $350 assisted setup sprint', 'Priority CA workspace • $350 setup fee per matrix', 'Dedicated account manager • custom integrations quoted'] }
+	{ dimension: 'Built for', values: ['Single-plant exporters', 'Growing multi-line exporters', 'Large-scale exporters'] },
+	{ dimension: 'Plants', values: ['1', 'Up to 3', 'Unlimited, multi-entity'] },
+	{ dimension: 'Suppliers & job-workers', values: ['—', '—', '15 included • scales to 500 • +$25/mo each'] },
+	{ dimension: 'Tally.ERP 9 integration', values: ['CSV / Excel import', 'CSV + XML / ODBC middleware', 'Multi-entity sync + custom ERP quoted'] },
+	{ dimension: 'Costing & FOB quotes', values: ['BOM costing & quote builder', 'Plus incentives & FX cover', 'Portfolio margin analytics'] },
+	{ dimension: 'Production & T&A', values: ['—', 'T&A plans with delay alerts', 'Portfolio control tower'] },
+	{ dimension: 'Quality control', values: ['—', 'Inline, midline & final + lab reports', 'Across plants & job-workers'] },
+	{ dimension: 'Compliance vault', values: ['IEC, RCMC, LUT, Sedex', 'Plus renewal automation', 'Consolidated + buyer audit packs'] },
+	{ dimension: 'Shipping documents', values: ['Invoice & packing list templates', 'Auto-drafted pack incl. e-way & shipping bill', 'Plus forwarder & CHA workspace'] },
+	{ dimension: 'Payment & incentives', values: ['—', 'B/L hold, e-BRC, RoDTEP & drawback', 'Portfolio realisation tracking'] },
+	{ dimension: 'Carbon & traceability', values: ['Measured basics • batch QR', 'Full carbon engine • audit locker', 'Portfolio carbon • buyer packs'] },
+	{ dimension: 'FreightLink network', values: ['Not included', 'Network re-dispatch, QR pickup & POD', 'Fleet view, consolidation, forwarders'] },
+	{ dimension: 'Support & setup', values: ['Email • optional $350 setup sprint', 'Priority workspace • $350 setup per plant', 'Dedicated account manager'] }
 ];
 
 /* ------------------------------------------------------------------ */
@@ -165,34 +164,34 @@ export const PILLARS = [
 	{
 		index: '01',
 		name: 'ZENRES Business',
-		headline: "Connect Tally, don't replace it.",
-		body: 'Your books stay in Tally.ERP 9. ZENRES reads sales and purchase ledgers, BOMs and inventory movement so production costing, stock and the 3D factory view stay in step with the records you already trust.',
-		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Sales & purchase ledgers', 'Bills of materials', 'Inventory movement', 'Production costing', '3D factory operational visibility'],
+		headline: "Connect Tally. Never replace it.",
+		body: 'Your books stay in Tally.ERP 9. ZENRES reads sales and purchase ledgers, BOMs and inventory movement so costing, stock, cash and the live 3D factory view stay in step with the records you already trust.',
+		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Live costing & margins', 'Inventory & BOMs', 'Cash & receivables', '3D digital twin of the plant', 'Workers, energy & output per zone'],
 		metric: { label: 'Voucher dedupe', value: 'Idempotent' }
 	},
 	{
 		index: '02',
 		name: 'ZENRES Carbon',
-		headline: 'Audit-ready EU CBAM reporting.',
-		body: 'Capture Scope 1 & 2 activity from bills, meters and the factory floor. Map every product to its CN code, apply date-effective rules and export Registry-ready XML — with every figure labelled for data quality.',
-		capabilities: ['Scope 1 & 2 activity capture', 'OCR & WhatsApp floor-bot ingestion', 'CN-code engine', 'Article 9 / CCTS deductions', 'Registry XML / Excel export', 'Measured vs estimated labels'],
+		headline: 'Every tonne, measured.',
+		body: 'Meter readings, fuel logs and supplier declarations roll up into a footprint for every batch — each figure labelled for what it is, and ready for any buyer or regulator that asks.',
+		capabilities: ['Scope 1 & 2 activity capture', 'OCR & WhatsApp floor-bot ingestion', 'Per-batch footprints', 'Measured vs estimated labels', 'Buyer-ready reports', 'EU CBAM export packs'],
 		metric: { label: 'Data-quality tiers', value: '4' }
 	},
 	{
 		index: '03',
 		name: 'ZENRES Trace & FreightLink',
-		headline: 'Dual QR passports & zero empty return km.',
-		body: 'Product/Batch QR and Container/Shipment QR are linked in one ledger, with selective off-chain hash anchoring. FreightLink fills the empty return leg of every corridor with matched cargo.',
-		capabilities: ['Product / Batch QR', 'Container / Shipment QR', 'Selective off-chain hash anchoring', 'Corridor backhaul matching', 'QR pickup & delivery', 'Digital proof of delivery'],
+		headline: 'A passport for every batch. No empty kilometres.',
+		body: 'Product/Batch QR and Container/Shipment QR are linked in one ledger. Once your container is delivered, FreightLink hands its freed capacity to the ZENRES network so the next shipper’s load keeps it moving.',
+		capabilities: ['Product / Batch QR', 'Container / Shipment QR', 'Selective off-chain hash anchoring', 'Network re-dispatch of freed capacity', 'QR pickup & delivery', 'Digital proof of delivery'],
 		metric: { label: 'Linked QR systems', value: '2' }
 	},
 	{
 		index: '04',
 		name: 'ZENRES Connect',
-		headline: 'Discoverable to global buyers.',
-		body: 'Verified MSME profiles and carbon-enriched catalogues put export-ready factories in front of international buyers — with structured RFQs and an EU Importer portal that scales from 15 to 500 suppliers.',
-		capabilities: ['Verified MSME profiles', 'Carbon-enriched catalogues', 'Structured RFQ workflows', 'Side-by-side quote comparison', 'EU Importer multi-supplier portal', 'Disclosed intermediary introductions'],
-		metric: { label: 'Supplier portal', value: '15–500' }
+		headline: 'Found by buyers. Trusted by importers.',
+		body: 'Verified profiles and evidence-backed catalogues put export-ready factories in front of international buyers — with structured RFQs landing in one inbox, already matched to what you make.',
+		capabilities: ['Verified supplier profiles', 'Evidence-backed catalogues', 'Structured RFQ workflows', 'Side-by-side quote comparison', 'Trade-fair lead capture', 'Disclosed intermediary introductions'],
+		metric: { label: 'RFQ inbox', value: 'One' }
 	}
 ] as const;
 
@@ -201,14 +200,14 @@ export const PILLARS = [
 /* ------------------------------------------------------------------ */
 
 export const JOURNEY = [
-	{ n: '01', title: 'Business records in Tally', body: 'Sales, purchases, stock and BOMs sync from Tally.ERP 9 via CSV, XML or ODBC — never replaced.', tag: 'ZENRES Business' },
-	{ n: '02', title: 'Production & utility capture', body: 'Electricity, fuel and process inputs from bills, meters, OCR and WhatsApp floor supervisors.', tag: 'ZENRES Carbon' },
-	{ n: '03', title: 'Carbon calculation', body: 'Direct and indirect embedded emissions per CN code, with date-effective rules and quality labels.', tag: 'ZENRES Carbon' },
-	{ n: '04', title: 'Product / Batch QR', body: 'Each batch receives a non-guessable passport linking specs, production date and carbon footprint.', tag: 'ZENRES Trace' },
-	{ n: '05', title: 'Container / Shipment QR', body: 'Containers such as ZV-001 link the batches packed inside, with dispatch status and documents.', tag: 'ZENRES Trace' },
-	{ n: '06', title: 'Verifiable traceability', body: 'Selective off-chain hash anchoring makes post-anchor edits tamper-evident.', tag: 'ZENRES Trace' },
-	{ n: '07', title: 'Buyer discovery', body: 'Approved evidence enriches your ZENRES Connect catalogue for international buyers and RFQs.', tag: 'ZENRES Connect' },
-	{ n: '08', title: 'Export & CBAM submission support', body: 'Registry-ready XML and Excel packs for your EU importer, with an audit trail behind every number.', tag: 'ZENRES Carbon' }
+	{ n: '01', title: 'Costing', body: 'BOM, wastage, finishing, packing and inland freight roll up into an FOB quote — with RoDTEP and drawback already counted.', tag: 'BOM → FOB quote' },
+	{ n: '02', title: 'CAD & sample', body: 'Prototypes are checked against the buyer’s approved CAD drawing and every finish — powder coat, antique — is logged before bulk.', tag: 'Prototype vs CAD' },
+	{ n: '03', title: 'Production', body: 'A Time & Action plan tracks every milestone to the ex-factory date and flags delays while there is still buffer to absorb them.', tag: 'T&A, live' },
+	{ n: '04', title: 'Inspections', body: 'Inline, midline and final inspections, plus accredited drop tests — each stamped, timed and attached to the order.', tag: 'Inline · Midline · Final' },
+	{ n: '05', title: 'Compliance', body: 'Sedex, environmental clearance, IEC, RCMC, AD code, LUT and ISPM-15 in one vault, with renewals drafted before they lapse.', tag: 'Audit-ready vault' },
+	{ n: '06', title: 'Customs & docs', body: 'Invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — generated from one order, filed through ICEGATE.', tag: 'ICEGATE · LEO' },
+	{ n: '07', title: 'FOB shipment', body: 'Factory to ICD to port to vessel, each checkpoint tracked — and the freed container handed to the FreightLink network.', tag: 'B/L on board' },
+	{ n: '08', title: 'Payment', body: 'The original B/L stays with you until funds land. Then e-BRC, RoDTEP and drawback are filed and the cycle closes.', tag: 'e-BRC · RoDTEP' }
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -250,9 +249,15 @@ export interface Corridor {
 	label: string;
 	from: { city: string; code: string; x: number; y: number };
 	to: { city: string; code: string; x: number; y: number };
+	/** Where the freed container goes next — another shipper’s load in the ZENRES network. */
+	next: { city: string; code: string; x: number; y: number };
 	km: number;
 	outbound: string;
-	returnCargo: string;
+	networkLoad: string;
+	/** Kilometres the truck would otherwise run empty back to base. */
+	emptyKmAvoided: number;
+	/** Detour to the next network pickup. */
+	pickupKm: number;
 	vehicle: string;
 	payload: string;
 	baselineFuelL: number;
@@ -262,12 +267,15 @@ export interface Corridor {
 export const CORRIDORS: Corridor[] = [
 	{
 		id: 'DEL-BOM',
-		label: 'Delhi ↔ Mumbai',
+		label: 'Delhi → Mumbai',
 		from: { city: 'Delhi', code: 'DEL', x: 300, y: 110 },
 		to: { city: 'Mumbai', code: 'BOM', x: 150, y: 330 },
+		next: { city: 'Pune', code: 'PNQ', x: 190, y: 360 },
 		km: 1415,
-		outbound: 'Aluminium profiles, 18 t — Deccan Alloy Works',
-		returnCargo: 'Packaged machine parts, 14 t — Bhiwandi',
+		outbound: 'Antique brass lanterns, 18 t — your export to Nhava Sheva',
+		networkLoad: 'Packaged machine parts, 14 t — another shipper, Bhiwandi → Pune',
+		emptyKmAvoided: 1415,
+		pickupKm: 38,
 		vehicle: '32 ft multi-axle container',
 		payload: '21 t rated',
 		baselineFuelL: 180,
@@ -275,12 +283,15 @@ export const CORRIDORS: Corridor[] = [
 	},
 	{
 		id: 'LDH-DEL',
-		label: 'Ludhiana ↔ Delhi',
+		label: 'Ludhiana → Delhi',
 		from: { city: 'Ludhiana', code: 'LDH', x: 250, y: 40 },
 		to: { city: 'Delhi', code: 'DEL', x: 300, y: 110 },
+		next: { city: 'Jaipur', code: 'JAI', x: 255, y: 175 },
 		km: 310,
-		outbound: 'Steel fasteners, 9 t — Focal Point',
-		returnCargo: 'Textile cartons, 7 t — Okhla',
+		outbound: 'Steel fasteners, 9 t — your consignment to ICD Tughlakabad',
+		networkLoad: 'Textile cartons, 7 t — another shipper, Okhla → Jaipur',
+		emptyKmAvoided: 310,
+		pickupKm: 14,
 		vehicle: '19 ft closed body',
 		payload: '10 t rated',
 		baselineFuelL: 64,
@@ -289,14 +300,14 @@ export const CORRIDORS: Corridor[] = [
 ];
 
 export const FREIGHT_STAGES = [
-	{ key: 'outbound', name: 'Outbound', detail: 'Loaded truck departs origin with the shipper’s export consignment.', filter: 'Shipment booked • consignment QR attached' },
-	{ key: 'delivery', name: 'Delivery', detail: 'Consignment delivered and scanned at destination. Truck is now empty.', filter: 'Delivery QR scan • POD captured' },
-	{ key: 'capacity', name: 'Return capacity listing', detail: 'Carrier lists the empty return leg with window, payload and vehicle type. Stale listings auto-expire.', filter: 'Corridor • departure window • payload • vehicle type' },
-	{ key: 'demand', name: 'Demand post', detail: 'A shipper on the return corridor posts load demand: pickup, drop, weight, cargo and dates.', filter: 'Pickup / drop • weight • dimensions • cargo type' },
-	{ key: 'match', name: 'Corridor match', detail: 'Hard filters first — corridor, window, payload, vehicle, cargo rules, valid documents — then ranked by detour km, availability, quote and reliability.', filter: 'Hard filters → rank(detour, availability, quote, reliability)' },
-	{ key: 'booking', name: 'Price negotiation & booking', detail: 'Itemised quote with taxes, extras and cancellation terms. Booking requires explicit authorised acceptance — never auto-booked.', filter: 'Itemised quote • disclosed fee • explicit acceptance' },
-	{ key: 'transit', name: 'QR pickup & transit', detail: 'Pickup QR scanned at loading. Consent-based GPS tracking only when the carrier opts in.', filter: 'Pickup QR • GPS consent • milestone events' },
-	{ key: 'pod', name: 'Digital POD & settlement', detail: 'Digital proof of delivery closes the trip; freight invoice syncs to Tally for reconciliation.', filter: 'Digital POD • freight invoice → Tally' }
+	{ key: 'outbound', name: 'Your shipment', detail: 'The loaded truck leaves your factory with your export consignment, QR attached.', filter: 'Shipment booked • consignment QR attached' },
+	{ key: 'delivery', name: 'Delivered', detail: 'Your consignment is delivered and scanned at the ICD or port. Your job is done — the container is now free.', filter: 'Delivery QR scan • POD captured' },
+	{ key: 'capacity', name: 'Released to network', detail: 'Instead of driving back empty, the freed vehicle is listed to the ZENRES network with its location, window, payload and type.', filter: 'Location • window • payload • vehicle type' },
+	{ key: 'demand', name: 'Network demand', detail: 'Other shippers in the network post loads near the drop point — to any destination, not just back to you.', filter: 'Pickup radius • weight • dimensions • cargo type' },
+	{ key: 'match', name: 'Network match', detail: 'Hard filters first — location, window, payload, vehicle, cargo rules, valid documents — then ranked by pickup detour, availability, quote and reliability.', filter: 'Hard filters → rank(detour, availability, quote, reliability)' },
+	{ key: 'booking', name: 'Quote & booking', detail: 'The next shipper gets an itemised quote with taxes, extras and cancellation terms. Booking needs explicit authorised acceptance — never auto-booked.', filter: 'Itemised quote • disclosed fee • explicit acceptance' },
+	{ key: 'transit', name: 'Re-dispatched', detail: 'Pickup QR scanned at the new load. The container keeps working for the network; GPS only when the carrier opts in.', filter: 'Pickup QR • GPS consent • milestone events' },
+	{ key: 'pod', name: 'Digital POD', detail: 'Digital proof of delivery closes the next trip; freight invoices sync to Tally for whoever booked them.', filter: 'Digital POD • freight invoice → Tally' }
 ] as const;
 
 /* ------------------------------------------------------------------ */

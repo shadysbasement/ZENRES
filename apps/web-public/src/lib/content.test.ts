@@ -25,9 +25,17 @@ describe('landing content', () => {
 		expect(JOURNEY).toHaveLength(8);
 		expect(FREIGHT_STAGES).toHaveLength(8);
 	});
-	it('uses the blueprint 180 L vs 140 L backhaul example on Delhi–Mumbai', () => {
+	it('uses the blueprint 180 L vs 140 L fuel example on Delhi → Mumbai, re-dispatched to Pune', () => {
 		const c = CORRIDORS.find((x) => x.id === 'DEL-BOM')!;
 		expect(c.baselineFuelL - c.matchedFuelL).toBe(40);
+		// The freed container goes to another shipper's load, not back to the exporter's origin.
+		for (const x of CORRIDORS) expect(x.next.code).not.toBe(x.from.code);
+	});
+	it('positions the $499 tier for large-scale exporters', () => {
+		const top = TIERS.find((t) => t.monthly === 499)!;
+		expect(top.name).toBe('Export Enterprise');
+		expect(top.segment).toMatch(/Large-scale exporters/);
+		expect(JSON.stringify(TIERS)).not.toMatch(/EU importer/i);
 	});
 	it('illustrative CBAM exposure scales linearly', () => {
 		const a = cbamExposure(100);

@@ -56,8 +56,8 @@
 	<div class="pin" class:horizontal>
 		<div class="container-wide head">
 			<div>
-				<span class="eyebrow" use:reveal>(03) — End-to-end customer journey</span>
-				<h2 id="journey-title" use:reveal={{ delay: 80 }}>From a Tally voucher <span class="serif">to a CBAM submission.</span></h2>
+				<span class="eyebrow" use:reveal><span class="idx">02</span> — The export lifecycle</span>
+				<h2 id="journey-title" use:reveal={{ delay: 80 }}>From CAD sign-off <span class="serif">to cash in the bank.</span></h2>
 			</div>
 			<div class="counter mono" aria-hidden="true">
 				<span class="cur">{String(activeStep + 1).padStart(2, '0')}</span><span class="sep">/</span><span>08</span>

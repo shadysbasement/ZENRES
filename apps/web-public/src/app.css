@@ -104,6 +104,10 @@
 body {
 	font-feature-settings: 'ss01' 0;
 }
+/* Guard against sideways scrolling on phones; `clip` (unlike `hidden`) keeps sticky sections working. */
+main {
+	overflow-x: clip;
+}
 h1,
 h2,
 h3,

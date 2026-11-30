@@ -97,6 +97,8 @@
 
 <style>
 	.chaos {
+		overflow-x: clip; /* the scattered pile must never widen the page on phones */
+		overflow-y: visible;
 		display: grid;
 		grid-template-columns: minmax(0, 4fr) minmax(0, 8fr);
 		gap: clamp(32px, 5vw, 80px);

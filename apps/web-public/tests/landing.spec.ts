@@ -1,9 +1,5 @@
 import { test, expect } from '@playwright/test';
 
-test.beforeEach(async ({ page }) => {
-	await page.addInitScript(() => sessionStorage.setItem('zr-floor-loaded', '1'));
-});
-
 test('landing renders the export lifecycle, platform, pricing and disclaimers without console errors', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));

@@ -2,6 +2,10 @@
 	import Drawer from '../ui/Drawer.svelte';
 	import { ws } from '$lib/stores/workspace.svelte';
 	import { QUALITY_LABEL, QUALITY_PILL, num } from '$lib/format';
+	import { STATE_COLOR, STATE_LABEL, zoneStatus } from './kit';
+	import type { AssetState } from '$lib/demo/seed';
+
+	const SET: AssetState[] = ['run', 'idle', 'setup', 'down'];
 
 	const zone = $derived(ws.zones.find((z) => z.code === ws.selectedZone) ?? null);
 	const batches = $derived(zone ? ws.batches.filter((b) => b.zone_code === zone.code) : []);
@@ -18,6 +22,12 @@
 		ws.toast(`${zone.code} headcount updated to ${headcount} — broadcast to all open tabs`);
 	}
 	const lowStock = $derived(ws.inventory.filter((i) => i.qty < i.reorder));
+	const status = $derived(zone ? zoneStatus(zone) : 'ok');
+	function setState(assetId: string, name: string, st: AssetState) {
+		if (!zone) return;
+		ws.updateAsset(zone.id, assetId, st);
+		ws.toast(`${name} → ${STATE_LABEL[st]} — broadcast to all open tabs`, st === 'down' ? 'warn' : 'ok');
+	}
 </script>
 
 <Drawer open={!!zone} eyebrow={zone ? `Zone inspector · ${zone.code}` : ''} title={zone?.name ?? ''} width={460} onclose={() => (ws.selectedZone = null)}>
@@ -34,6 +44,35 @@
 				<span class:on={i < zone.active_workers} style="--i:{i}"></span>
 			{/each}
 		</div>
+
+		{#if zone.alerts?.length}
+			<ul class="alerts" role="list">
+				{#each zone.alerts as a (a)}<li class:alert={status === 'alert'}>{a}</li>{/each}
+			</ul>
+		{/if}
+
+		{#if zone.assets?.length}
+			<h3 class="sec">Machines · {zone.assets.filter((a) => a.state === 'run').length}/{zone.assets.length} running</h3>
+			<div class="assets">
+				{#each zone.assets as a (a.id)}
+					<div class="asset">
+						<div class="row">
+							<span class="nm"><i style="background:{STATE_COLOR[a.state]}"></i>{a.name}</span>
+							<span class="mono code">{a.code}</span>
+						</div>
+						<div class="row sub">
+							<span>{a.detail ?? STATE_LABEL[a.state]}</span>
+							<span class="mono">{a.rated_kw ? `${a.rated_kw} kW` : ''}{a.oee ? ` · OEE ${a.oee}%` : ''}</span>
+						</div>
+						<div class="seg" role="group" aria-label="Set {a.name} state">
+							{#each SET as st (st)}
+								<button class:on={a.state === st} onclick={() => setState(a.id, a.name, st)} disabled={a.state === st}>{STATE_LABEL[st]}</button>
+							{/each}
+						</div>
+					</div>
+				{/each}
+			</div>
+		{/if}
 
 		<div class="ctl card">
 			<span class="label">Update shift headcount</span>
@@ -67,7 +106,7 @@
 				</div>
 			{/each}
 			{#if lowStock.length}<p class="warn">{lowStock.length} items below reorder level.</p>{/if}
-		{:else}
+		{:else if zone.type === 'production' || zone.type === 'packaging'}
 			<h3 class="sec">Active SKUs & batches</h3>
 			{#each batches as b (b.id)}
 				{@const p = product(b.product_id)}
@@ -87,13 +126,13 @@
 			{:else}
 				<p class="muted">No batches in this zone.</p>
 			{/each}
-			{#if zone.type === 'packaging'}
-				<div class="dock card">
-					<span class="eyebrow">Dispatch</span>
-					<p>Container <span class="mono">ZV-001</span> linked to A-101, A-102, A-103 · ready to dispatch</p>
-					{#if ws.manifest.capabilities.has('freightlink_core')}<p class="muted">Next truck: MH-14-HG-3320 · Dock 2 · ETA 14:30</p>{/if}
-				</div>
-			{/if}
+		{/if}
+		{#if zone.code === 'DOCK-1' || (zone.type === 'packaging' && !ws.zones.some((z) => z.code === 'DOCK-1'))}
+			<div class="dock card">
+				<span class="eyebrow">Dispatch</span>
+				<p>Container <span class="mono">ZV-001</span> linked to A-101, A-102, A-103 · ready to dispatch</p>
+				{#if ws.manifest.capabilities.has('freightlink_core')}<p class="muted">Next truck: MH-14-HG-3320 · Dock 2 · ETA 14:30</p>{/if}
+			</div>
 		{/if}
 	{/if}
 	{#snippet footer()}
@@ -238,5 +277,84 @@
 		display: flex;
 		flex-direction: column;
 		gap: 4px;
+	}
+	.alerts {
+		list-style: none;
+		margin: 14px 0 0;
+		padding: 0;
+		display: grid;
+		gap: 6px;
+	}
+	.alerts li {
+		padding: 8px 10px;
+		border-radius: var(--radius-sm);
+		font-size: 12.5px;
+		background: color-mix(in srgb, #9b82c9 12%, transparent);
+		border-left: 3px solid #9b82c9;
+	}
+	.alerts li.alert {
+		background: color-mix(in srgb, #e0607e 12%, transparent);
+		border-left-color: #e0607e;
+	}
+	.assets {
+		display: grid;
+		gap: 8px;
+	}
+	.asset {
+		padding: 10px 12px;
+		border: var(--hairline);
+		border-radius: var(--radius-sm);
+		display: grid;
+		gap: 4px;
+	}
+	.asset .row {
+		display: flex;
+		justify-content: space-between;
+		gap: 10px;
+		font-size: 13px;
+	}
+	.asset .row.sub {
+		font-size: 11.5px;
+		color: var(--ink-muted);
+	}
+	.asset .nm {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		font-weight: 550;
+	}
+	.asset .nm i {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		flex: none;
+	}
+	.asset .code {
+		font-size: 11px;
+		color: var(--ink-muted);
+	}
+	.seg {
+		display: flex;
+		gap: 2px;
+		margin-top: 4px;
+		padding: 2px;
+		border-radius: 4px;
+		background: var(--surface-subtle);
+		width: fit-content;
+	}
+	.seg button {
+		height: 22px;
+		padding: 0 8px;
+		border-radius: 3px;
+		font-size: 11px;
+		color: var(--ink-muted);
+	}
+	.seg button:hover:not(:disabled) {
+		color: var(--ink-primary);
+	}
+	.seg button.on {
+		background: var(--surface-card);
+		color: var(--ink-primary);
+		box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08);
 	}
 </style>

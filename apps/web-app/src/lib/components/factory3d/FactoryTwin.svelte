@@ -4,29 +4,59 @@
 	import FallbackSvgMap from './FallbackSvgMap.svelte';
 	import ZoneInspector from './ZoneInspector.svelte';
 	import { ws } from '$lib/stores/workspace.svelte';
+	import { num } from '$lib/format';
 	import type { TwinMode } from './palette';
+	import { STATE_COLOR, STATE_LABEL, zoneStatus } from './kit';
+	import { clock } from './clock.svelte';
+	import type { AssetState } from '$lib/demo/seed';
 
 	interface Props {
 		initialZone?: string | null;
 	}
 	let { initialZone = null }: Props = $props();
 
-	let mode = $state<TwinMode>('cad');
-	let preset = $state('birds');
-	let overlay = $state<'workers' | 'skus' | 'emissions' | 'clean'>('workers');
+	type Overlay = 'workers' | 'status' | 'energy' | 'orders' | 'clean';
+	let mode = $state<TwinMode>('studio');
+	let preset = $state('site');
+	let overlay = $state<Overlay>('status');
 	let renderer = $state<'loading' | '3d' | '2d'>('loading');
 	let lowPower = $state(false);
+	let visible = $state(true);
+	let stage = $state<HTMLDivElement>();
 	let Canvas: Component<Record<string, unknown>> | null = $state(null);
 	let Scene: Component<Record<string, unknown>> | null = $state(null);
 
 	const presets = [
-		['birds', "Bird's Eye"],
-		['production', 'Production'],
-		['packaging', 'Packaging'],
-		['offices', 'Offices'],
-		['warehouse', 'Warehouse'],
-		['cad', 'Top-Down CAD']
+		['site', 'Site'],
+		['casthouse', 'Cast house'],
+		['extrusion', 'Extrusion'],
+		['finishing', 'Finishing'],
+		['dispatch', 'Packing & dispatch'],
+		['utilities', 'Utilities'],
+		['cad', 'Top-down']
 	];
+	const overlays: [Overlay, string][] = [
+		['status', 'Machines'],
+		['workers', 'Workers'],
+		['energy', 'Energy'],
+		['orders', 'Orders'],
+		['clean', 'Clean']
+	];
+
+	const assets = $derived(ws.zones.flatMap((z) => z.assets ?? []));
+	const running = $derived(assets.filter((a) => a.state === 'run').length);
+	const liveKw = $derived(ws.zones.reduce((s, z) => s + z.live_power_kw, 0));
+	const attention = $derived(
+		ws.zones
+			.map((z) => ({ z, st: zoneStatus(z) }))
+			.filter((x) => x.st !== 'ok')
+			.sort((a, b) => (a.st === 'alert' ? -1 : 1) - (b.st === 'alert' ? -1 : 1))
+	);
+	function reason(z: (typeof ws.zones)[number]): string {
+		if (z.alerts?.length) return z.alerts[0];
+		const a = z.assets?.find((x) => x.state === 'down') ?? z.assets?.find((x) => x.state === 'setup');
+		return a ? `${a.name} · ${STATE_LABEL[a.state]}${a.detail ? ` — ${a.detail}` : ''}` : 'Check zone';
+	}
 
 	function webgl2(): boolean {
 		try {
@@ -36,9 +66,25 @@
 		}
 	}
 
-	onMount(async () => {
+	onMount(() => {
 		lowPower = localStorage.getItem('zv-lowpower') === '1';
+		const q = new URLSearchParams(location.search);
+		clock.still = q.get('still') === '1' || matchMedia('(prefers-reduced-motion: reduce)').matches;
+		if (clock.still) clock.t = 14.2;
+		if (q.get('twinmode') === 'cad') mode = 'cad';
 		if (initialZone) ws.selectedZone = initialZone;
+		const io = new IntersectionObserver(([e]) => (visible = e.isIntersecting && !document.hidden), { threshold: 0.05 });
+		if (stage) io.observe(stage);
+		const vis = () => (visible = !document.hidden);
+		document.addEventListener('visibilitychange', vis);
+		void boot();
+		return () => {
+			io.disconnect();
+			document.removeEventListener('visibilitychange', vis);
+		};
+	});
+
+	async function boot() {
 		if (!webgl2() || lowPower) {
 			renderer = '2d';
 			return;
@@ -47,22 +93,29 @@
 		Canvas = core.Canvas as unknown as Component<Record<string, unknown>>;
 		Scene = scene.default as unknown as Component<Record<string, unknown>>;
 		renderer = '3d';
-	});
+	}
 
 	function toggleLowPower() {
 		lowPower = !lowPower;
 		localStorage.setItem('zv-lowpower', lowPower ? '1' : '0');
 		if (lowPower) renderer = '2d';
 		else if (Canvas) renderer = '3d';
-		else location.reload();
+		else void boot();
 	}
 
 	function select(code: string) {
 		ws.selectedZone = code;
 	}
-	$effect(() => {
-		if (preset === 'cad') mode = 'cad';
-	});
+	// Top-down switches to the light CAD look; leaving it restores the look the owner had chosen.
+	let chosenMode: TwinMode = 'studio';
+	function pick(id: string) {
+		if (id === 'cad' && preset !== 'cad') {
+			chosenMode = mode;
+			mode = 'cad';
+		} else if (id !== 'cad' && preset === 'cad') mode = chosenMode;
+		preset = id;
+	}
+	const STATES: AssetState[] = ['run', 'idle', 'setup', 'down'];
 </script>
 
 <section class="twin" class:cad={mode === 'cad'}>
@@ -70,31 +123,36 @@
 		<div class="title">
 			<span class="dot dot-live"></span>
 			<span class="t">Factory Digital Twin</span>
-			<span class="mono sub">Chakan Extrusion Plant · {ws.totalWorkers}/{ws.totalTarget} on shift</span>
+			<span class="mono sub">{ws.plants[0]?.name ?? 'Plant'} · {ws.zones.length} zones</span>
+		</div>
+		<div class="kpis mono" aria-label="Plant at a glance">
+			<span><b>{running}</b>/{assets.length} machines running</span>
+			<span><b>{ws.totalWorkers}</b>/{ws.totalTarget} on shift</span>
+			<span><b>{num(liveKw)}</b> kW live</span>
 		</div>
 		<div class="presets" role="tablist" aria-label="Camera presets">
 			{#each presets as [id, label] (id)}
-				<button role="tab" aria-selected={preset === id} onclick={() => (preset = id)}>{label}</button>
+				<button role="tab" aria-selected={preset === id} onclick={() => pick(id)}>{label}</button>
 			{/each}
 		</div>
 	</div>
 
-	<div class="stage">
+	<div class="stage" bind:this={stage}>
 		{#if renderer === '3d' && Canvas && Scene}
 			<Canvas shadows>
-				<Scene {mode} {preset} {overlay} onselect={select} />
+				<Scene {mode} {preset} {overlay} {visible} onselect={select} />
 			</Canvas>
 		{:else if renderer === '2d'}
 			<FallbackSvgMap {overlay} onselect={select} dark={mode === 'studio'} />
 		{:else}
-			<div class="boot mono"><span class="spin"></span>Compiling procedural geometry…</div>
+			<div class="boot mono"><span class="spin"></span>Building the plant model…</div>
 		{/if}
 
 		<div class="hud">
 			<div class="group">
-				<span class="eyebrow">Overlays</span>
-				{#each [['workers', 'Workers'], ['skus', 'SKUs'], ['emissions', 'Emissions'], ['clean', 'Clean']] as [id, label] (id)}
-					<button class:on={overlay === id} onclick={() => (overlay = id as typeof overlay)}>{label}</button>
+				<span class="eyebrow">Overlay</span>
+				{#each overlays as [id, label] (id)}
+					<button class:on={overlay === id} onclick={() => (overlay = id)}>{label}</button>
 				{/each}
 			</div>
 			<div class="group">
@@ -103,11 +161,23 @@
 				<button class:on={lowPower} onclick={toggleLowPower} title="2D fallback for low-power devices">2D</button>
 			</div>
 		</div>
+
+		{#if attention.length}
+			<div class="attn" aria-label="Needs attention">
+				<span class="eyebrow">Needs attention</span>
+				{#each attention.slice(0, 4) as a (a.z.id)}
+					<button class="row" class:alert={a.st === 'alert'} onclick={() => select(a.z.code)}>
+						<i></i><span class="mono code">{a.z.code}</span><span class="why">{reason(a.z)}</span>
+					</button>
+				{/each}
+			</div>
+		{/if}
+
 		<div class="legend mono">
-			<span><i class="sw em"></i>Active line</span>
-			<span><i class="sw tc"></i>Furnace / low stock</span>
-			<span><i class="sw cb"></i>Container ZV-001</span>
-			<span class="hint">Drag to orbit · scroll to zoom · click a zone</span>
+			{#each STATES as st (st)}
+				<span><i class="sw" style="background:{STATE_COLOR[st]}"></i>{STATE_LABEL[st]}</span>
+			{/each}
+			<span class="hint">Drag to orbit · scroll to zoom · click a building</span>
 		</div>
 	</div>
 </section>
@@ -195,7 +265,81 @@
 	}
 	.stage {
 		position: relative;
-		height: clamp(420px, 58vh, 620px);
+		height: clamp(460px, 66vh, 720px);
+	}
+	.kpis {
+		display: flex;
+		gap: 14px;
+		font-size: 11px;
+		color: var(--vault-dim);
+		flex-wrap: wrap;
+	}
+	.kpis b {
+		color: var(--ink-inverse);
+		font-weight: 600;
+	}
+	.cad .kpis {
+		color: var(--ink-muted);
+	}
+	.cad .kpis b {
+		color: var(--ink-primary);
+	}
+	.attn {
+		position: absolute;
+		right: 14px;
+		top: 14px;
+		width: min(320px, 46%);
+		display: flex;
+		flex-direction: column;
+		gap: 2px;
+		padding: 8px;
+		border-radius: var(--radius-sm);
+		background: rgba(10, 14, 13, 0.72);
+		border: 1px solid var(--obsidian-line);
+		backdrop-filter: blur(8px);
+	}
+	.cad .attn {
+		background: rgba(255, 255, 255, 0.88);
+		border-color: var(--border-hairline);
+	}
+	.attn .eyebrow {
+		color: var(--vault-dim);
+		font-size: 9.5px;
+		padding: 0 4px 4px;
+	}
+	.attn .row {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		padding: 5px 6px;
+		border-radius: 3px;
+		text-align: left;
+		font-size: 11.5px;
+		color: inherit;
+	}
+	.attn .row:hover {
+		background: rgba(153, 199, 242, 0.12);
+	}
+	.attn .row i {
+		width: 7px;
+		height: 7px;
+		border-radius: 50%;
+		background: #9b82c9;
+		flex: none;
+	}
+	.attn .row.alert i {
+		background: #e0607e;
+		box-shadow: 0 0 0 3px rgba(224, 96, 126, 0.25);
+	}
+	.attn .code {
+		font-size: 10.5px;
+		opacity: 0.8;
+		flex: none;
+	}
+	.attn .why {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 	.boot {
 		height: 100%;
@@ -276,10 +420,13 @@
 		margin-right: 6px;
 		vertical-align: middle;
 	}
-	.sw.em { background: var(--vault-phosphor); }
-	.sw.tc { background: var(--status-terracotta); }
-	.sw.cb { background: var(--accent-cobalt-mid); }
+	.sw {
+		height: 7px;
+		width: 7px;
+		border-radius: 50%;
+	}
 	@media (max-width: 700px) {
 		.legend .hint { display: none; }
+		.attn { display: none; }
 	}
 </style>

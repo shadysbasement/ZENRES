@@ -3,7 +3,37 @@
  * Mirrors services/core-api/cmd/seed-pilot so demo mode and a seeded Postgres show identical data.
  */
 
-export type ZoneType = 'production' | 'packaging' | 'office' | 'warehouse';
+export type ZoneType = 'production' | 'packaging' | 'office' | 'warehouse' | 'quality' | 'utility' | 'logistics';
+/** 3D equipment preset for the digital twin (geometry_3d.kind in Postgres). */
+export type ZoneKind =
+	| 'casthouse'
+	| 'extrusion'
+	| 'dieshop'
+	| 'ageing'
+	| 'anodize'
+	| 'powder'
+	| 'fabrication'
+	| 'qc'
+	| 'packing'
+	| 'warehouse'
+	| 'dock'
+	| 'yard'
+	| 'office'
+	| 'canteen'
+	| 'utility'
+	| 'etp'
+	| 'gate';
+export type AssetState = 'run' | 'idle' | 'setup' | 'down' | 'off';
+export interface Asset {
+	id: string;
+	code: string;
+	name: string;
+	cls: string;
+	state: AssetState;
+	rated_kw: number;
+	oee?: number;
+	detail?: string;
+}
 export type DataQuality = 'measured' | 'supplier_reported' | 'estimated' | 'verified';
 
 export interface Zone {
@@ -11,6 +41,7 @@ export interface Zone {
 	code: string;
 	name: string;
 	type: ZoneType;
+	kind?: ZoneKind;
 	pos: [number, number, number];
 	size: [number, number, number];
 	supervisor: string;
@@ -20,6 +51,8 @@ export interface Zone {
 	fuel_lph: number;
 	staff?: Record<string, number>;
 	notes?: string[];
+	assets?: Asset[];
+	alerts?: string[];
 }
 
 export interface Product {
@@ -126,16 +159,164 @@ export const PLANTS = [
 		un_locode: 'INPNQ',
 		grid_region: 'IN-WEST',
 		meters: ['MSEDCL-HT-4471', 'DG-SET-02'],
-		dims: { width: 60, depth: 40, height: 12 }
+		dims: { width: 176, depth: 104, height: 14 }
 	}
 ];
 
+/**
+ * Reference layout — an aluminium extrusion export plant on a ≈176 × 104 m MIDC plot.
+ * Metres, site-centred, +x east, +z south (MIDC road on the south side). Raw material flows west → east, then south to dispatch.
+ * Synthesised from public process references (see docs/MVP_IMPLEMENTATION_PLAN.md §6.2) — not a copy of any real plant.
+ */
+const A = (code: string, name: string, cls: string, state: AssetState, rated_kw: number, detail?: string, oee?: number): Asset => ({
+	id: `as_${code.toLowerCase().replace(/[^a-z0-9]+/g, '')}`,
+	code,
+	name,
+	cls,
+	state,
+	rated_kw,
+	detail,
+	oee
+});
+
 export const ZONES: Zone[] = [
-	{ id: 'z_proda', code: 'PROD-A', name: 'Line A · Smelting & Casting', type: 'production', pos: [-17, 0, -8], size: [24, 9, 16], supervisor: 'Rakesh Patil', active_workers: 11, shift_target_workers: 12, live_power_kw: 612, fuel_lph: 38 },
-	{ id: 'z_prodb', code: 'PROD-B', name: 'Line B · Machining & Finishing', type: 'production', pos: [9, 0, -8], size: [20, 7, 16], supervisor: 'Sunita Kale', active_workers: 7, shift_target_workers: 8, live_power_kw: 284, fuel_lph: 0 },
-	{ id: 'z_pack', code: 'PACK-1', name: 'Packaging & Dispatch Bay', type: 'packaging', pos: [9, 0, 11], size: [20, 6, 14], supervisor: 'Imran Shaikh', active_workers: 9, shift_target_workers: 10, live_power_kw: 46, fuel_lph: 0 },
-	{ id: 'z_off', code: 'OFF-ADMIN', name: 'Offices & Admin Wing', type: 'office', pos: [-23, 0, 11], size: [12, 8, 14], supervisor: 'Meera Joshi', active_workers: 6, shift_target_workers: 6, live_power_kw: 18, fuel_lph: 0, staff: { Accounts: 2, Compliance: 1, QA: 2, Management: 1 } },
-	{ id: 'z_wh', code: 'WH-MAIN', name: 'Raw Material & FG Warehouse', type: 'warehouse', pos: [-8, 0, 11], size: [12, 8, 14], supervisor: 'Vikram Rao', active_workers: 3, shift_target_workers: 4, live_power_kw: 9, fuel_lph: 2 }
+	{
+		id: 'z_yard', code: 'YARD-RM', name: 'Ingot & Scrap Yard', type: 'warehouse', kind: 'yard', pos: [-72, 0, -20], size: [18, 4, 36],
+		supervisor: 'Vikram Rao', active_workers: 3, shift_target_workers: 4, live_power_kw: 6, fuel_lph: 4,
+		assets: [A('FL-01', 'Forklift 5 t (diesel)', 'forklift', 'run', 0, 'Moving P1020 ingot bundles to cast house'), A('WS-1', 'Yard weigh scale 10 t', 'scale', 'idle', 1)],
+		alerts: ['Post-consumer scrap below reorder level']
+	},
+	{
+		id: 'z_proda', code: 'PROD-A', name: 'Cast House · Melting & Billet Casting', type: 'production', kind: 'casthouse', pos: [-50, 0, -20], size: [24, 14, 36],
+		supervisor: 'Rakesh Patil', active_workers: 11, shift_target_workers: 12, live_power_kw: 612, fuel_lph: 38,
+		assets: [
+			A('MF-1', 'Melting furnace 1 · 12 t', 'furnace', 'run', 90, 'Charging · bath 742 °C', 81),
+			A('MF-2', 'Melting furnace 2 · 12 t', 'furnace', 'setup', 90, 'Fluxing & skimming'),
+			A('HF-1', 'Holding furnace · 15 t', 'furnace', 'run', 120, 'Alloy 6063 at 715 °C'),
+			A('DC-1', 'DC billet caster', 'caster', 'run', 160, 'A-104 · 7″ billets · 48 logs per drop', 76),
+			A('HO-1', 'Homogenising oven', 'oven', 'run', 220, '560 °C soak · 3 h 40 m left'),
+			A('BS-1', 'Hot billet saw', 'saw', 'idle', 30)
+		]
+	},
+	{
+		id: 'z_ext', code: 'EXT-1', name: 'Extrusion Hall · Press 1 (1,800 t) & Press 2 (1,100 t)', type: 'production', kind: 'extrusion', pos: [-6, 0, -20], size: [64, 12, 36],
+		supervisor: 'Ganesh Pawar', active_workers: 14, shift_target_workers: 16, live_power_kw: 1180, fuel_lph: 0,
+		assets: [
+			A('P1-LH', 'Press 1 · billet log heater', 'heater', 'run', 260, 'Billets at 480 °C'),
+			A('P1', 'Press 1 · 1,800 t', 'press', 'run', 450, 'ALP-6061 hollow · die D-2231 · 87% recovery', 84),
+			A('P1-PUL', 'Press 1 · double puller', 'puller', 'run', 30),
+			A('P1-STR', 'Press 1 · stretcher & finish saw', 'stretcher', 'run', 45),
+			A('P2-LH', 'Press 2 · billet log heater', 'heater', 'idle', 180, 'Holding at 420 °C'),
+			A('P2', 'Press 2 · 1,100 t', 'press', 'down', 300, 'Die change since 09:05 · 25 min over plan', 61),
+			A('P2-STR', 'Press 2 · stretcher & finish saw', 'stretcher', 'idle', 35),
+			A('CR-1', 'Overhead gantry crane 10 t', 'crane', 'run', 25)
+		]
+	},
+	{
+		id: 'z_die', code: 'DIE-SHOP', name: 'Die Shop · Die Ovens & Nitriding', type: 'production', kind: 'dieshop', pos: [34, 0, -10], size: [16, 7, 16],
+		supervisor: 'Ashok Jadhav', active_workers: 3, shift_target_workers: 3, live_power_kw: 64, fuel_lph: 0,
+		assets: [A('DO-1', 'Die oven · 6 chambers', 'oven', 'run', 36, '6 dies at 480 °C'), A('NT-1', 'Gas nitriding furnace', 'furnace', 'idle', 45), A('CNC-D', 'Die correction CNC', 'cnc', 'run', 15)]
+	},
+	{
+		id: 'z_age', code: 'AGE-1', name: 'Ageing Ovens · T5 / T6', type: 'production', kind: 'ageing', pos: [34, 0, -30], size: [16, 9, 16],
+		supervisor: 'Ganesh Pawar', active_workers: 1, shift_target_workers: 2, live_power_kw: 140, fuel_lph: 22,
+		assets: [A('AO-1', 'Ageing oven 1 · 8 t', 'oven', 'run', 70, 'T6 · 185 °C · 3 h 20 m left'), A('AO-2', 'Ageing oven 2 · 8 t', 'oven', 'idle', 70, 'Loading baskets')]
+	},
+	{
+		id: 'z_an', code: 'SUR-AN', name: 'Anodising Line', type: 'production', kind: 'anodize', pos: [58, 0, -30], size: [28, 10, 16],
+		supervisor: 'Farida Khan', active_workers: 6, shift_target_workers: 7, live_power_kw: 420, fuel_lph: 0,
+		assets: [
+			A('AN-H1', 'Overhead hoist', 'hoist', 'run', 12, 'Rack 14 → anodise tank'),
+			A('AN-R1', 'Anodising rectifiers', 'rectifier', 'run', 320, 'AA15 · 1.5 A/dm²'),
+			A('AN-SL', 'Hot-seal tank', 'tank', 'idle', 60)
+		]
+	},
+	{
+		id: 'z_pc', code: 'SUR-PC', name: 'Powder-Coating Line', type: 'production', kind: 'powder', pos: [58, 0, -10], size: [28, 10, 20],
+		supervisor: 'Farida Khan', active_workers: 8, shift_target_workers: 9, live_power_kw: 210, fuel_lph: 14,
+		assets: [
+			A('PC-PT', 'Pretreatment tunnel (chrome-free)', 'washer', 'run', 40),
+			A('PC-B1', 'Powder booth 1', 'booth', 'run', 22, 'RAL 9016 matt'),
+			A('PC-B2', 'Powder booth 2', 'booth', 'setup', 22, 'Colour change → RAL 7016'),
+			A('PC-OV', 'Cure oven (LPG)', 'oven', 'run', 60, '200 °C · 10 min dwell'),
+			A('PC-CV', 'Overhead conveyor', 'conveyor', 'run', 8, '3.2 m/min')
+		]
+	},
+	{
+		id: 'z_prodb', code: 'PROD-B', name: 'Fabrication · CNC Machining & Wire Drawing', type: 'production', kind: 'fabrication', pos: [12, 0, 16], size: [24, 8, 20],
+		supervisor: 'Sunita Kale', active_workers: 7, shift_target_workers: 8, live_power_kw: 284, fuel_lph: 0,
+		assets: [
+			A('CNC-1', 'CNC profile machining centre 1', 'cnc', 'run', 28, 'Window frame cut-outs', 78),
+			A('CNC-2', 'CNC profile machining centre 2', 'cnc', 'run', 28),
+			A('CNC-3', 'CNC profile machining centre 3', 'cnc', 'idle', 28),
+			A('WD-1', 'Wire drawing block', 'drawing', 'run', 110, 'ALW-1350 · 9.5 → 3.0 mm'),
+			A('SL-1', 'Sheet cut-to-length', 'saw', 'run', 35, 'A-105 · ALS-5052')
+		]
+	},
+	{
+		id: 'z_qc', code: 'QC-LAB', name: 'Quality Lab & Inspection', type: 'quality', kind: 'qc', pos: [30, 0, 14], size: [10, 6, 16],
+		supervisor: 'Priya Kulkarni', active_workers: 3, shift_target_workers: 3, live_power_kw: 22, fuel_lph: 0,
+		assets: [
+			A('QC-SP', 'Optical emission spectrometer', 'lab', 'run', 4, 'Heat H-2611 chemistry'),
+			A('QC-UTM', 'Universal testing machine', 'lab', 'idle', 6),
+			A('QC-DT', 'Drop-test rig (ISTA 2A)', 'lab', 'run', 3, 'Crate C-114 · drop 6 of 10'),
+			A('QC-CT', 'Coating thickness & gloss', 'lab', 'run', 1)
+		]
+	},
+	{
+		id: 'z_pack', code: 'PACK-1', name: 'Packing & Export Crating', type: 'packaging', kind: 'packing', pos: [50, 0, 16], size: [24, 8, 20],
+		supervisor: 'Imran Shaikh', active_workers: 9, shift_target_workers: 10, live_power_kw: 46, fuel_lph: 0,
+		assets: [
+			A('WR-1', 'Profile film wrapper 1', 'wrapper', 'run', 6),
+			A('WR-2', 'Profile film wrapper 2', 'wrapper', 'idle', 6),
+			A('ST-1', 'Strapping machine', 'strapper', 'run', 3),
+			A('CR-B', 'ISPM-15 crate build line', 'crating', 'run', 8, '14 crates built today')
+		]
+	},
+	{
+		id: 'z_wh', code: 'WH-MAIN', name: 'Finished Goods Warehouse', type: 'warehouse', kind: 'warehouse', pos: [72, 0, 16], size: [18, 11, 20],
+		supervisor: 'Vikram Rao', active_workers: 3, shift_target_workers: 4, live_power_kw: 9, fuel_lph: 2,
+		assets: [A('FL-02', 'Forklift 3 t (electric)', 'forklift', 'run', 8), A('PV-1', 'Rooftop solar 212 kWp', 'solar', 'run', 0, 'Generating 148 kW')]
+	},
+	{
+		id: 'z_dock', code: 'DOCK-1', name: 'Dispatch Docks · Container Stuffing', type: 'logistics', kind: 'dock', pos: [66, 0, 35], size: [36, 5, 12],
+		supervisor: 'Imran Shaikh', active_workers: 4, shift_target_workers: 5, live_power_kw: 12, fuel_lph: 0,
+		assets: [
+			A('DK-1', 'Dock 1', 'dock', 'run', 4, 'Container ZV-001 · stuffing A-101, A-102, A-103'),
+			A('DK-2', 'Dock 2', 'dock', 'idle', 4, 'MH-14-HG-3320 due 14:30'),
+			A('DK-3', 'Dock 3', 'dock', 'off', 4)
+		]
+	},
+	{
+		id: 'z_off', code: 'OFF-ADMIN', name: 'Admin Block & Buyer Showroom', type: 'office', kind: 'office', pos: [-38, 0, 32], size: [26, 11, 14],
+		supervisor: 'Meera Joshi', active_workers: 6, shift_target_workers: 6, live_power_kw: 18, fuel_lph: 0,
+		staff: { Accounts: 2, Compliance: 1, QA: 2, Management: 1 }
+	},
+	{
+		id: 'z_cant', code: 'CANTEEN', name: 'Canteen & Welfare', type: 'office', kind: 'canteen', pos: [-12, 0, 32], size: [14, 5, 12],
+		supervisor: 'Meera Joshi', active_workers: 2, shift_target_workers: 2, live_power_kw: 15, fuel_lph: 0
+	},
+	{
+		id: 'z_util', code: 'UTIL', name: 'Utilities · Substation, DG & Compressors', type: 'utility', kind: 'utility', pos: [-68, 0, 19], size: [20, 6, 14],
+		supervisor: 'Santosh More', active_workers: 1, shift_target_workers: 2, live_power_kw: 35, fuel_lph: 0,
+		assets: [
+			A('TX-1', '33 / 0.433 kV transformer · 2,500 kVA', 'transformer', 'run', 0, '71% load'),
+			A('DG-1', 'DG set 1 · 500 kVA', 'genset', 'idle', 0, 'Standby · auto-start armed'),
+			A('DG-2', 'DG set 2 · 500 kVA', 'genset', 'off', 0),
+			A('AC-1', 'Screw compressor 75 kW', 'compressor', 'run', 75, '7.1 bar'),
+			A('CT-1', 'Cooling tower', 'cooling', 'run', 22)
+		]
+	},
+	{
+		id: 'z_etp', code: 'ETP', name: 'Effluent Treatment Plant', type: 'utility', kind: 'etp', pos: [-68, 0, 36], size: [20, 4, 10],
+		supervisor: 'Santosh More', active_workers: 1, shift_target_workers: 1, live_power_kw: 24, fuel_lph: 0,
+		assets: [A('ETP-EQ', 'Equalisation & neutralisation', 'tank', 'run', 11, 'Outlet pH 7.4'), A('ETP-CL', 'Clarifier', 'tank', 'run', 6), A('ETP-SB', 'Sludge drying beds', 'tank', 'idle', 0)]
+	},
+	{
+		id: 'z_gate', code: 'GATE', name: 'Security Gate & Weighbridge', type: 'logistics', kind: 'gate', pos: [12, 0, 51], size: [20, 4, 8],
+		supervisor: 'Sanjay Gaikwad', active_workers: 3, shift_target_workers: 3, live_power_kw: 4, fuel_lph: 0,
+		assets: [A('WB-1', 'Weighbridge 60 t', 'scale', 'run', 2, 'Last: MH-12-QW-7781 · 31.4 t ingots in'), A('BB-1', 'Boom barrier', 'barrier', 'run', 1)]
+	}
 ];
 
 export const PRODUCTS: Product[] = [

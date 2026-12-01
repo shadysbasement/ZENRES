@@ -69,10 +69,18 @@ test.describe('Growth tier — digital twin & bell', () => {
 		expect(errors).toEqual([]);
 	});
 
-	test('zone inspector shows seeded workers and SKUs', async ({ page }) => {
+	test('zone inspector shows seeded workers, machines and SKUs', async ({ page }) => {
 		await page.goto('/dashboard?zone=PROD-A');
-		await expect(page.getByText('Line A · Smelting & Casting').last()).toBeVisible();
+		await expect(page.getByText('Cast House · Melting & Billet Casting').last()).toBeVisible();
+		await expect(page.getByText('DC billet caster').last()).toBeVisible();
 		await expect(page.getByText('A-104').last()).toBeVisible();
+	});
+
+	test('machine state change updates the twin at-a-glance counts', async ({ page }) => {
+		await page.goto('/dashboard?zone=EXT-1');
+		await expect(page.getByText('39/57 machines running')).toBeVisible();
+		await page.getByRole('group', { name: 'Set Press 2 · 1,100 t state' }).getByRole('button', { name: 'Running' }).click();
+		await expect(page.getByText('40/57 machines running')).toBeVisible();
 	});
 
 	test('Tally CSV imported twice yields zero duplicates', async ({ page }) => {

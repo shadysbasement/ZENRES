@@ -31,18 +31,99 @@ func hash(pw string) string {
 }
 
 type zone struct {
-	code, name, typ, supervisor string
-	pos, size                   [3]float64
-	active, target              int
-	kw, fuel                    float64
+	code, name, typ, kind, supervisor string
+	pos, size                         [3]float64
+	active, target                    int
+	kw, fuel                          float64
+	alerts                            []string
 }
 
+// Mirrors apps/web-app/src/lib/demo/seed.ts ZONES — the 17-zone reference extrusion plant (docs/MVP_IMPLEMENTATION_PLAN.md §6).
 var zones = []zone{
-	{"PROD-A", "Line A · Smelting & Casting", "production", "Rakesh Patil", [3]float64{-17, 0, -8}, [3]float64{24, 9, 16}, 11, 12, 612, 38},
-	{"PROD-B", "Line B · Machining & Finishing", "production", "Sunita Kale", [3]float64{9, 0, -8}, [3]float64{20, 7, 16}, 7, 8, 284, 0},
-	{"PACK-1", "Packaging & Dispatch Bay", "packaging", "Imran Shaikh", [3]float64{9, 0, 11}, [3]float64{20, 6, 14}, 9, 10, 46, 0},
-	{"OFF-ADMIN", "Offices & Admin Wing", "office", "Meera Joshi", [3]float64{-23, 0, 11}, [3]float64{12, 8, 14}, 6, 6, 18, 0},
-	{"WH-MAIN", "Raw Material & FG Warehouse", "warehouse", "Vikram Rao", [3]float64{-8, 0, 11}, [3]float64{12, 8, 14}, 3, 4, 9, 2},
+	{"YARD-RM", "Ingot & Scrap Yard", "warehouse", "yard", "Vikram Rao", [3]float64{-72, 0, -20}, [3]float64{18, 4, 36}, 3, 4, 6, 4, []string{"Post-consumer scrap below reorder level"}},
+	{"PROD-A", "Cast House · Melting & Billet Casting", "production", "casthouse", "Rakesh Patil", [3]float64{-50, 0, -20}, [3]float64{24, 14, 36}, 11, 12, 612, 38, nil},
+	{"EXT-1", "Extrusion Hall · Press 1 (1,800 t) & Press 2 (1,100 t)", "production", "extrusion", "Ganesh Pawar", [3]float64{-6, 0, -20}, [3]float64{64, 12, 36}, 14, 16, 1180, 0, nil},
+	{"DIE-SHOP", "Die Shop · Die Ovens & Nitriding", "production", "dieshop", "Ashok Jadhav", [3]float64{34, 0, -10}, [3]float64{16, 7, 16}, 3, 3, 64, 0, nil},
+	{"AGE-1", "Ageing Ovens · T5 / T6", "production", "ageing", "Ganesh Pawar", [3]float64{34, 0, -30}, [3]float64{16, 9, 16}, 1, 2, 140, 22, nil},
+	{"SUR-AN", "Anodising Line", "production", "anodize", "Farida Khan", [3]float64{58, 0, -30}, [3]float64{28, 10, 16}, 6, 7, 420, 0, nil},
+	{"SUR-PC", "Powder-Coating Line", "production", "powder", "Farida Khan", [3]float64{58, 0, -10}, [3]float64{28, 10, 20}, 8, 9, 210, 14, nil},
+	{"PROD-B", "Fabrication · CNC Machining & Wire Drawing", "production", "fabrication", "Sunita Kale", [3]float64{12, 0, 16}, [3]float64{24, 8, 20}, 7, 8, 284, 0, nil},
+	{"QC-LAB", "Quality Lab & Inspection", "quality", "qc", "Priya Kulkarni", [3]float64{30, 0, 14}, [3]float64{10, 6, 16}, 3, 3, 22, 0, nil},
+	{"PACK-1", "Packing & Export Crating", "packaging", "packing", "Imran Shaikh", [3]float64{50, 0, 16}, [3]float64{24, 8, 20}, 9, 10, 46, 0, nil},
+	{"WH-MAIN", "Finished Goods Warehouse", "warehouse", "warehouse", "Vikram Rao", [3]float64{72, 0, 16}, [3]float64{18, 11, 20}, 3, 4, 9, 2, nil},
+	{"DOCK-1", "Dispatch Docks · Container Stuffing", "logistics", "dock", "Imran Shaikh", [3]float64{66, 0, 35}, [3]float64{36, 5, 12}, 4, 5, 12, 0, nil},
+	{"OFF-ADMIN", "Admin Block & Buyer Showroom", "office", "office", "Meera Joshi", [3]float64{-38, 0, 32}, [3]float64{26, 11, 14}, 6, 6, 18, 0, nil},
+	{"CANTEEN", "Canteen & Welfare", "office", "canteen", "Meera Joshi", [3]float64{-12, 0, 32}, [3]float64{14, 5, 12}, 2, 2, 15, 0, nil},
+	{"UTIL", "Utilities · Substation, DG & Compressors", "utility", "utility", "Santosh More", [3]float64{-68, 0, 19}, [3]float64{20, 6, 14}, 1, 2, 35, 0, nil},
+	{"ETP", "Effluent Treatment Plant", "utility", "etp", "Santosh More", [3]float64{-68, 0, 36}, [3]float64{20, 4, 10}, 1, 1, 24, 0, nil},
+	{"GATE", "Security Gate & Weighbridge", "logistics", "gate", "Sanjay Gaikwad", [3]float64{12, 0, 51}, [3]float64{20, 4, 8}, 3, 3, 4, 0, nil},
+}
+
+type asset struct {
+	zone, code, name, cls, state string
+	kw                           float64
+	detail                       string
+	oee                          float64
+}
+
+var assets = []asset{
+	{"YARD-RM", "FL-01", "Forklift 5 t (diesel)", "forklift", "run", 0, "Moving P1020 ingot bundles to cast house", 0},
+	{"YARD-RM", "WS-1", "Yard weigh scale 10 t", "scale", "idle", 1, "", 0},
+	{"PROD-A", "MF-1", "Melting furnace 1 · 12 t", "furnace", "run", 90, "Charging · bath 742 °C", 81},
+	{"PROD-A", "MF-2", "Melting furnace 2 · 12 t", "furnace", "setup", 90, "Fluxing & skimming", 0},
+	{"PROD-A", "HF-1", "Holding furnace · 15 t", "furnace", "run", 120, "Alloy 6063 at 715 °C", 0},
+	{"PROD-A", "DC-1", "DC billet caster", "caster", "run", 160, "A-104 · 7″ billets · 48 logs per drop", 76},
+	{"PROD-A", "HO-1", "Homogenising oven", "oven", "run", 220, "560 °C soak · 3 h 40 m left", 0},
+	{"PROD-A", "BS-1", "Hot billet saw", "saw", "idle", 30, "", 0},
+	{"EXT-1", "P1-LH", "Press 1 · billet log heater", "heater", "run", 260, "Billets at 480 °C", 0},
+	{"EXT-1", "P1", "Press 1 · 1,800 t", "press", "run", 450, "ALP-6061 hollow · die D-2231 · 87% recovery", 84},
+	{"EXT-1", "P1-PUL", "Press 1 · double puller", "puller", "run", 30, "", 0},
+	{"EXT-1", "P1-STR", "Press 1 · stretcher & finish saw", "stretcher", "run", 45, "", 0},
+	{"EXT-1", "P2-LH", "Press 2 · billet log heater", "heater", "idle", 180, "Holding at 420 °C", 0},
+	{"EXT-1", "P2", "Press 2 · 1,100 t", "press", "down", 300, "Die change since 09:05 · 25 min over plan", 61},
+	{"EXT-1", "P2-STR", "Press 2 · stretcher & finish saw", "stretcher", "idle", 35, "", 0},
+	{"EXT-1", "CR-1", "Overhead gantry crane 10 t", "crane", "run", 25, "", 0},
+	{"DIE-SHOP", "DO-1", "Die oven · 6 chambers", "oven", "run", 36, "6 dies at 480 °C", 0},
+	{"DIE-SHOP", "NT-1", "Gas nitriding furnace", "furnace", "idle", 45, "", 0},
+	{"DIE-SHOP", "CNC-D", "Die correction CNC", "cnc", "run", 15, "", 0},
+	{"AGE-1", "AO-1", "Ageing oven 1 · 8 t", "oven", "run", 70, "T6 · 185 °C · 3 h 20 m left", 0},
+	{"AGE-1", "AO-2", "Ageing oven 2 · 8 t", "oven", "idle", 70, "Loading baskets", 0},
+	{"SUR-AN", "AN-H1", "Overhead hoist", "hoist", "run", 12, "Rack 14 → anodise tank", 0},
+	{"SUR-AN", "AN-R1", "Anodising rectifiers", "rectifier", "run", 320, "AA15 · 1.5 A/dm²", 0},
+	{"SUR-AN", "AN-SL", "Hot-seal tank", "tank", "idle", 60, "", 0},
+	{"SUR-PC", "PC-PT", "Pretreatment tunnel (chrome-free)", "washer", "run", 40, "", 0},
+	{"SUR-PC", "PC-B1", "Powder booth 1", "booth", "run", 22, "RAL 9016 matt", 0},
+	{"SUR-PC", "PC-B2", "Powder booth 2", "booth", "setup", 22, "Colour change → RAL 7016", 0},
+	{"SUR-PC", "PC-OV", "Cure oven (LPG)", "oven", "run", 60, "200 °C · 10 min dwell", 0},
+	{"SUR-PC", "PC-CV", "Overhead conveyor", "conveyor", "run", 8, "3.2 m/min", 0},
+	{"PROD-B", "CNC-1", "CNC profile machining centre 1", "cnc", "run", 28, "Window frame cut-outs", 78},
+	{"PROD-B", "CNC-2", "CNC profile machining centre 2", "cnc", "run", 28, "", 0},
+	{"PROD-B", "CNC-3", "CNC profile machining centre 3", "cnc", "idle", 28, "", 0},
+	{"PROD-B", "WD-1", "Wire drawing block", "drawing", "run", 110, "ALW-1350 · 9.5 → 3.0 mm", 0},
+	{"PROD-B", "SL-1", "Sheet cut-to-length", "saw", "run", 35, "A-105 · ALS-5052", 0},
+	{"QC-LAB", "QC-SP", "Optical emission spectrometer", "lab", "run", 4, "Heat H-2611 chemistry", 0},
+	{"QC-LAB", "QC-UTM", "Universal testing machine", "lab", "idle", 6, "", 0},
+	{"QC-LAB", "QC-DT", "Drop-test rig (ISTA 2A)", "lab", "run", 3, "Crate C-114 · drop 6 of 10", 0},
+	{"QC-LAB", "QC-CT", "Coating thickness & gloss", "lab", "run", 1, "", 0},
+	{"PACK-1", "WR-1", "Profile film wrapper 1", "wrapper", "run", 6, "", 0},
+	{"PACK-1", "WR-2", "Profile film wrapper 2", "wrapper", "idle", 6, "", 0},
+	{"PACK-1", "ST-1", "Strapping machine", "strapper", "run", 3, "", 0},
+	{"PACK-1", "CR-B", "ISPM-15 crate build line", "crating", "run", 8, "14 crates built today", 0},
+	{"WH-MAIN", "FL-02", "Forklift 3 t (electric)", "forklift", "run", 8, "", 0},
+	{"WH-MAIN", "PV-1", "Rooftop solar 212 kWp", "solar", "run", 0, "Generating 148 kW", 0},
+	{"DOCK-1", "DK-1", "Dock 1", "dock", "run", 4, "Container ZV-001 · stuffing A-101, A-102, A-103", 0},
+	{"DOCK-1", "DK-2", "Dock 2", "dock", "idle", 4, "MH-14-HG-3320 due 14:30", 0},
+	{"DOCK-1", "DK-3", "Dock 3", "dock", "off", 4, "", 0},
+	{"UTIL", "TX-1", "33 / 0.433 kV transformer · 2,500 kVA", "transformer", "run", 0, "71% load", 0},
+	{"UTIL", "DG-1", "DG set 1 · 500 kVA", "genset", "idle", 0, "Standby · auto-start armed", 0},
+	{"UTIL", "DG-2", "DG set 2 · 500 kVA", "genset", "off", 0, "", 0},
+	{"UTIL", "AC-1", "Screw compressor 75 kW", "compressor", "run", 75, "7.1 bar", 0},
+	{"UTIL", "CT-1", "Cooling tower", "cooling", "run", 22, "", 0},
+	{"ETP", "ETP-EQ", "Equalisation & neutralisation", "tank", "run", 11, "Outlet pH 7.4", 0},
+	{"ETP", "ETP-CL", "Clarifier", "tank", "run", 6, "", 0},
+	{"ETP", "ETP-SB", "Sludge drying beds", "tank", "idle", 0, "", 0},
+	{"GATE", "WB-1", "Weighbridge 60 t", "scale", "run", 2, "Last: MH-12-QW-7781 · 31.4 t ingots in", 0},
+	{"GATE", "BB-1", "Boom barrier", "barrier", "run", 1, "", 0},
 }
 
 type product struct {
@@ -118,12 +199,22 @@ func seedOrg(ctx context.Context, tx pgx.Tx, tier string) error {
 	zoneIDs := map[string]uuid.UUID{}
 	for _, z := range zones {
 		var id uuid.UUID
-		geo := fmt.Sprintf(`{"pos":[%g,%g,%g],"size":[%g,%g,%g]}`, z.pos[0], z.pos[1], z.pos[2], z.size[0], z.size[1], z.size[2])
-		if err := tx.QueryRow(ctx, `INSERT INTO factory_zones (plant_id, org_id, zone_code, name, zone_type, geometry_3d, supervisor_name, active_workers, shift_target_workers, live_power_kw, fuel_lph)
-			VALUES ($1, current_org(), $2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10) RETURNING id`, plant, z.code, z.name, z.typ, geo, z.supervisor, z.active, z.target, z.kw, z.fuel).Scan(&id); err != nil {
+		geo := fmt.Sprintf(`{"kind":%q,"pos":[%g,%g,%g],"size":[%g,%g,%g]}`, z.kind, z.pos[0], z.pos[1], z.pos[2], z.size[0], z.size[1], z.size[2])
+		alerts := z.alerts
+		if alerts == nil {
+			alerts = []string{}
+		}
+		if err := tx.QueryRow(ctx, `INSERT INTO factory_zones (plant_id, org_id, zone_code, name, zone_type, geometry_3d, supervisor_name, active_workers, shift_target_workers, live_power_kw, fuel_lph, alerts)
+			VALUES ($1, current_org(), $2,$3,$4,$5::jsonb,$6,$7,$8,$9,$10,$11) RETURNING id`, plant, z.code, z.name, z.typ, geo, z.supervisor, z.active, z.target, z.kw, z.fuel, alerts).Scan(&id); err != nil {
 			return err
 		}
 		zoneIDs[z.code] = id
+	}
+	for _, a := range assets {
+		if _, err := tx.Exec(ctx, `INSERT INTO plant_assets (org_id, plant_id, zone_id, asset_code, name, asset_class, state, rated_kw, detail, oee_pct)
+			VALUES (current_org(), $1,$2,$3,$4,$5,$6,$7::float8,NULLIF($8::text,''),NULLIF($9::float8,0))`, plant, zoneIDs[a.zone], a.code, a.name, a.cls, a.state, a.kw, a.detail, a.oee); err != nil {
+			return err
+		}
 	}
 	prodIDs := map[string]uuid.UUID{}
 	for _, p := range products {

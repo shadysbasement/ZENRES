@@ -92,6 +92,7 @@ func (s *Server) Routes() http.Handler {
 
 		r.Get("/plants/{id}/digital-twin", s.digitalTwin)
 		r.Patch("/zones/{id}/live-state", s.patchZone)
+		r.Patch("/assets/{id}/state", s.patchAsset)
 		r.Get("/stream/plant/{id}", s.stream)
 
 		r.Get("/dashboard/financials", s.financials)
@@ -327,8 +328,12 @@ func (s *Server) digitalTwin(w http.ResponseWriter, r *http.Request) {
 	var zones []map[string]any
 	err := s.tx(r, func(tx pgx.Tx) error {
 		var err error
-		q := `SELECT z.id::text, z.zone_code AS code, z.name, z.zone_type AS type, z.geometry_3d->'pos' AS pos, z.geometry_3d->'size' AS size,
-			COALESCE(z.supervisor_name,'') AS supervisor, z.active_workers, z.shift_target_workers, z.live_power_kw::float8 AS live_power_kw, z.fuel_lph::float8 AS fuel_lph
+		q := `SELECT z.id::text, z.zone_code AS code, z.name, z.zone_type AS type, z.geometry_3d->>'kind' AS kind, z.geometry_3d->'pos' AS pos, z.geometry_3d->'size' AS size,
+			COALESCE(z.supervisor_name,'') AS supervisor, z.active_workers, z.shift_target_workers, z.live_power_kw::float8 AS live_power_kw, z.fuel_lph::float8 AS fuel_lph,
+			to_jsonb(z.alerts) AS alerts,
+			(SELECT COALESCE(jsonb_agg(jsonb_build_object('id', a.id, 'code', a.asset_code, 'name', a.name, 'cls', a.asset_class, 'state', a.state,
+				'rated_kw', a.rated_kw::float8, 'detail', a.detail, 'oee', a.oee_pct::float8) ORDER BY a.asset_code), '[]'::jsonb)
+				FROM plant_assets a WHERE a.zone_id = z.id) AS assets
 			FROM factory_zones z JOIN plants p ON p.id = z.plant_id`
 		if id, ok := idParam(r); ok {
 			zones, err = rowsJSON(r.Context(), tx, q+` WHERE p.id=$1 ORDER BY z.zone_code`, id)
@@ -375,6 +380,46 @@ func (s *Server) patchZone(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Broker.Publish(principal(r).OrgID, map[string]any{"type": "zone", "id": id.String(), "patch": patch})
 	platform.JSON(w, 200, map[string]any{"status": "updated"})
+}
+
+// patchAsset records a machine state change from the twin's zone inspector and fans it out to every open twin.
+func (s *Server) patchAsset(w http.ResponseWriter, r *http.Request) {
+	id, ok := idParam(r)
+	if !ok {
+		platform.Error(w, 400, "invalid_id")
+		return
+	}
+	var in struct {
+		State      string `json:"state"`
+		ReasonCode string `json:"reason_code"`
+	}
+	if platform.DecodeLoose(r, &in) != nil || !validAssetState(in.State) || len(in.ReasonCode) > 40 {
+		platform.Error(w, 400, "invalid_input")
+		return
+	}
+	var zoneID uuid.UUID
+	err := s.tx(r, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(r.Context(), `UPDATE plant_assets SET state = $2, state_since = NOW() WHERE id = $1 RETURNING zone_id`, id, in.State).Scan(&zoneID); err != nil {
+			return err
+		}
+		_, err := tx.Exec(r.Context(), `INSERT INTO asset_state_events (org_id, asset_id, state, reason_code, source, actor_user_id) VALUES (current_org(), $1, $2, NULLIF($3,''), 'manual', $4)`,
+			id, in.State, in.ReasonCode, principal(r).UserID)
+		return err
+	})
+	if err != nil {
+		s.fail(w, err)
+		return
+	}
+	s.Broker.Publish(principal(r).OrgID, map[string]any{"type": "asset", "zoneId": zoneID.String(), "assetId": id.String(), "state": in.State})
+	platform.JSON(w, 200, map[string]any{"status": "updated"})
+}
+
+func validAssetState(s string) bool {
+	switch s {
+	case "run", "idle", "setup", "down", "off":
+		return true
+	}
+	return false
 }
 
 func (s *Server) stream(w http.ResponseWriter, r *http.Request) {

@@ -120,6 +120,12 @@ class Workspace {
 		if (this.mode === 'live') void this.#api('PATCH', `/api/v1/zones/${id}/live-state`, patch);
 	}
 
+	/** Machine state change from the twin's zone inspector (floorbot / meters feed the same path in live mode). */
+	updateAsset(zoneId: string, assetId: string, state: seed.AssetState) {
+		this.#apply({ type: 'asset', zoneId, assetId, state }, true);
+		if (this.mode === 'live') void this.#api('PATCH', `/api/v1/assets/${assetId}/state`, { state });
+	}
+
 	logBatch(code: string, producedDelta: number, packagedDelta = 0) {
 		this.#apply({ type: 'batch', code, producedDelta, packagedDelta }, true);
 	}
@@ -128,6 +134,9 @@ class Workspace {
 		if (msg.type === 'zone') {
 			const z = this.zones.find((x) => x.id === msg.id);
 			if (z) Object.assign(z, msg.patch);
+		} else if (msg.type === 'asset') {
+			const a = this.zones.find((x) => x.id === msg.zoneId)?.assets?.find((x) => x.id === msg.assetId);
+			if (a) a.state = msg.state as seed.AssetState;
 		} else if (msg.type === 'batch') {
 			const b = this.batches.find((x) => x.code === msg.code);
 			if (b) {

@@ -17,7 +17,7 @@
 	] as const;
 	type Role = (typeof roles)[number]['value'];
 	const roleParam = page.url.searchParams.get('role');
-	let role = $state<Role>(roleParam === 'transporter' ? 'transporter' : roleParam === 'eu_importer' ? 'eu_importer' : 'msme');
+	let role = $state<Role>(roles.find((r) => r.value === roleParam)?.value ?? 'msme');
 
 	const legalPublished = page.data.legalPublished ?? false;
 	const termsVersion = page.data.legalTermsVersion ?? '';
@@ -32,7 +32,7 @@
 	let showPw = $state(false);
 	let busy = $state(false);
 	let error = $state('');
-	let sent = $state<null | { email: string; encrypted: boolean }>(null);
+	let sent = $state<null | { email: string; encrypted: boolean; demo: boolean }>(null);
 
 	// Proton flow
 	let protonEmail = $state(page.url.searchParams.get('email') ?? '');
@@ -43,8 +43,16 @@
 	let insist = $state(false);
 
 	const strength = $derived(passwordScore(password));
-	const next = page.url.searchParams.get('next');
+	const rawNext = page.url.searchParams.get('next');
+	const next = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
 	const plan = page.url.searchParams.get('plan');
+	const modeParam = page.url.searchParams.get('mode');
+	const resolvedMode =
+		modeParam === 'domestic' || modeParam === 'international'
+			? modeParam
+			: typeof localStorage !== 'undefined' && (localStorage.getItem('zr-mode') === 'domestic' || localStorage.getItem('zr-mode') === 'international')
+				? localStorage.getItem('zr-mode')!
+				: 'international';
 
 	const errors: Record<string, string> = {
 		invalid_credentials: 'That email and password combination was not recognised.',
@@ -77,19 +85,20 @@
 				: await api<{ redirect?: string; onboarded?: boolean }>('login', { email, password });
 		busy = false;
 		if (r.ok) {
-			if (mode === 'signup') sent = { email, encrypted: false };
+			if (mode === 'signup') sent = { email, encrypted: false, demo: false };
 			else {
 				const d = r.data as { onboarded?: boolean };
-				if (next?.startsWith('/')) goto(next);
-				else if (d.onboarded) window.location.assign(`${APP_URL}/dashboard`);
-				else goto('/onboarding');
+				if (next) goto(next);
+				else if (d.onboarded) window.location.assign(`${APP_URL}/dashboard?mode=${resolvedMode}`);
+				else goto(`/onboarding?mode=${resolvedMode}`);
 			}
 			return;
 		}
 		if (r.offline && DEMO && !(mode === 'signup' && legalPublished)) {
 			// Local demo without the Go auth service running.
-			if (mode === 'signup') goto(`/onboarding?role=${role}${plan ? `&plan=${plan}` : ''}&name=${encodeURIComponent(fullName)}`);
-			else window.location.assign(`${APP_URL}/dashboard`);
+			if (mode === 'signup') goto(`/onboarding?role=${role}${plan ? `&plan=${plan}` : ''}&name=${encodeURIComponent(fullName)}&mode=${resolvedMode}`);
+			else if (next) goto(next.startsWith('/verify/') ? `${next}${next.includes('?') ? '&' : '?'}demo_partner=1` : next);
+			else window.location.assign(`${APP_URL}/dashboard?mode=${resolvedMode}`);
 			return;
 		}
 		error = errors[r.error] ?? 'Something went wrong. Please try again.';
@@ -135,8 +144,12 @@
 		busy = true;
 		const r = await api('proton/magic-link', { email: addr, encrypt: wkd === 'found' && encryptEmail, role: mode === 'signup' ? role : undefined, override: insist });
 		busy = false;
-		if (r.ok || (r.offline && DEMO)) {
-			sent = { email: addr, encrypted: wkd === 'found' && encryptEmail };
+		if (r.ok) {
+			sent = { email: addr, encrypted: wkd === 'found' && encryptEmail, demo: false };
+			return;
+		}
+		if (r.offline && DEMO) {
+			sent = { email: addr, encrypted: wkd === 'found' && encryptEmail, demo: true };
 			return;
 		}
 		error = errors[r.error] ?? 'Could not send the sign-in link.';
@@ -151,8 +164,10 @@
 		busy = true;
 		const r = await loginWithPasskey(protonEmail || email || undefined);
 		busy = false;
-		if (r.ok) window.location.assign(`${APP_URL}/dashboard`);
-		else if (r.error !== 'cancelled') error = r.offline ? 'Passkey sign-in needs the auth service running.' : 'Passkey not recognised.';
+		if (r.ok) {
+			if (next) goto(next);
+			else window.location.assign(`${APP_URL}/dashboard?mode=${resolvedMode}`);
+		} else if (r.error !== 'cancelled') error = r.offline ? 'Passkey sign-in needs the auth service running.' : 'Passkey not recognised.';
 	}
 </script>
 
@@ -168,8 +183,8 @@
 			<strong>{sent.email}</strong>.
 			{#if sent.encrypted}It is end-to-end encrypted to your Proton public key found via Web Key Directory.{/if}
 		</p>
-		{#if DEMO}
-			<a class="btn btn-dark" href="/auth/verify-email?purpose={method === 'proton' ? 'proton_magic' : 'email_verify'}&demo=1&role={role}">Open demo link <span class="arrow">→</span></a>
+		{#if sent.demo}
+			<a class="btn btn-dark" href="/auth/verify-email?purpose={method === 'proton' ? 'proton_magic' : 'email_verify'}&demo=1&role={role}{next ? `&next=${encodeURIComponent(next)}` : ''}">Open demo link <span class="arrow">→</span></a>
 		{/if}
 		<button class="btn btn-ghost btn-sm" onclick={() => (sent = null)}>Use a different address</button>
 	</div>
@@ -265,6 +280,9 @@
 			<button class="btn btn-primary btn-lg full" disabled={busy}>
 				{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'} <span class="arrow">→</span>
 			</button>
+			{#if mode === 'login' && DEMO && next?.startsWith('/verify/')}
+				<a class="btn btn-ghost btn-sm full" href="{next}{next.includes('?') ? '&' : '?'}demo_partner=1">Preview partner view (demo) <span class="arrow">→</span></a>
+			{/if}
 		</form>
 	{/if}
 

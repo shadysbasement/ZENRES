@@ -82,7 +82,7 @@
 	.feature-page { padding-top: clamp(128px, 15vw, 190px); padding-bottom: 40px; }
 	.intro { max-width: 1020px; }
 	h1 { margin-top: 20px; font-size: var(--fs-display); letter-spacing: var(--tracking-display); line-height: .98; color: var(--ink-primary); }
-	h1 span { color: var(--brand-emerald); }
+	h1 span { color: var(--zr-steel); }
 	.intro > p { max-width: 72ch; margin-top: 30px; font-size: clamp(1rem, 2vw, 1.25rem); line-height: 1.55; }
 	.actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 30px; }
 	.groups { margin-top: clamp(72px, 9vw, 120px); }

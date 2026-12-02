@@ -15,10 +15,10 @@
 	type Item = { label: string; sub: string; href: string; icon: string; kind: string };
 
 	const modules = $derived<Item[]>(
-		NAV.flatMap((g) => g.items.filter((i) => ws.manifest.visible_modules.includes(i.key)).map((i) => ({ label: i.label, sub: g.group, href: '/' + i.key, icon: i.icon, kind: 'Page' })))
+		NAV.flatMap((g) => g.items.filter((i) => ws.isModuleVisible(i.key)).map((i) => ({ label: i.label, sub: g.group, href: '/' + i.key, icon: i.icon, kind: 'Page' })))
 	);
 	const records = $derived<Item[]>([
-		...ws.products.map((p) => ({ label: `${p.sku} · ${p.name}`, sub: `CN ${p.cn}`, href: `/products/${p.id}`, icon: 'product', kind: 'SKU' })),
+		...ws.products.map((p) => ({ label: `${p.sku} · ${p.name}`, sub: ws.marketMode === 'domestic' ? p.sector : `CN ${p.cn}`, href: `/products/${p.id}`, icon: 'product', kind: 'SKU' })),
 		...ws.batches.map((b) => ({ label: `Batch ${b.code}`, sub: b.stage.replace('_', ' '), href: `/trace/qr?batch=${b.code}`, icon: 'qr', kind: 'Batch' })),
 		...ws.containers.map((c) => ({ label: `Container ${c.code}`, sub: c.route, href: `/trace/qr?container=${c.code}`, icon: 'box', kind: 'Container' })),
 		...ws.zones.map((z) => ({ label: z.name, sub: `${z.code} · ${z.active_workers} workers`, href: `/dashboard?zone=${z.code}`, icon: 'plant', kind: 'Zone' })),

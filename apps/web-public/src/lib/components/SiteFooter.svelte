@@ -72,7 +72,7 @@
 			{#each 'ZENRES'.split('') as ch, i (i)}<span style="--i:{i}" use:reveal={{ delay: i * 60 }}>{ch}</span>{/each}
 		</div>
 
-		<div class="bar">
+		<div class="footer-bar">
 			<span>© 2026 ZENRES. All rights reserved.</span>
 			<span class="build" onclick={buildClick} role="presentation">BUILD 2026.11 // ZV-CORE</span>
 		</div>
@@ -178,7 +178,7 @@
 	.giant span {
 		display: inline-block;
 	}
-	.bar {
+	.footer-bar {
 		display: flex;
 		justify-content: space-between;
 		gap: 16px;
@@ -207,7 +207,7 @@
 		}
 	}
 	@media (max-width: 560px) {
-		.bar {
+		.footer-bar {
 			flex-direction: column;
 		}
 	}

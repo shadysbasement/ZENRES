@@ -79,12 +79,12 @@
 	}
 
 	const cities = [
-		{ code: 'LDH', name: 'Ludhiana', x: 250, y: 40 },
-		{ code: 'DEL', name: 'Delhi', x: 300, y: 110 },
-		{ code: 'JAI', name: 'Jaipur', x: 255, y: 175 },
-		{ code: 'AMD', name: 'Ahmedabad', x: 150, y: 235 },
-		{ code: 'BOM', name: 'Mumbai', x: 150, y: 330 },
-		{ code: 'PNQ', name: 'Pune', x: 190, y: 360 }
+		{ code: 'LDH', name: 'Ludhiana', x: 250, y: 40, anchor: 'start' as const },
+		{ code: 'DEL', name: 'Delhi', x: 300, y: 110, anchor: 'start' as const },
+		{ code: 'JAI', name: 'Jaipur', x: 255, y: 175, anchor: 'start' as const },
+		{ code: 'AMD', name: 'Ahmedabad', x: 150, y: 235, anchor: 'end' as const },
+		{ code: 'BOM', name: 'Mumbai', x: 150, y: 330, anchor: 'start' as const },
+		{ code: 'PNQ', name: 'Pune', x: 190, y: 360, anchor: 'start' as const }
 	];
 </script>
 
@@ -109,7 +109,7 @@
 					{@const onRoute = city.code === c.from.code || city.code === c.to.code || city.code === c.next.code}
 					<g transform="translate({city.x} {city.y})" class="city" class:on={onRoute}>
 						<circle r={onRoute ? 6 : 3} />
-						<text x="12" y="4">{city.code}<tspan class="cname"> {city.name}</tspan></text>
+						<text x={city.anchor === 'end' ? -12 : 12} y="4" text-anchor={city.anchor}>{city.code}<tspan class="cname" dx="6">{city.name}</tspan></text>
 					</g>
 				{/each}
 				{#key corridorIdx}

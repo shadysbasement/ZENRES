@@ -8,12 +8,22 @@ import type { Ccy } from '$lib/format';
 const CORE_API = env.PUBLIC_CORE_API_URL ?? '';
 const clone = <T>(v: T): T => structuredClone(v);
 
+export type MarketMode = 'domestic' | 'international';
+export const DOMESTIC_HIDDEN_MODULES = new Set([
+	'carbon/cbam',
+	'carbon/exports',
+	'carbon/simulator',
+	'carbon/audit',
+	'importer-hub'
+]);
+
 type Toast = { id: number; text: string; tone?: 'ok' | 'warn' | 'err' };
 
 class Workspace {
 	tier = $state<SubscriptionTier>('growth');
 	manifest = $derived(buildManifest(this.tier));
 	tierLabel = $derived(TIER_LABEL[this.tier]);
+	marketMode = $state<MarketMode>('international');
 	orgName = $state(seed.ORG.name);
 	mode = $state<'demo' | 'live'>('demo');
 	currency = $state<Ccy>('USD');
@@ -68,7 +78,19 @@ class Workspace {
 		} catch {
 			this.dismissals = {};
 		}
-		this.currency = (localStorage.getItem('zv-ccy') as Ccy) ?? 'USD';
+		const qMode = url.searchParams.get('mode');
+		const sMode = localStorage.getItem('zr-mode');
+		const resolvedMode: MarketMode =
+			qMode === 'domestic' || qMode === 'international'
+				? qMode
+				: sMode === 'domestic' || sMode === 'international'
+					? sMode
+					: 'international';
+		this.marketMode = resolvedMode;
+		localStorage.setItem('zr-mode', resolvedMode);
+
+		const storedCcy = localStorage.getItem('zv-ccy') as Ccy | null;
+		this.currency = storedCcy ?? (resolvedMode === 'domestic' ? 'INR' : 'USD');
 
 		// Cross-tab live updates (the core API streams the same events over SSE in live mode).
 		this.#channel = new BroadcastChannel('zv-plant-stream');
@@ -93,7 +115,20 @@ class Workspace {
 
 	setCurrency(c: Ccy) {
 		this.currency = c;
-		localStorage.setItem('zv-ccy', c);
+		if (browser) localStorage.setItem('zv-ccy', c);
+	}
+
+	setMarketMode(next: MarketMode) {
+		this.marketMode = next;
+		if (browser) localStorage.setItem('zr-mode', next);
+		this.setCurrency(next === 'domestic' ? 'INR' : 'USD');
+		this.hints = {};
+	}
+
+	isModuleVisible(key: string): boolean {
+		if (!this.manifest.visible_modules.includes(key)) return false;
+		if (this.marketMode === 'domestic' && DOMESTIC_HIDDEN_MODULES.has(key)) return false;
+		return true;
 	}
 
 	/* ---------------- silent hints ---------------- */

@@ -211,6 +211,80 @@ export const JOURNEY = [
 ] as const;
 
 /* ------------------------------------------------------------------ */
+/* Domestic mode stages & pillars                                     */
+/* ------------------------------------------------------------------ */
+
+export const DOMESTIC_STAGES = [
+	{
+		n: '01',
+		name: 'Tally & Costing',
+		title: 'Books synced.',
+		accent: 'Margins live.',
+		body: 'Tally.ERP 9 ledgers, BOMs, wastage and job-worker charges roll straight into batch costing — without replacing the accounting software your team already trusts.',
+		points: ['Idempotent Tally CSV / XML / ODBC sync', 'BOM & job-worker rate cards', 'Live SKU margin & receivables view']
+	},
+	{
+		n: '02',
+		name: '3D Plant Twin',
+		title: 'Every zone,',
+		accent: 'visible live.',
+		body: 'Inspect lines, furnaces, packaging conveyors and shift headcounts on a real-time 3D twin of your factory floor, with electricity and fuel meters mapped per zone.',
+		points: ['Interactive 3D & 2D CAD floor twin', 'Shift roster & active WIP tracking', 'Zone-level kW & diesel meter logs']
+	},
+	{
+		n: '03',
+		name: 'Quality & Stock',
+		title: 'Floor QC.',
+		accent: 'Zero blind spots.',
+		body: 'Inline and final floor inspections tie directly to raw material, WIP and finished-goods inventory — flagging low-stock SKUs before dispatch slips.',
+		points: ['Floor QC checkpoints per batch', 'Raw, WIP & finished goods ledger', 'Automated low-stock reorder alerts']
+	},
+	{
+		n: '04',
+		name: 'GST & Dispatch',
+		title: 'Tax docs,',
+		accent: 'one click.',
+		body: 'One sales order generates your GST tax invoice, delivery challan, e-Invoice IRN and e-Way bill — ready for factory gate-out.',
+		points: ['GST tax invoice & e-Invoice IRN', 'e-Way bill & delivery challan', 'Batch QR passport for every lot']
+	},
+	{
+		n: '05',
+		name: 'FreightLink & POD',
+		title: 'No empty',
+		accent: 'kilometres.',
+		body: 'Once your truck delivers on Delhi ↔ Mumbai or Ludhiana ↔ Delhi, FreightLink matches its freed return capacity to the next load — closing with QR pickup and digital POD synced back to Tally.',
+		points: ['Hard-filtered backhaul matching', 'QR pickup & digital proof of delivery', 'Freight invoice auto-synced to Tally']
+	}
+] as const;
+
+export const DOMESTIC_PILLARS = [
+	{
+		index: '01',
+		name: 'Tally & Business Core',
+		headline: 'Connect Tally. Never replace it.',
+		body: 'Your books stay in Tally.ERP 9. ZENRES reads sales, purchase, BOM and stock vouchers so margins, inventory and cash stay live without double entry.',
+		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Idempotent voucher deduplication', 'BOM costing & margin tracking', 'Raw, WIP & finished-goods stock', 'Receivables & payables aging', 'GST e-Invoice & e-Way bill prep'],
+		metric: { label: 'Voucher dedupe', value: 'Idempotent' }
+	},
+	{
+		index: '02',
+		name: '3D Factory Digital Twin',
+		headline: 'Your plant floor, live in 3D.',
+		body: 'Walk every production line, furnace, packaging conveyor and warehouse rack in an interactive 3D CAD twin synced with shift workers, batch progress and live kW load.',
+		capabilities: ['Interactive 3D & 2D SVG CAD views', 'Zone-by-zone worker & shift rosters', 'Live batch progress & WIP crates', 'Cross-tab real-time zone edits', 'Vernacular WhatsApp floor-bot logs', 'Scope 1 & 2 electricity & diesel logs'],
+		metric: { label: 'Plant twin', value: 'Live 3D' }
+	},
+	{
+		index: '03',
+		name: 'FreightLink India',
+		headline: 'No empty kilometres on domestic lanes.',
+		body: 'After unloading at destination, freed container and closed-body trucks match nearby loads via deterministic hard filters — cutting empty runs and diesel waste with digital POD.',
+		capabilities: ['Delhi ↔ Mumbai & Ludhiana ↔ Delhi lanes', 'Hard filters: payload, window, RC/permit', 'Transparent 0.35/0.30/0.25/0.10 ranking', 'QR pickup & delivery verification', 'Consent-based trip GPS', 'Digital POD → Tally freight sync'],
+		metric: { label: 'Empty return target', value: '0 km' }
+	}
+] as const;
+
+/* ------------------------------------------------------------------ */
 /* CBAM illustrative model                                            */
 /* ------------------------------------------------------------------ */
 

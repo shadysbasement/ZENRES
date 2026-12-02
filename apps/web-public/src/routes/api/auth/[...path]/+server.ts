@@ -36,9 +36,14 @@ const handler: RequestHandler = async ({ params, request, url, getClientAddress 
 		for (const c of res.headers.getSetCookie?.() ?? []) out.append('set-cookie', c);
 		return new Response(res.body, { status: res.status, headers: out });
 	} catch {
-		// Demo fallback: when the auth service is not running locally, OAuth starts continue into onboarding.
+		// Demo fallback: when the auth service is not running locally, OAuth starts continue into onboarding or ?next.
 		if (!legalConfig().published && pub.PUBLIC_DEMO_MODE !== 'false' && /^oauth\/(google|apple)\/start$/.test(params.path)) {
-			return new Response(null, { status: 303, headers: { location: `/onboarding?via=${params.path.split('/')[1]}` } });
+			const rawNext = url.searchParams.get('next');
+			const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+			const location = safeNext?.startsWith('/verify/')
+				? `${safeNext}${safeNext.includes('?') ? '&' : '?'}demo_partner=1`
+				: safeNext ?? `/onboarding?via=${params.path.split('/')[1]}`;
+			return new Response(null, { status: 303, headers: { location } });
 		}
 		return new Response(JSON.stringify({ error: 'auth_unavailable' }), { status: 503, headers: { 'content-type': 'application/json' } });
 	}

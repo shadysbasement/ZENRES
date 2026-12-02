@@ -1,7 +1,7 @@
 import type { PageServerLoad } from './$types';
 import { env } from '$env/dynamic/private';
 
-export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
+export const load: PageServerLoad = async ({ fetch, locals, setHeaders }) => {
 	setHeaders({ 'cache-control': 'no-store' });
 	let announcements: { id: string; title: string; body: string; state: string; published_at: string }[] = [];
 	let announcementsAvailable = false;
@@ -12,6 +12,7 @@ export const load: PageServerLoad = async ({ fetch, setHeaders }) => {
 	const email = env.SUPPORT_EMAIL?.trim() ?? '';
 	const whatsapp = env.SUPPORT_WHATSAPP?.trim() ?? '';
 	return {
+		signedIn: !!locals.user,
 		announcements,
 		announcementsAvailable,
 		email: /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email) ? email : '',

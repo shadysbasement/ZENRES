@@ -3,6 +3,8 @@
 	import { JOURNEY } from '$lib/content';
 	import { prefersReducedMotion, reveal } from '$design/motion';
 
+	let { id = 'lifecycle' }: { id?: string } = $props();
+
 	let section: HTMLElement;
 	let track: HTMLElement;
 	let x = $state(0);
@@ -52,7 +54,7 @@
 	const activeStep = $derived(Math.min(JOURNEY.length - 1, Math.floor(progress * JOURNEY.length)));
 </script>
 
-<section class="journey" bind:this={section} style="height:{height}" aria-labelledby="journey-title">
+<section class="journey" {id} bind:this={section} style="height:{height}" aria-labelledby="journey-title">
 	<div class="pin" class:horizontal>
 		<div class="container-wide head">
 			<div>

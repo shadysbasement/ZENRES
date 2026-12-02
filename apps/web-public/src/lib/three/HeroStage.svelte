@@ -47,6 +47,7 @@
 	let host: HTMLDivElement;
 	let Canvas: Component<Record<string, unknown>> | null = $state(null);
 	let Scene: Component<Record<string, unknown>> | null = $state(null);
+	let shadowMapType = $state<number>(1);
 	let status = $state<'loading' | 'ready' | 'fallback'>('loading');
 	let active = $state(true);
 	let hovered = $state<HotspotId | null>(null);
@@ -62,10 +63,11 @@
 			status = 'fallback';
 			return () => io.disconnect();
 		}
-		Promise.all([import('@threlte/core'), import('./HeroScene.svelte')])
-			.then(([core, scene]) => {
+		Promise.all([import('@threlte/core'), import('./HeroScene.svelte'), import('three')])
+			.then(([core, scene, three]) => {
 				Canvas = core.Canvas as unknown as Component<Record<string, unknown>>;
 				Scene = scene.default as unknown as Component<Record<string, unknown>>;
+				shadowMapType = three.PCFShadowMap;
 				status = 'ready';
 			})
 			.catch(() => (status = 'fallback'));
@@ -82,7 +84,7 @@
 	<div class="aura" aria-hidden="true"></div>
 	<div class="canvas" role="img" aria-label="Interactive 3D model of a ZENRES-connected factory, container, freight loop and export port">
 		{#if status === 'ready' && Canvas && Scene}
-			<Canvas shadows dpr={[1, 1.75]}>
+			<Canvas shadows={shadowMapType} dpr={[1, 1.75]}>
 				<Scene {play} {active} {selected} {hovered} onhover={(id: HotspotId | null) => (hovered = id)} onselect={select} />
 			</Canvas>
 		{:else if status === 'fallback'}
@@ -204,7 +206,7 @@
 	.hint {
 		position: absolute;
 		left: 50%;
-		bottom: 64px;
+		bottom: 84px;
 		transform: translateX(-50%);
 		display: inline-flex;
 		align-items: center;
@@ -236,9 +238,13 @@
 		bottom: 8px;
 		transform: translateX(-50%);
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		width: max-content;
+		max-width: calc(100% - 24px);
 		gap: 4px;
 		padding: 4px;
-		border-radius: 999px;
+		border-radius: 22px;
 		background: rgba(252, 253, 255, 0.62);
 		border: 1px solid rgba(255, 255, 255, 0.9);
 		box-shadow: 0 10px 30px -16px rgba(17, 17, 17, 0.45);
@@ -248,11 +254,11 @@
 	.legend button {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		height: 32px;
-		padding: 0 12px 0 5px;
+		gap: 5px;
+		height: 28px;
+		padding: 0 9px 0 4px;
 		border-radius: 999px;
-		font-size: 12.5px;
+		font-size: 11px;
 		font-weight: 600;
 		color: var(--ink-secondary);
 		white-space: nowrap;
@@ -261,11 +267,11 @@
 	.legend .n {
 		display: grid;
 		place-items: center;
-		width: 22px;
-		height: 22px;
+		width: 20px;
+		height: 20px;
 		border-radius: 50%;
 		background: var(--surface-subtle);
-		font-size: 10px;
+		font-size: 9.5px;
 		font-weight: 700;
 		transition: background 300ms;
 	}

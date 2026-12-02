@@ -6,12 +6,16 @@
 
 	interface Props {
 		expanded?: boolean;
+		defaultCurrency?: Currency;
 	}
-	let { expanded = false }: Props = $props();
+	let { expanded = false, defaultCurrency = 'USD' }: Props = $props();
 
 	let billing = $state<Billing>('monthly');
 	let currency = $state<Currency>('USD');
 	let showMatrix = $state(false);
+	$effect(() => {
+		currency = defaultCurrency;
+	});
 	$effect(() => {
 		if (expanded) showMatrix = true;
 	});

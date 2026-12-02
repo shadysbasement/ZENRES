@@ -23,7 +23,7 @@
 	let openGroup = $state('');
 	let appearanceOpen = $state(false);
 	const labels: Record<string, string> = { Overview: 'Dashboard', 'ZENRES Business': 'Business', 'ZENRES Carbon': 'Carbon', 'Trace & FreightLink': 'Freight & trace', Connect: 'Connect', Settings: 'Workspace' };
-	const nav = $derived(NAV.map((g) => ({ ...g, label: labels[g.group], items: g.items.filter((i) => ws.manifest.visible_modules.includes(i.key)) })).filter((g) => g.items.length));
+	const nav = $derived(NAV.map((g) => ({ ...g, label: labels[g.group], items: g.items.filter((i) => ws.isModuleVisible(i.key)) })).filter((g) => g.items.length));
 	const isActive = (key: string) => page.url.pathname === '/' + key || page.url.pathname.startsWith('/' + key + '/');
 	const currentPage = $derived(NAV.flatMap((g) => g.items).find((i) => isActive(i.key))?.label ?? 'Workspace');
 	const tiers: { id: SubscriptionTier; label: string }[] = [{ id: 'starter', label: 'MSME Starter' }, { id: 'growth', label: 'MSME Growth' }, { id: 'importer_hub', label: 'EU Importer Hub' }];
@@ -32,7 +32,7 @@
 	const siteURL = env.PUBLIC_SITE_URL ?? 'http://localhost:5173';
 	onMount(() => appearance.init());
 	$effect(() => { void page.url.pathname; openGroup = ''; menuOpen = false; });
-	$effect(() => { const mod = moduleForPath(page.url.pathname); if (mod && !ws.manifest.visible_modules.includes(mod)) goto('/dashboard', { replaceState: true }); });
+	$effect(() => { const mod = moduleForPath(page.url.pathname); if (mod && !ws.isModuleVisible(mod)) goto('/dashboard', { replaceState: true }); });
 	function closePopovers(e: MouseEvent) { if (!(e.target as HTMLElement).closest('.nav-group,.account')) { openGroup = ''; menuOpen = false; } }
 </script>
 
@@ -60,7 +60,12 @@
 						<button class="menu-row" aria-pressed={ws.tier === tier.id} onclick={() => { ws.setTier(tier.id); menuOpen = false; }}><Icon name="layers" size={16}/><span>{tier.label}</span>{#if ws.tier === tier.id}<Icon name="check" size={14}/>{/if}</button>
 					{/each}
 					<div class="menu-divider"></div>
-                    <p class="menu-label">Display currency</p><div class="currencies">{#each ['USD', 'INR', 'EUR'] as const as currency (currency)}<button aria-pressed={ws.currency === currency} onclick={() => ws.setCurrency(currency)}>{currency}</button>{/each}</div>
+					<p class="menu-label">Workspace mode</p>
+					<div class="currencies" role="group" aria-label="Workspace mode">
+						<button type="button" aria-pressed={ws.marketMode === 'domestic'} onclick={() => { ws.setMarketMode('domestic'); menuOpen = false; }}>Domestic</button>
+						<button type="button" aria-pressed={ws.marketMode === 'international'} onclick={() => { ws.setMarketMode('international'); menuOpen = false; }}>International</button>
+					</div>
+					<p class="menu-label">Display currency</p><div class="currencies">{#each ['USD', 'INR', 'EUR'] as const as currency (currency)}<button aria-pressed={ws.currency === currency} onclick={() => ws.setCurrency(currency)}>{currency}</button>{/each}</div>
 					<a class="menu-row" href="/settings/team"><Icon name="settings"/><span>Workspace settings</span></a>
 					<a class="menu-row" href="{siteURL}/support"><Icon name="inbox"/><span>Support centre</span></a>
 					{#if legalAvailable}<a class="menu-row" href="{siteURL}/account/privacy"><Icon name="shield"/><span>Privacy preferences</span></a>{/if}
@@ -70,6 +75,10 @@
 		</div>
 		<a class="brand" href="/dashboard" aria-label="ZENRES dashboard"><span>ZENRES</span><small>Business, in a better state.</small></a>
 		<div class="tools">
+			<div class="mode-toggle glass-pill" role="group" aria-label="Workspace mode">
+				<button type="button" class:on={ws.marketMode === 'domestic'} aria-pressed={ws.marketMode === 'domestic'} onclick={() => ws.setMarketMode('domestic')}>Domestic</button>
+				<button type="button" class:on={ws.marketMode === 'international'} aria-pressed={ws.marketMode === 'international'} onclick={() => ws.setMarketMode('international')}>International</button>
+			</div>
 			<button class="search glass-pill" onclick={() => (ws.paletteOpen = true)} aria-label="Search workspace"><span class="round-icon"><Icon name="search" size={15}/></span><span class="search-label">Search anything</span><kbd>⌘ K</kbd></button>
 			<button class="tool glass-pill" class:unread={ws.unread > 0} onclick={() => (ws.bellOpen = true)} aria-label="Notifications, {ws.unread} unread"><Icon name="bell" size={18}/>{#if ws.unread}<span class="notification-dot"></span>{/if}</button>
 			<button class="tool glass-pill" onclick={() => (appearanceOpen = true)} aria-label="Customize appearance" title="Customize appearance"><Icon name="settings" size={18}/></button>
@@ -126,6 +135,9 @@
 	.brand > span { color: #2c3137; font-size: 27px; font-weight: 650; letter-spacing: -.055em; }
 	.brand small { font-size: 11px; color: #697587; }
 	.tools { justify-self: end; display: flex; gap: 9px; align-items: center; }
+	.mode-toggle { padding: 3px; gap: 2px; height: 39px; }
+	.mode-toggle button { height: 31px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; font-weight: 550; color: var(--ink-muted); transition: background 200ms, color 200ms; }
+	.mode-toggle button.on { background: #ffffff; color: var(--ink-primary); box-shadow: 0 1px 4px #52678818; }
 	.tool { height: 39px; width: 39px; justify-content: center; position: relative; }
 	.search { gap: 8px; padding: 4px 10px 4px 4px; font-size: 12px; height: 39px; }
 	.search kbd { background: transparent; box-shadow: none; border: 0; font-family: var(--font-sans); margin-left: 5px; color: #8691a1; font-size: 10px; }
@@ -163,6 +175,7 @@
 	.skip-link:focus { top: 12px; }
 	@media (min-width: 1600px) { .module-pill { font-size: 13px; gap: 10px; } }
 	@media (max-width: 1150px) { .workspace-bar { flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 12px; padding-bottom: 10px; } .module-nav { justify-content: flex-start; } .search-label, .search kbd { display: none; } .search { width: 39px; padding: 4px; justify-content: center; } }
+	@media (max-width: 900px) { .mode-toggle { display: none; } }
 	@media (max-width: 650px) { .shell { padding: 0 18px; } .masthead { height: 92px; gap: 8px; } .account-name { display: none; } .account-button { gap: 3px; } .account-button .chevron { width: 20px; height: 20px; } .avatar { width: 30px; height: 30px; } .brand > span { font-size: 23px; } .brand small { display: none; } .tools { gap: 5px; } .tool, .search { height: 34px; width: 34px; } .search .round-icon { background: transparent; border: 0; } .module-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; } .nav-group { min-width: 0; } .module-pill { width: 100%; gap: 4px; justify-content: space-between; font-size: 11px; } .module-pill .round-icon { width: 23px; height: 23px; } .module-pill > .chevron { width: 18px; height: 18px; margin-left: 0; } .nav-popover { left: 0; right: auto; min-width: 225px; } .nav-group:nth-child(even) .nav-popover { left: auto; right: 0; } .workspace-bar { gap: 17px; } .content { margin-top: 16px; } .footer-date { display: none; } }
 
     .masthead { animation: shell-arrive 700ms var(--ease-expo) both; }

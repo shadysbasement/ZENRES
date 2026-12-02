@@ -1,5 +1,8 @@
 <script lang="ts">
+	import { onMount } from 'svelte';
 	import ConveyorPreloader from '$lib/components/ConveyorPreloader.svelte';
+	import ModeGateway from '$lib/components/ModeGateway.svelte';
+	import DomesticFlow from '$lib/components/DomesticFlow.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import Marquee from '$design/components/Marquee.svelte';
 	import { reveal, magnetic, parallax, scrollToTarget } from '$design/motion';
@@ -16,6 +19,13 @@
 	import { ui } from '$lib/stores/ui.svelte';
 	import { DISCLAIMERS } from '$lib/content';
 
+	let showGateway = $state(false);
+	const domestic = $derived(ui.mode === 'domestic');
+
+	onMount(() => {
+		ui.initMode(new URLSearchParams(location.search));
+	});
+
 	const sectors = ['Home décor', 'Metalware', 'Handicrafts', 'Lighting', 'Furniture', 'Textiles', 'Industrial components'];
 
 	const trust = [
@@ -27,14 +37,28 @@
 </script>
 
 <svelte:head>
-	<title>ZENRES — The export operating system. From CAD to cash, automated.</title>
+	<title>ZENRES — The {domestic ? 'manufacturing & dispatch' : 'export'} operating system.</title>
 	<meta
 		name="description"
-		content="ZENRES automates the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of the Tally books you already keep."
+		content="ZENRES automates {domestic ? 'domestic manufacturing, 3D plant visibility, GST dispatch and FreightLink backhaul' : 'the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment'} — on top of the Tally books you already keep."
 	/>
 </svelte:head>
 
-<ConveyorPreloader ondone={() => (ui.ready = true)} />
+<ConveyorPreloader
+	ondone={() => {
+		if (!ui.modeChosen) showGateway = true;
+		else ui.ready = true;
+	}}
+/>
+
+<ModeGateway
+	open={showGateway}
+	onselect={(mode) => {
+		ui.setMode(mode);
+		showGateway = false;
+		ui.ready = true;
+	}}
+/>
 
 <!-- ───────────────────────── HERO ───────────────────────── -->
 <section class="hero" class:ready={ui.ready}>
@@ -43,34 +67,52 @@
 	</div>
 	<div class="container-wide hero-inner">
 		<div class="hero-copy">
-			<div class="hero-meta"><span class="dot-live"></span>The export operating system for Indian manufacturers</div>
-			<SplitText
-				tag="h1"
-				class="hero-title"
-				manual
-				play={ui.ready}
-				delay={120}
-				lines={[[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'Automated.', accent: true }]]}
-			/>
+			<div class="hero-meta">
+				<span class="dot-live"></span>
+				{domestic ? 'Tally · 3D factory twin · FreightLink India' : 'The export operating system for Indian manufacturers'}
+			</div>
+			{#key ui.mode}
+				<SplitText
+					tag="h1"
+					class="hero-title"
+					manual
+					play={ui.ready}
+					delay={120}
+					lines={domestic
+						? [[{ text: 'From plant' }], [{ text: 'to dispatch.' }], [{ text: 'Automated.', accent: true }]]
+						: [[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'Automated.', accent: true }]]}
+				/>
+			{/key}
 			<p class="hero-lede">
-				Costing, production, inspections, compliance, shipping documents and payment — run as one flow on top of the Tally books you already
-				keep.
+				{#if domestic}
+					Live Tally.ERP 9 sync, 3D factory twin, floor QC, GST e-Way bills and FreightLink return-load dispatch — built for Indian
+					manufacturing plants.
+				{:else}
+					Costing, production, inspections, compliance, shipping documents and payment — run as one flow on top of the Tally books
+					you already keep.
+				{/if}
 			</p>
 			<div class="hero-ctas">
-				<span use:magnetic><a href="/signup" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
-				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the lifecycle</button>
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
+				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the {domestic ? 'dispatch flow' : 'lifecycle'}</button>
 			</div>
 			<dl class="hero-stats">
-				<div><dt>Stages, one flow</dt><dd>08</dd></div>
-				<div><dt>Documents per shipment</dt><dd>28</dd></div>
-				<div><dt>Inspections per order</dt><dd>03</dd></div>
+				{#if domestic}
+					<div><dt>Dispatch stages, one flow</dt><dd>05</dd></div>
+					<div><dt>Tally voucher dedupe</dt><dd>100%</dd></div>
+					<div><dt>FreightLink pilot lanes</dt><dd>02</dd></div>
+				{:else}
+					<div><dt>Stages, one flow</dt><dd>08</dd></div>
+					<div><dt>Documents per shipment</dt><dd>28</dd></div>
+					<div><dt>Inspections per order</dt><dd>03</dd></div>
+				{/if}
 			</dl>
 		</div>
 		<div class="hero-stage">
 			<HeroStage play={ui.ready} />
 		</div>
 	</div>
-	<button class="scroll-cue" onclick={() => scrollToTarget('#chaos-title', -140)} aria-label="Scroll to the next section">
+	<button class="scroll-cue" onclick={() => scrollToTarget(domestic ? '#lifecycle' : '#chaos-title', -140)} aria-label="Scroll to the next section">
 		<span>Scroll</span><i aria-hidden="true"></i>
 	</button>
 </section>
@@ -84,34 +126,53 @@
 	</Marquee>
 </section>
 
-<!-- ───────────────────────── THE PROBLEM ───────────────────────── -->
-<DocChaos />
+{#if !domestic}
+	<!-- ───────────────────────── THE PROBLEM ───────────────────────── -->
+	<DocChaos />
+{/if}
 
 <!-- ───────────────────────── MANIFESTO ───────────────────────── -->
 <section class="manifesto container">
 	<ScrollText
-		text="Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES turns the records you trust into everything an export needs — and keeps every container *moving.*"
+		text={domestic
+			? 'Indian factories already trust Tally. Running the plant asks for live zone visibility, GST dispatch docs and return freight that never drives home *empty.* ZENRES connects Tally, your *3D twin* and FreightLink in one flow.'
+			: 'Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES turns the records you trust into everything an export needs — and keeps every container *moving.*'}
 	/>
 </section>
 
-<!-- ───────────────────────── LIFECYCLE (3D) ───────────────────────── -->
-<Journey3D />
+{#if domestic}
+	<!-- ───────────────────────── DOMESTIC 5-STAGE FLOW ───────────────────────── -->
+	<DomesticFlow />
+{:else}
+	<!-- ───────────────────────── LIFECYCLE (3D) ───────────────────────── -->
+	<Journey3D />
 
-<!-- ───────────────────────── STAGE BY STAGE ───────────────────────── -->
-<ExportFlow />
+	<!-- ───────────────────────── STAGE BY STAGE ───────────────────────── -->
+	<ExportFlow />
+{/if}
 
 <!-- ───────────────────────── PLATFORM ───────────────────────── -->
 <section class="section container-wide" id="platform">
-	<SectionHead index="04" label="The platform" title="Plus everything" serif="you already run on.">
-		Business records and a live 3D twin of the plant, measured carbon, batch passports, the FreightLink network and buyer discovery — one
-		tenant-isolated data model under every stage.
+	<SectionHead
+		index={domestic ? '03' : '04'}
+		label="The platform"
+		title={domestic ? 'Tally, 3D twin' : 'Plus everything'}
+		serif={domestic ? 'and FreightLink.' : 'you already run on.'}
+	>
+		{#if domestic}
+			Your accounting stays in Tally.ERP 9 while ZENRES layers live 3D plant telemetry, GST dispatch workflows and FreightLink
+			backhaul matching on top.
+		{:else}
+			Business records and a live 3D twin of the plant, measured carbon, batch passports, the FreightLink network and buyer discovery
+			— one tenant-isolated data model under every stage.
+		{/if}
 	</SectionHead>
-	<PillarTabs />
+	<PillarTabs mode={ui.mode} />
 </section>
 
 <!-- ───────────────────────── FREIGHTLINK ───────────────────────── -->
 <section class="section container-wide" id="freightlink">
-	<SectionHead index="05" label="FreightLink network" title="No empty" serif="kilometres.">
+	<SectionHead index={domestic ? '04' : '05'} label="FreightLink network" title="No empty" serif="kilometres.">
 		Once your consignment is delivered, the container doesn’t drive home empty. Its freed capacity goes to the ZENRES network and is
 		re-dispatched to the next shipper’s load — wherever that load is going.
 	</SectionHead>
@@ -120,7 +181,7 @@
 
 <!-- ───────────────────────── TRACEABILITY ───────────────────────── -->
 <section class="section container-wide" id="traceability">
-	<SectionHead index="06" label="Batch passports" title="One container." serif="Every batch inside it.">
+	<SectionHead index={domestic ? '05' : '06'} label="Batch passports" title="One container." serif="Every batch inside it.">
 		Container ZV-001 links to production batches A-101, A-102 and A-103. Each scanner sees only what their role permits.
 	</SectionHead>
 	<QrPassportDemo />
@@ -128,11 +189,11 @@
 
 <!-- ───────────────────────── PRICING ───────────────────────── -->
 <section class="section container-wide" id="pricing">
-	<SectionHead index="07" label="Pricing" title="From first order" serif="to full scale.">
+	<SectionHead index={domestic ? '06' : '07'} label="Pricing" title="From first order" serif="to full scale.">
 		Each workspace is complete for its tier. Higher-tier capabilities never appear as padlocks — only as a quiet suggestion when your own
 		work calls for them.
 	</SectionHead>
-	<PricingMatrix />
+	<PricingMatrix defaultCurrency={domestic ? 'INR' : 'USD'} />
 	<p class="section-note">{DISCLAIMERS.reporting}</p>
 </section>
 

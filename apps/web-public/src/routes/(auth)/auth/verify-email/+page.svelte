@@ -48,6 +48,12 @@
 	}
 
 	function proceed() {
+		const rawNext = qp.get('next');
+		const safeNext = rawNext && rawNext.startsWith('/') && !rawNext.startsWith('//') ? rawNext : null;
+		if (safeNext) {
+			goto(demo && safeNext.startsWith('/verify/') ? `${safeNext}${safeNext.includes('?') ? '&' : '?'}demo_partner=1` : safeNext);
+			return;
+		}
 		if (onboarded) window.location.assign(`${APP_URL}/dashboard`);
 		else goto(`/onboarding${qp.get('role') ? `?role=${qp.get('role')}` : ''}`);
 	}

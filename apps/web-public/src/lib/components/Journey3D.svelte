@@ -71,13 +71,13 @@
 </script>
 
 {#if mode === 'flat'}
-	<JourneyStrip />
+	<JourneyStrip id="lifecycle" />
 {:else}
 	<section class="j3d on-dark" id="lifecycle" bind:this={section} aria-labelledby="journey3d-title" style="--steps:{JOURNEY.length}">
 		<div class="pin">
 			<div class="scene" aria-hidden="true">
 				{#if Canvas && Scene}
-					<Canvas dpr={[1, 1.6]}>
+					<Canvas shadows={false} dpr={[1, 1.6]}>
 						<Scene {progress} {active} {titles} onpick={goTo} />
 					</Canvas>
 				{/if}

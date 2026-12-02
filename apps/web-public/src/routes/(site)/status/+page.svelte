@@ -34,7 +34,7 @@
 	.status-page { padding-top: clamp(128px, 15vw, 190px); padding-bottom: 40px; }
 	header { max-width: 800px; }
 	h1 { margin-top: 20px; font-size: var(--fs-display); line-height: .98; letter-spacing: var(--tracking-display); color: var(--ink-primary); }
-	h1 span { color: var(--brand-emerald); }
+	h1 span { color: var(--zr-steel); }
 	header p { max-width: 64ch; margin-top: 24px; font-size: clamp(1rem, 2vw, 1.22rem); line-height: 1.55; }
 	.checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 60px; }
 	.check { min-height: 175px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }

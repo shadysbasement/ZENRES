@@ -1,0 +1,21 @@
+{
+  "name": "@zenres/whatsapp-orchestrator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "WhatsApp group orchestrator for Juned, Sufiyan, and Arpana's ZENRES agents — catches CI/Vercel/diff bugs, posts fix summaries, and gates production merges on group approval.",
+  "scripts": {
+    "start": "node src/index.mjs",
+    "dev": "node --watch src/index.mjs",
+    "worker": "node src/worker.mjs",
+    "test": "node --test test/*.test.mjs"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

@@ -88,13 +88,57 @@
 							</li>
 						{/each}
 					</ol>
-					<div class="gate">
-						<div>
-							<span class="eyebrow">Linked batches & documents</span>
-							<p>{passport.batch_count} production batches and transport documents are linked to this container. Partner authentication required.</p>
+					{#if data.partner}
+						<div class="partner-panel">
+							<div class="partner-head">
+								<div>
+									<span class="eyebrow">Authenticated partner view</span>
+									<p class="muted partner-viewer">{data.partner.viewer}{data.partner.mode === 'demo' ? ' · Demo preview' : ''}</p>
+								</div>
+								<span class="pill pill-emerald"><span class="dot"></span>Partner unlocked</span>
+							</div>
+
+							<div class="partner-summary">
+								<div><span class="eyebrow">Linked batches</span><strong class="num">{passport.batch_count}</strong></div>
+								<div><span class="eyebrow">Total weight</span><strong class="num">{data.partner.total_tonnes}</strong></div>
+								<div><span class="eyebrow">Weighted avg intensity</span><strong class="num">{data.partner.avg_intensity}</strong></div>
+							</div>
+
+							{#if data.partner.batches.length}
+								<div class="partner-sub">
+									<span class="eyebrow">Linked batch passports</span>
+									<div class="partner-batches">
+										{#each data.partner.batches as b (b.token)}
+											<a class="p-batch" href="/verify/p/{b.token}">
+												<div class="p-batch-top">
+													<span class="mono">{b.code}</span>
+													<span class="pill" class:pill-emerald={b.data_quality === 'Measured'} class:pill-cobalt={b.data_quality !== 'Measured'}>{b.data_quality}</span>
+												</div>
+												<div class="p-batch-row"><span>{b.product} · CN {b.cn_code}</span><span class="mono">{b.qty} · {b.intensity_tco2e_per_t ?? '—'} tCO₂e/t</span></div>
+											</a>
+										{/each}
+									</div>
+								</div>
+							{/if}
+
+							<div class="partner-sub">
+								<span class="eyebrow">Transport &amp; export documents</span>
+								<ul class="partner-docs" role="list">
+									{#each data.partner.documents as doc (doc.name)}
+										<li><span>{doc.name}</span><span class="mono muted">{doc.status}</span></li>
+									{/each}
+								</ul>
+							</div>
 						</div>
-						<a href="/login?next={encodeURIComponent(`/verify/c/${passport.token}`)}" class="btn btn-dark btn-sm">Partner sign in</a>
-					</div>
+					{:else}
+						<div class="gate">
+							<div>
+								<span class="eyebrow">Linked batches &amp; documents</span>
+								<p>{passport.batch_count} production batches and transport documents are linked to this container. Partner authentication required.</p>
+							</div>
+							<a href="/login?next={encodeURIComponent(`/verify/c/${passport.token}`)}" class="btn btn-dark btn-sm">Partner sign in</a>
+						</div>
+					{/if}
 				{/if}
 			</div>
 
@@ -130,6 +174,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 12px;
 		margin-bottom: 24px;
 	}
@@ -158,7 +203,7 @@
 	}
 	.v-grid {
 		display: grid;
-		grid-template-columns: 8fr 4fr;
+		grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
 		gap: var(--gap);
 	}
 	.v-grid.dim {
@@ -166,6 +211,7 @@
 		filter: grayscale(0.6);
 	}
 	.main {
+		min-width: 0;
 		padding: 32px;
 		display: flex;
 		flex-direction: column;
@@ -174,8 +220,12 @@
 	.mfr {
 		display: flex;
 		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: 16px;
 		align-items: flex-start;
+	}
+	.mfr > div {
+		min-width: 0;
 	}
 	.mfr h1 {
 		margin-top: 8px;
@@ -184,7 +234,7 @@
 	}
 	.facts {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 1px;
 		background: var(--border-hairline);
 		border: var(--hairline);
@@ -192,8 +242,10 @@
 		overflow: hidden;
 	}
 	.facts > div {
+		min-width: 0;
 		background: var(--surface-card);
 		padding: 16px;
+		overflow-wrap: anywhere;
 	}
 	.facts .wide {
 		grid-column: span 1;
@@ -207,6 +259,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-end;
+		flex-wrap: wrap;
 		gap: 16px;
 		padding: 20px;
 		border-radius: var(--radius-sm);
@@ -274,16 +327,116 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 16px;
 		padding: 18px;
 		background: var(--surface-subtle);
 		border-radius: var(--radius-sm);
 		font-size: var(--fs-sm);
 	}
+	.gate > div {
+		min-width: 0;
+		flex: 1 1 220px;
+	}
+	.gate .btn {
+		flex-shrink: 0;
+	}
 	.gate p {
 		margin-top: 4px;
 	}
+	.partner-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding: 20px;
+		border-radius: var(--radius-sm);
+		background: var(--surface-canvas);
+		border: var(--hairline);
+	}
+	.partner-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.partner-viewer {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+	}
+	.partner-summary {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		padding: 12px 0;
+		border-block: var(--hairline);
+	}
+	.partner-summary > div {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+	.partner-summary strong {
+		font-size: 1rem;
+		color: var(--ink-primary);
+	}
+	.partner-sub {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.partner-batches {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.p-batch {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 12px 14px;
+		background: var(--surface-card);
+		border: var(--hairline);
+		border-radius: var(--radius-sm);
+		transition: border-color var(--dur-2) var(--ease-out);
+	}
+	.p-batch:hover {
+		border-color: var(--border-strong);
+	}
+	.p-batch-top,
+	.p-batch-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		font-size: var(--fs-xs);
+	}
+	.p-batch-top .mono {
+		font-weight: 600;
+		color: var(--ink-primary);
+	}
+	.partner-docs {
+		display: flex;
+		flex-direction: column;
+		list-style: none;
+		padding: 0;
+	}
+	.partner-docs li {
+		display: flex;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 8px 0;
+		border-bottom: var(--hairline);
+		font-size: var(--fs-xs);
+	}
+	.partner-docs li:last-child {
+		border-bottom: 0;
+	}
 	.side {
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--gap);
@@ -323,10 +476,28 @@
 	}
 	@media (max-width: 900px) {
 		.v-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.facts {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.facts .wide {
+			grid-column: 1 / -1;
+		}
+	}
+	@media (max-width: 640px) {
+		.main {
+			padding: 20px;
+		}
+		.revoked {
+			flex-wrap: wrap;
+		}
+		.gate {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.partner-summary {
+			grid-template-columns: 1fr;
 		}
 	}
 </style>

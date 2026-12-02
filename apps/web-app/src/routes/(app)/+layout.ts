@@ -13,8 +13,8 @@ export const load: LayoutLoad = ({ url }) => {
 		ws.init(url);
 		initialised = true;
 	}
-	// Zero-lock: modules outside the manifest simply do not exist for this tenant.
+	// Zero-lock: modules outside the manifest or hidden in Domestic mode simply do not exist for this tenant.
 	const mod = moduleForPath(url.pathname);
-	if (mod && !ws.manifest.visible_modules.includes(mod)) error(404, { message: 'Not Found' });
+	if (mod && !ws.isModuleVisible(mod)) error(404, { message: 'Not Found' });
 	return {};
 };

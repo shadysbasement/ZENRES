@@ -10,7 +10,7 @@
 	import { ws } from '$lib/stores/workspace.svelte';
 	import { MONTHS } from '$lib/demo/seed';
 	import { money, num, dueIn, timeAgo, QUALITY_LABEL, QUALITY_PILL } from '$lib/format';
-	import { compareDefaultVsActual, CERT_PRICE_EUR } from '$lib/carbon';
+	import { compareDefaultVsActual, avoidedFuel, CERT_PRICE_EUR } from '$lib/carbon';
 
 	const monthKey = (i: number) => (i === 0 ? '2025-12' : `2026-${String(i).padStart(2, '0')}`);
 	const byMonth = $derived(
@@ -42,6 +42,17 @@
 
 	const exportTonnesYr = 420;
 	const cbam = $derived(compareDefaultVsActual(exportTonnesYr, ws.products[0]));
+	const domestic = $derived(ws.marketMode === 'domestic');
+	const freightAvoided = $derived(
+		ws.freight.shipments.reduce(
+			(a, s) => {
+				const f = avoidedFuel(s.baseline_l, s.matched_l);
+				return { litres: a.litres + f.litres, kgCO2: a.kgCO2 + f.kgCO2 };
+			},
+			{ litres: 0, kgCO2: 0 }
+		)
+	);
+	const freightHref = $derived(ws.isModuleVisible('freight/marketplace') ? '/freight/marketplace' : '/plants');
 
 
 	const fx = (v: number) => (ws.currency === 'INR' ? v * 88 : ws.currency === 'EUR' ? v * 0.86 : v);
@@ -59,7 +70,9 @@
 	});
 
 	const buyers = $derived(ws.notifications.filter((n) => n.category === 'buyer_agency').slice(0, 3));
-	const deadlines = $derived(ws.notifications.filter((n) => n.category === 'deadline'));
+	const deadlines = $derived(
+		ws.notifications.filter((n) => n.category === 'deadline' && (!domestic || n.link?.href !== '/carbon/cbam'))
+	);
 	let twinOpen = $state(false);
 	$effect(() => { if (page.url.searchParams.get('zone')) twinOpen = true; });
 	const spark = $derived(byMonth.map((d, i) => `${i * 11},${44 - (d.revenue / Math.max(...byMonth.map((m) => m.revenue))) * 36}`).join(' '));
@@ -88,15 +101,21 @@
 	<Kpi spacious i={3} icon="users" label="On the factory floor" value={String(ws.totalWorkers).padStart(2, '0')} delta="Team members on shift" href="/plants/plt_chakan/zones">
 		<dl class="metric-facts"><div><dt>Active batches</dt><dd>{String(activeBatches.length).padStart(2, '0')}</dd></div><div><dt>Packaging</dt><dd>{String(packaged).padStart(2, '0')}</dd></div></dl><div class="bar workforce"><span style="width:{shiftPct}%"></span></div>
 	</Kpi>
-	<Kpi spacious i={4} icon="cbam" label="Carbon savings potential" value={money(cbam.savingsEur / 0.86, ws.currency, { compact: true })} delta="Estimated vs default values" href="/carbon/cbam">
-		<dl class="metric-facts"><div><dt>Export volume</dt><dd>{exportTonnesYr} t/yr</dd></div><div><dt>Reporting</dt><dd><span class="pill pill-cobalt">Estimated</span></dd></div></dl>
-	</Kpi>
-	<Kpi spacious i={5} icon="tally" label="Accounts & orders" value="04" delta="Open export orders" href="/integrations/tally">
+	{#if domestic}
+		<Kpi spacious i={4} icon="route" label="FreightLink backhaul" value="{num(freightAvoided.litres)} L" delta="Diesel avoided across {ws.freight.shipments.length} trips" href={freightHref}>
+			<dl class="metric-facts"><div><dt>Active corridors</dt><dd>DEL ↔ BOM · LDH</dd></div><div><dt>Fuel CO₂e avoided</dt><dd>{num(freightAvoided.kgCO2)} kg</dd></div></dl>
+		</Kpi>
+	{:else}
+		<Kpi spacious i={4} icon="cbam" label="Carbon savings potential" value={money(cbam.savingsEur / 0.86, ws.currency, { compact: true })} delta="Estimated vs default values" href="/carbon/cbam">
+			<dl class="metric-facts"><div><dt>Export volume</dt><dd>{exportTonnesYr} t/yr</dd></div><div><dt>Reporting</dt><dd><span class="pill pill-cobalt">Estimated</span></dd></div></dl>
+		</Kpi>
+	{/if}
+	<Kpi spacious i={5} icon="tally" label="Accounts & orders" value="04" delta={domestic ? 'Open Tally orders' : 'Open export orders'} href="/integrations/tally">
 		<dl class="metric-facts"><div><dt>Receivable</dt><dd>{money(181500, ws.currency, { compact: true })}</dd></div><div><dt>Payable</dt><dd>{money(127800, ws.currency, { compact: true })}</dd></div></dl>
 	</Kpi>
 </div>
 
-<div class="section-heading"><div><span class="section-kicker">A closer look</span><h2>Everything is connected.</h2></div><a href="/carbon/cbam" class="btn btn-sm">Open CBAM workbench <span class="arrow">↗</span></a></div>
+<div class="section-heading"><div><span class="section-kicker">A closer look</span><h2>Everything is connected.</h2></div><a href={domestic ? freightHref : '/carbon/cbam'} class="btn btn-sm">{domestic ? 'Open FreightLink' : 'Open CBAM workbench'} <span class="arrow">↗</span></a></div>
 <div class="row2">
 	<section class="panel fade-in" style="--i:2">
 		<div class="panel-head"><div><h2>Business performance</h2><p class="panel-sub">Revenue and profitability over the past year</p></div><span class="pill pill-outline">{ws.currency} · 12 months</span></div>
@@ -112,14 +131,14 @@
 
 <section class="panel production-panel fade-in" style="--i:4">
 	<div class="panel-head"><div><h2>Production in motion</h2><p class="panel-sub">Live batches, from the factory floor to dispatch</p></div><a class="btn btn-sm" href="/trace/qr"><Icon name="qr" size={14}/> QR studio</a></div>
-	<div class="table-wrap"><table class="table"><thead><tr><th>Batch reference</th><th>Product / SKU</th><th>Zone</th><th>Status</th><th>Production progress</th><th class="num">tCO₂e (S1 + S2)</th><th>Data quality</th></tr></thead><tbody>
+	<div class="table-wrap"><table class="table"><thead><tr><th>Batch reference</th><th>Product / SKU</th><th>Zone</th><th>Status</th><th>Production progress</th><th class="num">{domestic ? 'Quantity (t)' : 'tCO₂e (S1 + S2)'}</th><th>Data quality</th></tr></thead><tbody>
 		{#each ws.batches.filter((b) => b.stage !== 'shipped') as b (b.id)}
 			{@const p = ws.products.find((x) => x.id === b.product_id)}
 			{@const prog = b.stage === 'packaging' || b.stage === 'ready_dispatch' ? b.packaged_qty / b.target_qty : b.produced_qty / b.target_qty}
-			<tr><td class="strong batch-ref"><span class="batch-icon"><Icon name="box" size={14}/></span>{b.code}</td><td>{p?.sku}<div class="muted small">CN {p?.cn}</div></td><td><button class="zone-link" onclick={() => openZone(b.zone_code)}>{b.zone_code} ↗</button></td><td><span class="pill" class:pill-emerald={b.stage === 'ready_dispatch'} class:pill-cobalt={b.stage === 'packaging'}>{b.stage.replaceAll('_', ' ')}</span></td><td style="min-width:160px"><div class="prog"><div class="bar"><span style="width:{prog * 100}%"></span></div><span class="small">{Math.round(prog * 100)}%</span></div></td><td class="num">{num(b.direct_tco2e + b.indirect_tco2e, 2)}</td><td><span class="pill {QUALITY_PILL[b.quality]}">{QUALITY_LABEL[b.quality]}</span></td></tr>
+			<tr><td class="strong batch-ref"><span class="batch-icon"><Icon name="box" size={14}/></span>{b.code}</td><td>{p?.sku}{#if !domestic}<div class="muted small">CN {p?.cn}</div>{:else}<div class="muted small">{p?.sector}</div>{/if}</td><td><button class="zone-link" onclick={() => openZone(b.zone_code)}>{b.zone_code} ↗</button></td><td><span class="pill" class:pill-emerald={b.stage === 'ready_dispatch'} class:pill-cobalt={b.stage === 'packaging'}>{b.stage.replaceAll('_', ' ')}</span></td><td style="min-width:160px"><div class="prog"><div class="bar"><span style="width:{prog * 100}%"></span></div><span class="small">{Math.round(prog * 100)}%</span></div></td><td class="num">{domestic ? `${num(b.produced_qty, 1)} / ${num(b.target_qty, 1)}` : num(b.direct_tco2e + b.indirect_tco2e, 2)}</td><td><span class="pill {QUALITY_PILL[b.quality]}">{QUALITY_LABEL[b.quality]}</span></td></tr>
 		{/each}
 	</tbody></table></div>
-	<p class="fine table-note">CBAM figures are illustrative estimates at €{CERT_PRICE_EUR}/tCO₂e until verified. Logistics emissions are reported separately.</p>
+	{#if !domestic}<p class="fine table-note">CBAM figures are illustrative estimates at €{CERT_PRICE_EUR}/tCO₂e until verified. Logistics emissions are reported separately.</p>{/if}
 </section>
 
 <div class="bottom-row">

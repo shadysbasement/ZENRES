@@ -98,6 +98,11 @@
 	:global(.spec-title .serif) {
 		color: var(--vault-phosphor);
 	}
+	:global(.auth-title) {
+		font-size: clamp(2rem, 3.4vw, 2.75rem);
+		letter-spacing: -0.03em;
+		line-height: 1.05;
+	}
 	.specs {
 		display: flex;
 		flex-direction: column;

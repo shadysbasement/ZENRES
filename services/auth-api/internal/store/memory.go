@@ -26,6 +26,12 @@ type Memory struct {
 	adminSess    []*AdminSession
 	AuditLog     []AuditEvent
 	kv           map[string]kvEntry
+
+	mfa      map[uuid.UUID]*MFAState
+	backup   map[uuid.UUID][]memBackup
+	mfaChall []*MFAChallenge
+	subs     map[uuid.UUID]*Subscription
+	payments []*Payment
 }
 
 type kvEntry struct {
@@ -40,6 +46,9 @@ func NewMemory() *Memory {
 		members:    map[uuid.UUID]uuid.UUID{},
 		challenges: map[uuid.UUID]*Challenge{},
 		kv:         map[string]kvEntry{},
+		mfa:        map[uuid.UUID]*MFAState{},
+		backup:     map[uuid.UUID][]memBackup{},
+		subs:       map[uuid.UUID]*Subscription{},
 	}
 }
 
@@ -285,6 +294,8 @@ func (m *Memory) CreateOrg(_ context.Context, o *Org, userID uuid.UUID, _ string
 	cp := *o
 	m.orgs[o.ID] = &cp
 	m.members[userID] = o.ID
+	trial := time.Now().Add(TrialLength)
+	m.subs[o.ID] = &Subscription{OrgID: o.ID, Tier: o.Tier, Cycle: "monthly", Status: "trialing", TrialEndsAt: &trial}
 	return nil
 }
 

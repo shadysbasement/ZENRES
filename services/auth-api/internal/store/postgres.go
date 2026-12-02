@@ -251,8 +251,8 @@ func (p *Postgres) CreateOrg(ctx context.Context, o *Org, userID uuid.UUID, role
 		return err
 	}
 	defer tx.Rollback(ctx)
-	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name, org_type, country_code, gstin_or_eori, subscription_tier, inbound_mail_slug, primary_sector)
-		VALUES ($1,$2,$3,$4,$5,$6,$7) RETURNING id`, o.Name, o.OrgType, o.CountryCode, nullStr(o.TaxID), o.Tier, o.InboundSlug, o.Sector).Scan(&o.ID); err != nil {
+	if err := tx.QueryRow(ctx, `INSERT INTO organizations (name, org_type, country_code, gstin_or_eori, subscription_tier, inbound_mail_slug, primary_sector, subscription_status, trial_ends_at)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,'trialing',$8) RETURNING id`, o.Name, o.OrgType, o.CountryCode, nullStr(o.TaxID), o.Tier, o.InboundSlug, o.Sector, time.Now().Add(TrialLength)).Scan(&o.ID); err != nil {
 		return err
 	}
 	if _, err := tx.Exec(ctx, `INSERT INTO org_memberships (org_id, user_id, role) VALUES ($1,$2,$3)`, o.ID, userID, role); err != nil {

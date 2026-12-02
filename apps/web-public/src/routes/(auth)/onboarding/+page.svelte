@@ -3,6 +3,8 @@
 	import { api, DEMO, APP_URL } from '$lib/auth';
 	import { TIERS } from '$lib/content';
 
+	let { data } = $props();
+
 	const roles = [
 		{ value: 'msme', label: 'Manufacturer & exporter', body: 'Factories exporting their own products, from first orders to full scale.' },
 		{ value: 'eu_importer', label: 'Importer / Buying agent', body: 'Importers, buying houses and agents sourcing from ZENRES suppliers.' },
@@ -24,9 +26,17 @@
 	];
 
 	const qp = page.url.searchParams;
+	const modeParam = qp.get('mode');
+	const resolvedMode =
+		modeParam === 'domestic' || modeParam === 'international'
+			? modeParam
+			: typeof localStorage !== 'undefined' && (localStorage.getItem('zr-mode') === 'domestic' || localStorage.getItem('zr-mode') === 'international')
+				? localStorage.getItem('zr-mode')!
+				: 'international';
 	let step = $state(0);
 	let dir = $state(1);
-	let role = $state<string>(qp.get('role') ?? 'msme');
+	const qpRole = qp.get('role');
+	let role = $state<string>(roles.some((r) => r.value === qpRole) ? qpRole! : 'msme');
 	let orgName = $state('');
 	let country = $state(qp.get('role') === 'eu_importer' ? 'DE' : 'IN');
 	let taxId = $state('');
@@ -53,18 +63,28 @@
 	}
 
 	async function finish() {
-		busy = true;
 		error = '';
+		const tier = plan === 'transporter_free' ? 'starter' : plan;
+		if (!data.user && DEMO) {
+			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}&mode=${resolvedMode}`);
+			return;
+		}
+		busy = true;
 		const payload = { role, org_name: orgName.trim(), country_code: country, gstin_or_eori: taxId.toUpperCase() || null, sector, plan, sandbox };
-		const r = await api<{ redirect: string }>('onboarding/complete', payload);
+		const r = await api<{ redirect: string; checkout?: string }>('onboarding/complete', payload);
 		busy = false;
+		if (r.ok && r.data.checkout && !sandbox) {
+			// They chose a paid plan: go straight to checkout (the 14-day trial still applies if they leave).
+			window.location.assign(`${r.data.checkout}&currency=${resolvedMode === 'domestic' ? 'INR' : 'USD'}`);
+			return;
+		}
 		if (r.ok) {
-			window.location.assign(r.data.redirect);
+			const sep = r.data.redirect.includes('?') ? '&' : '?';
+			window.location.assign(`${r.data.redirect}${sep}mode=${resolvedMode}`);
 			return;
 		}
 		if (r.offline || (DEMO && r.status === 401)) {
-			const tier = plan === 'transporter_free' ? 'starter' : plan;
-			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}`);
+			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}&mode=${resolvedMode}`);
 			return;
 		}
 		error = 'Could not complete onboarding. Please try again.';

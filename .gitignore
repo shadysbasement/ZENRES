@@ -22,3 +22,6 @@ services/bin/
 .claude/
 *.key
 *.asc
+
+# Local tooling
+.claude/launch.json

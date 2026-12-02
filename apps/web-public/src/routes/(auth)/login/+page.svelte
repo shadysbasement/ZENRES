@@ -19,11 +19,6 @@
 		gap: 12px;
 		margin-bottom: 28px;
 	}
-	:global(.auth-title) {
-		font-size: clamp(2rem, 3.4vw, 2.75rem);
-		letter-spacing: -0.03em;
-		line-height: 1.05;
-	}
 	.switch {
 		margin-top: 24px;
 		font-size: var(--fs-sm);

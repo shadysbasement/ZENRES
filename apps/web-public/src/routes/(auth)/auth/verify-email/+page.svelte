@@ -2,14 +2,21 @@
 	import { onMount } from 'svelte';
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
-	import { api, DEMO, APP_URL, enrollPasskey } from '$lib/auth';
+	import { api, DEMO, APP_URL, enrollPasskey, passwordScore } from '$lib/auth';
 
 	const qp = page.url.searchParams;
 	const purpose = qp.get('purpose') ?? 'email_verify';
 	const token = qp.get('token') ?? '';
 	const demo = qp.get('demo') === '1' && DEMO;
 
-	let phase = $state<'working' | 'ok' | 'error' | 'passkey' | 'reset'>(purpose === 'password_reset' && !token ? 'reset' : 'working');
+	let phase = $state<'working' | 'ok' | 'error' | 'passkey' | 'reset' | 'newpw' | 'pwdone'>(
+		purpose === 'password_reset' ? (token ? 'newpw' : 'reset') : 'working'
+	);
+	let newPw = $state('');
+	let newPw2 = $state('');
+	let pwBusy = $state(false);
+	let pwError = $state('');
+	const pwStrength = $derived(passwordScore(newPw));
 	let message = $state('');
 	let passkeyState = $state<'idle' | 'busy' | 'done' | 'skipped' | 'error'>('idle');
 	let resetEmail = $state('');
@@ -17,7 +24,7 @@
 	let onboarded = false;
 
 	onMount(async () => {
-		if (phase === 'reset') return;
+		if (phase === 'reset' || phase === 'newpw') return;
 		if (demo) {
 			setTimeout(() => (phase = purpose === 'proton_magic' ? 'passkey' : 'ok'), 900);
 			return;
@@ -27,7 +34,12 @@
 			message = 'This link is missing its token.';
 			return;
 		}
-		const r = await api<{ offer_passkey?: boolean; onboarded?: boolean }>(purpose === 'proton_magic' ? 'proton/verify' : 'verify-email', { token });
+		const r = await api<{ offer_passkey?: boolean; onboarded?: boolean; mfa_required?: boolean; redirect?: string }>(purpose === 'proton_magic' ? 'proton/verify' : 'verify-email', { token });
+		if (r.ok && r.data.mfa_required && r.data.redirect) {
+			// An authenticator app is enrolled: finish on the code screen.
+			window.location.assign(r.data.redirect);
+			return;
+		}
 		if (r.ok) {
 			onboarded = !!r.data.onboarded;
 			phase = r.data.offer_passkey ? 'passkey' : 'ok';
@@ -56,6 +68,20 @@
 		}
 		if (onboarded) window.location.assign(`${APP_URL}/dashboard`);
 		else goto(`/onboarding${qp.get('role') ? `?role=${qp.get('role')}` : ''}`);
+	}
+
+	async function setNewPassword(e: SubmitEvent) {
+		e.preventDefault();
+		pwError = '';
+		if (newPw.length < 12) return void (pwError = 'Use at least 12 characters.');
+		if (newPw !== newPw2) return void (pwError = 'The two passwords don’t match.');
+		pwBusy = true;
+		const r = await api('password/reset', { token, password: newPw });
+		pwBusy = false;
+		if (r.ok) phase = 'pwdone';
+		else
+			pwError =
+				r.error === 'token_expired' ? 'This reset link has expired. Request a new one.' : r.error === 'token_consumed' ? 'This reset link was already used.' : r.error === 'weak_password' ? 'Choose a stronger password.' : 'This reset link is invalid.';
 	}
 
 	async function requestReset(e: SubmitEvent) {
@@ -97,6 +123,20 @@
 			</div>
 			{#if passkeyState === 'error'}<p class="text-crimson">Could not save the passkey. You can add one later in settings.</p>{/if}
 		{/if}
+	{:else if phase === 'newpw'}
+		<h1>Choose a new <span class="serif">password.</span></h1>
+		<form class="reset" onsubmit={setNewPassword}>
+			<label class="field"><span class="label">New password</span><input class="input" type="password" bind:value={newPw} autocomplete="new-password" minlength="12" required /></label>
+			<span class="hint">Minimum 12 characters. {pwStrength.label}</span>
+			<label class="field"><span class="label">Repeat it</span><input class="input" type="password" bind:value={newPw2} autocomplete="new-password" required /></label>
+			<button class="btn btn-dark btn-lg" disabled={pwBusy}>{pwBusy ? 'Saving…' : 'Save new password'}</button>
+			{#if pwError}<p class="text-crimson" role="alert">{pwError}</p>{/if}
+		</form>
+	{:else if phase === 'pwdone'}
+		<span class="pill pill-emerald"><span class="dot"></span>Password updated</span>
+		<h1>You're all <span class="serif">set.</span></h1>
+		<p>Sign in with your new password. You'll confirm with a one-time code as usual.</p>
+		<a class="btn btn-primary btn-lg" href="/login">Sign in <span class="arrow">→</span></a>
 	{:else if phase === 'reset'}
 		<h1>Reset your <span class="serif">password.</span></h1>
 		{#if resetSent}

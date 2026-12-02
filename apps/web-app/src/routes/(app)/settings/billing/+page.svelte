@@ -4,6 +4,10 @@
 	import { ws } from '$lib/stores/workspace.svelte';
 	import { TIER_LABEL, type SubscriptionTier } from '$lib/entitlements/manifest';
 	import { money } from '$lib/format';
+	import { env } from '$env/dynamic/public';
+
+	// Plan changes go through real checkout on the public site (card, UPI, net banking, wallets, EMI, bank transfer).
+	const siteURL = env.PUBLIC_SITE_URL ?? 'http://localhost:5173';
 
 	const focus = page.url.searchParams.get('focus');
 	let cycle = $state<'monthly' | 'annual'>('monthly');
@@ -31,7 +35,7 @@
 
 <svelte:head><title>Billing & Usage — ZENRES</title></svelte:head>
 
-<PageHeader eyebrow="Settings" title="Subscription, billing &" serif="usage" lede="Transparent plan management. Prices in USD excluding applicable taxes; INR and EUR shown for convenience.">
+<PageHeader eyebrow="Settings" title="Subscription, billing &" serif="usage" lede="Transparent plan management. Prices in USD excluding applicable taxes; INR and EUR shown for convenience. Payment history and invoices live in your billing centre.">
 	{#snippet actions()}
 		<div class="cyc">
 			<button class:on={cycle === 'monthly'} onclick={() => (cycle = 'monthly')}>Monthly</button>
@@ -40,6 +44,9 @@
 	{/snippet}
 </PageHeader>
 
+{#if page.url.searchParams.get('paid') === '1'}<p class="paid-banner">Payment received — thank you. Your plan is active.</p>{/if}
+<p class="billing-link"><a href="{siteURL}/billing">Open billing centre — payment history, invoices & renewals →</a></p>
+
 <div class="plans">
 	{#each PLANS as p, i (p.id)}
 		{@const current = ws.tier === p.id}
@@ -47,7 +54,7 @@
 			<div class="row"><span class="eyebrow">{TIER_LABEL[p.id]}</span>{#if current}<span class="pill pill-emerald">Current plan</span>{/if}</div>
 			<div class="price"><span class="num">{money(cycle === 'monthly' ? p.m : p.y, ws.currency)}</span><span class="muted mono">/ {cycle === 'monthly' ? 'mo' : 'yr'}</span></div>
 			<ul role="list">{#each p.caps as c (c)}<li class:focus={focus === c}>{CAP_LABEL[c]}</li>{/each}</ul>
-			{#if !current}<button class="btn btn-sm {i > PLANS.findIndex((x) => x.id === ws.tier) ? 'btn-primary' : ''}" onclick={() => { ws.setTier(p.id); ws.toast(`Workspace moved to ${TIER_LABEL[p.id]}`); }}>{i > PLANS.findIndex((x) => x.id === ws.tier) ? 'Upgrade' : 'Switch'} to {TIER_LABEL[p.id]}</button>{/if}
+			{#if !current}<a class="btn btn-sm {i > PLANS.findIndex((x) => x.id === ws.tier) ? 'btn-primary' : ''}" href="{siteURL}/billing/checkout?plan={p.id}&cycle={cycle}&currency={ws.currency === 'INR' ? 'INR' : ws.currency === 'EUR' ? 'EUR' : 'USD'}">{i > PLANS.findIndex((x) => x.id === ws.tier) ? 'Upgrade' : 'Switch'} to {TIER_LABEL[p.id]}</a>{/if}
 		</article>
 	{/each}
 </div>
@@ -72,6 +79,9 @@
 </div>
 
 <style>
+	.paid-banner { margin: 0 0 14px; padding: 12px 16px; border-radius: 12px; background: color-mix(in srgb, var(--brand-emerald, #2f7d62) 12%, transparent); color: var(--brand-emerald, #2f7d62); font-size: 13.5px; }
+	.billing-link { margin: 0 0 16px; font-size: 13px; }
+	.billing-link a { text-decoration: underline; text-underline-offset: 3px; }
 	.cyc {
 		display: flex;
 		padding: 3px;

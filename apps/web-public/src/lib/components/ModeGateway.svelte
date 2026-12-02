@@ -10,18 +10,23 @@
 	let { open, onselect }: Props = $props();
 
 	let hovered = $state<MarketMode | null>(null);
-	let exiting = $state<MarketMode | null>(null);
+	let chosen = $state<MarketMode | null>(null);
+
+	const OPTIONS: { id: MarketMode; title: string; line: string; key: string; tone: 'light' | 'dark' }[] = [
+		{ id: 'domestic', title: 'Within India', line: 'GST invoices, e-way bills and return loads between Indian cities.', key: '1', tone: 'light' },
+		{ id: 'international', title: 'Worldwide', line: 'Export paperwork, EU CBAM reports and overseas buyers.', key: '2', tone: 'dark' }
+	];
 
 	function choose(mode: MarketMode) {
-		if (exiting) return;
-		exiting = mode;
+		if (chosen) return;
+		chosen = mode;
 		const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-		setTimeout(() => onselect(mode), reduced ? 0 : 420);
+		setTimeout(() => onselect(mode), reduced ? 0 : 720);
 	}
 
 	onMount(() => {
 		const onKey = (e: KeyboardEvent) => {
-			if (!open || exiting) return;
+			if (!open || chosen) return;
 			if (e.key === '1') choose('domestic');
 			else if (e.key === '2') choose('international');
 		};
@@ -33,103 +38,82 @@
 	});
 
 	$effect(() => {
-		if (open) document.documentElement.style.overflow = 'hidden';
-		else document.documentElement.style.overflow = '';
+		document.documentElement.style.overflow = open ? 'hidden' : '';
 	});
 </script>
 
 {#if open}
-	<div
-		class="gateway"
-		class:exiting={exiting !== null}
-		role="dialog"
-		aria-modal="true"
-		aria-labelledby="gateway-title"
-	>
-		<header class="gw-head container-wide">
+	<div class="gateway" class:leaving={chosen !== null} role="dialog" aria-modal="true" aria-labelledby="gw-title">
+		<header class="head">
 			<Brand size={22} />
-			<span class="gw-step mono">STEP 01 / SELECT WORKSPACE MODE</span>
+			<span class="switch-note">You can switch anytime</span>
 		</header>
 
-		<div class="gw-intro container-wide">
-			<h2 id="gateway-title">Where do your shipments move?</h2>
-			<p>
-				Choose the interface tailored to your operation. Your preference is saved on this device, and you can switch between
-				Domestic and International anytime from the top bar.
-			</p>
+		<h2 id="gw-title" class="title">
+			<span class="w" style="--d:0">Where</span>
+			<span class="w" style="--d:1">do</span>
+			<span class="w" style="--d:2">you</span>
+			<span class="w" style="--d:3">ship?</span>
+		</h2>
+
+		<div class="tiles" class:has-hover={hovered !== null}>
+			{#each OPTIONS as o, i (o.id)}
+				<button
+					type="button"
+					class="tile {o.tone}"
+					class:hot={hovered === o.id}
+					class:chosen={chosen === o.id}
+					class:faded={chosen !== null && chosen !== o.id}
+					style="--i:{i}"
+					aria-keyshortcuts={o.key}
+					onpointerenter={() => (hovered = o.id)}
+					onpointerleave={() => (hovered = null)}
+					onfocus={() => (hovered = o.id)}
+					onblur={() => (hovered = null)}
+					onclick={() => choose(o.id)}
+				>
+					<span class="art" aria-hidden="true">
+						{#if o.id === 'domestic'}
+							<svg viewBox="0 0 320 180">
+								<path class="road" d="M30 140 C 100 140, 110 60, 180 60 S 270 40, 290 40" />
+								<circle class="pin a" cx="30" cy="140" r="6" />
+								<circle class="pin b" cx="290" cy="40" r="6" />
+								<circle class="pulse a" cx="30" cy="140" r="6" />
+								<circle class="pulse b" cx="290" cy="40" r="6" />
+								<g class="truck">
+									<rect x="-14" y="-8" width="18" height="12" rx="2" />
+									<path d="M4 -5 h6 l4 5 v4 h-10 z" />
+									<circle cx="-8" cy="6" r="2.6" /><circle cx="8" cy="6" r="2.6" />
+								</g>
+								<text x="30" y="166" class="lbl">DEL</text>
+								<text x="290" y="24" class="lbl" text-anchor="end">BOM</text>
+							</svg>
+						{:else}
+							<svg viewBox="0 0 320 180">
+								<circle class="globe" cx="160" cy="210" r="150" />
+								<path class="lat" d="M20 150 Q160 110 300 150" />
+								<path class="lat" d="M48 108 Q160 74 272 108" />
+								<path class="arc" d="M70 136 Q160 -10 262 92" />
+								<circle class="pin a" cx="70" cy="136" r="6" />
+								<circle class="pin b" cx="262" cy="92" r="6" />
+								<circle class="pulse b" cx="262" cy="92" r="6" />
+								<g class="ship"><path d="M-10 -3 h20 l-4 7 h-12 z" /><rect x="-4" y="-9" width="7" height="6" rx="1" /></g>
+								<text x="70" y="162" class="lbl">JNPT</text>
+								<text x="262" y="76" class="lbl" text-anchor="middle">RTM</text>
+							</svg>
+						{/if}
+					</span>
+					<span class="copy">
+						<span class="t">{o.title}</span>
+						<span class="l">{o.line}</span>
+					</span>
+					<span class="go">
+						<span class="key">{o.key}</span>
+						<span class="arrow" aria-hidden="true">→</span>
+					</span>
+				</button>
+			{/each}
 		</div>
-
-		<div class="gw-grid container-wide" class:dim-intl={hovered === 'domestic'} class:dim-dom={hovered === 'international'}>
-			<button
-				type="button"
-				class="gw-card domestic"
-				class:chosen={exiting === 'domestic'}
-				onpointerenter={() => (hovered = 'domestic')}
-				onpointerleave={() => (hovered = null)}
-				onclick={() => choose('domestic')}
-			>
-				<div class="card-top">
-					<span class="badge mono">01 // INDIA DOMESTIC</span>
-					<span class="key mono" aria-hidden="true">PRESS 1</span>
-				</div>
-
-				<div class="card-body">
-					<h3>Domestic Manufacturing &amp; Freight</h3>
-					<p>
-						Run your plant on top of Tally.ERP 9 — BOM costing, live 3D factory twin, GST e-invoice &amp; e-way bills, and
-						FreightLink return-load dispatch across India.
-					</p>
-					<ul class="pts" role="list">
-						<li>Tally.ERP 9 CSV / XML &amp; inventory sync</li>
-						<li>3D plant twin, shifts &amp; Scope 1–2 meter logs</li>
-						<li>GST e-Invoice, e-Way bill &amp; digital POD</li>
-						<li>FreightLink backhaul corridors (INR pricing)</li>
-					</ul>
-				</div>
-
-				<div class="card-foot">
-					<span class="meta mono">DEL ↔ BOM · LDH ↔ DEL · ₹ INR</span>
-					<span class="cta">Enter Domestic UI <span class="arrow">→</span></span>
-				</div>
-			</button>
-
-			<button
-				type="button"
-				class="gw-card international"
-				class:chosen={exiting === 'international'}
-				onpointerenter={() => (hovered = 'international')}
-				onpointerleave={() => (hovered = null)}
-				onclick={() => choose('international')}
-			>
-				<div class="card-top">
-					<span class="badge mono">02 // GLOBAL EXPORT OS</span>
-					<span class="key mono" aria-hidden="true">PRESS 2</span>
-				</div>
-
-				<div class="card-body">
-					<h3>International Export &amp; CBAM</h3>
-					<p>
-						Automate all 8 export stages from CAD sign-off to realisation — FOB quotes, 3-tier QC, ICEGATE filing, EU CBAM XML
-						packs, Dual-QR passports and global buyer discovery.
-					</p>
-					<ul class="pts" role="list">
-						<li>FOB costing with RoDTEP, drawback &amp; FX cover</li>
-						<li>EU CBAM Registry XML &amp; Article 9 / CCTS engine</li>
-						<li>Dual-QR product &amp; container passports (ZV-001)</li>
-						<li>ICEGATE docs, e-BRC tracking &amp; ZENRES Connect</li>
-					</ul>
-				</div>
-
-				<div class="card-foot">
-					<span class="meta mono">EU CBAM · ICEGATE · $ USD / € EUR</span>
-					<span class="cta">Enter International UI <span class="arrow">→</span></span>
-				</div>
-			</button>
-		</div>
-
-		<footer class="gw-foot container-wide">
-			<span class="mono">ZENRES // ZERO EMISSION VISION, RESPONSIBLE ADVANCEMENT</span>
-		</footer>
 	</div>
 {/if}
 
@@ -138,251 +122,353 @@
 		position: fixed;
 		inset: 0;
 		z-index: 9999;
-		background: var(--surface-canvas, #f5f5f6);
-		color: var(--ink-primary, #111111);
 		display: grid;
-		grid-template-rows: auto auto 1fr auto;
-		gap: clamp(16px, 2.5vh, 28px);
-		padding-block: clamp(18px, 3vh, 32px);
-		overflow-y: auto;
-		transition:
-			opacity 420ms cubic-bezier(0.16, 1, 0.3, 1),
-			transform 420ms cubic-bezier(0.16, 1, 0.3, 1);
+		grid-template-rows: auto auto 1fr;
+		gap: clamp(14px, 3vh, 32px);
+		padding: clamp(18px, 3vh, 32px) clamp(16px, 4vw, 56px) clamp(16px, 4vh, 40px);
+		background: var(--surface-canvas, #f5f5f6);
+		color: var(--ink-primary, #111);
+		overflow: hidden;
+		transition: opacity 400ms ease 360ms;
 	}
-	.gateway.exiting {
+	.gateway.leaving {
 		opacity: 0;
-		transform: scale(0.985);
 		pointer-events: none;
 	}
-	.gw-head,
-	.gw-intro,
-	.gw-grid,
-	.gw-foot {
-		animation: gw-in 500ms var(--ease-expo, cubic-bezier(0.16, 1, 0.3, 1)) both;
+	.head {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		animation: fade 600ms ease both;
 	}
-	@keyframes gw-in {
+	.switch-note {
+		font-size: 12.5px;
+		color: var(--ink-muted, #6b6f77);
+	}
+	.title {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 0 0.28em;
+		font-size: clamp(2.6rem, 7vw, 6rem);
+		font-weight: 700;
+		letter-spacing: -0.055em;
+		line-height: 0.95;
+	}
+	.w {
+		display: inline-block;
+		animation: word 800ms cubic-bezier(0.16, 1, 0.3, 1) both;
+		animation-delay: calc(var(--d) * 70ms + 80ms);
+	}
+	@keyframes word {
 		from {
 			opacity: 0;
-			transform: translateY(10px);
+			transform: translateY(0.45em) rotate(2deg);
+			filter: blur(6px);
+		}
+	}
+	@keyframes fade {
+		from {
+			opacity: 0;
 		}
 	}
 
-	.gw-head {
+	/* ---------- tiles ---------- */
+	.tiles {
 		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		gap: 16px;
+		gap: clamp(10px, 1.6vw, 20px);
+		min-height: 0;
 	}
-	.gw-step {
-		font-size: 11px;
-		letter-spacing: 0.14em;
-		color: var(--ink-muted, #6b6f77);
+	.tile {
+		position: relative;
+		flex: 1 1 0;
+		min-width: 0;
+		display: grid;
+		grid-template-rows: 1fr auto;
+		gap: 18px;
+		padding: clamp(18px, 2.6vw, 36px);
+		border-radius: 28px;
+		text-align: left;
+		overflow: hidden;
+		cursor: pointer;
+		transition:
+			flex-grow 700ms cubic-bezier(0.16, 1, 0.3, 1),
+			transform 700ms cubic-bezier(0.16, 1, 0.3, 1),
+			opacity 400ms ease,
+			box-shadow 500ms ease;
+		animation: tile-in 900ms cubic-bezier(0.16, 1, 0.3, 1) both;
+		animation-delay: calc(var(--i) * 110ms + 260ms);
+	}
+	@keyframes tile-in {
+		from {
+			opacity: 0;
+			transform: translateY(40px) scale(0.97);
+		}
+	}
+	.tile.light {
+		background: #fff;
+		border: 1px solid var(--border-hairline, #e3e3e7);
+	}
+	.tile.dark {
+		background: #0e0e0f;
+		color: #f5f5f6;
+	}
+	.tile.hot {
+		flex-grow: 1.45;
+		box-shadow: 0 40px 80px -40px rgba(17, 17, 17, 0.45);
+	}
+	.tile:focus-visible {
+		outline: 3px solid var(--zr-blue, #436c9b);
+		outline-offset: 4px;
+	}
+	.tile.chosen {
+		flex-grow: 8;
+		transform: scale(1.01);
+	}
+	.tile.faded {
+		flex-grow: 0.0001;
+		opacity: 0;
+		padding-inline: 0;
 	}
 
-	.gw-intro {
+	/* ---------- illustrations ---------- */
+	.art {
+		display: grid;
+		place-items: center;
+		min-height: 0;
+	}
+	.art svg {
+		width: min(100%, 520px);
+		height: 100%;
+		max-height: 46vh;
+		overflow: visible;
+		transition: transform 700ms cubic-bezier(0.16, 1, 0.3, 1);
+	}
+	.tile.hot .art svg {
+		transform: scale(1.06);
+	}
+	.road,
+	.arc,
+	.lat {
+		fill: none;
+		stroke-linecap: round;
+	}
+	.road {
+		stroke: #c9cad0;
+		stroke-width: 3;
+		stroke-dasharray: 2 9;
+	}
+	.arc {
+		stroke: #99c7f2;
+		stroke-width: 2.5;
+		stroke-dasharray: 360;
+		stroke-dashoffset: 360;
+		animation: draw 1.6s cubic-bezier(0.65, 0, 0.35, 1) 700ms forwards;
+	}
+	@keyframes draw {
+		to {
+			stroke-dashoffset: 0;
+		}
+	}
+	.globe {
+		fill: none;
+		stroke: #2e3035;
+		stroke-width: 1.5;
+	}
+	.lat {
+		stroke: #26282c;
+		stroke-width: 1.2;
+	}
+	.pin {
+		stroke-width: 3;
+	}
+	.light .pin {
+		fill: #fff;
+		stroke: #111;
+	}
+	.dark .pin {
+		fill: #0e0e0f;
+		stroke: #99c7f2;
+	}
+	.pulse {
+		fill: none;
+		stroke-width: 2;
+		transform-box: fill-box;
+		transform-origin: center;
+		animation: pulse 2.4s ease-out infinite;
+	}
+	.light .pulse {
+		stroke: #436c9b;
+	}
+	.dark .pulse {
+		stroke: #99c7f2;
+	}
+	.pulse.b {
+		animation-delay: 1.2s;
+	}
+	@keyframes pulse {
+		from {
+			transform: scale(1);
+			opacity: 0.8;
+		}
+		to {
+			transform: scale(4);
+			opacity: 0;
+		}
+	}
+	.truck,
+	.ship {
+		offset-rotate: auto;
+		animation: travel 5.5s cubic-bezier(0.65, 0, 0.35, 1) infinite;
+	}
+	.truck {
+		offset-path: path('M30 140 C 100 140, 110 60, 180 60 S 270 40, 290 40');
+		fill: #111;
+	}
+	.truck circle {
+		fill: #fff;
+		stroke: #111;
+		stroke-width: 1.5;
+	}
+	.ship {
+		offset-path: path('M70 136 Q160 -10 262 92');
+		fill: #f5f5f6;
+		animation-delay: 1.2s;
+		animation-duration: 6.5s;
+	}
+	@keyframes travel {
+		0% {
+			offset-distance: 0%;
+			opacity: 0;
+		}
+		8%,
+		88% {
+			opacity: 1;
+		}
+		100% {
+			offset-distance: 100%;
+			opacity: 0;
+		}
+	}
+	.tile.hot .truck,
+	.tile.hot .ship {
+		animation-duration: 3.2s;
+	}
+	.lbl {
+		font: 600 10px var(--font-mono, ui-monospace, monospace);
+		letter-spacing: 0.12em;
+	}
+	.light .lbl {
+		fill: #8a8f98;
+	}
+	.dark .lbl {
+		fill: #6b6f77;
+	}
+
+	/* ---------- copy ---------- */
+	.copy {
 		display: flex;
 		flex-direction: column;
-		gap: 10px;
+		gap: 8px;
+		max-width: 34ch;
 	}
-	.gw-intro h2 {
-		font-size: clamp(2rem, 4.2vw, 3.6rem);
+	.t {
+		font-size: clamp(1.8rem, 3.4vw, 3rem);
 		font-weight: 700;
 		letter-spacing: -0.045em;
 		line-height: 1;
 	}
-	.gw-intro p {
-		max-width: 62ch;
-		font-size: clamp(0.95rem, 1.3vw, 1.08rem);
-		color: var(--ink-secondary, #45484f);
+	.l {
+		font-size: clamp(0.92rem, 1.1vw, 1.05rem);
+		line-height: 1.45;
+		opacity: 0.7;
 	}
-
-	.gw-grid {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: clamp(14px, 2vw, 24px);
-		align-items: stretch;
-	}
-
-	.gw-card {
-		position: relative;
-		display: flex;
-		flex-direction: column;
-		justify-content: space-between;
-		gap: 24px;
-		text-align: left;
-		padding: clamp(22px, 3vw, 38px);
-		border-radius: var(--radius-lg, 22px);
-		border: 1px solid var(--border-hairline, #e3e3e7);
-		transition:
-			transform 450ms cubic-bezier(0.16, 1, 0.3, 1),
-			border-color 300ms ease,
-			box-shadow 450ms ease,
-			opacity 300ms ease;
-	}
-	.gw-card.domestic {
-		background: var(--surface-card, #ffffff);
-		color: var(--ink-primary, #111111);
-	}
-	.gw-card.international {
-		background: #0e0e0f;
-		border-color: #2e3035;
-		color: #f5f5f6;
-	}
-
-	.gw-card:hover,
-	.gw-card:focus-visible {
-		transform: translateY(-4px);
-		box-shadow: 0 24px 60px -28px rgba(17, 17, 17, 0.35);
-	}
-	.gw-card.domestic:hover {
-		border-color: var(--zr-blue, #436c9b);
-	}
-	.gw-card.international:hover {
-		border-color: var(--zr-sky, #99c7f2);
-	}
-	.gw-grid.dim-dom .domestic,
-	.gw-grid.dim-intl .international {
-		opacity: 0.72;
-	}
-	.gw-card.chosen {
-		transform: scale(1.015);
-	}
-
-	.card-top {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 12px;
-	}
-	.badge {
-		font-size: 11px;
-		letter-spacing: 0.14em;
-		padding: 5px 10px;
-		border-radius: 999px;
-	}
-	.domestic .badge {
-		background: #e7f1fc;
-		color: #436c9b;
-	}
-	.international .badge {
-		background: rgba(153, 199, 242, 0.12);
-		color: #99c7f2;
-	}
-	.key {
-		font-size: 10.5px;
-		letter-spacing: 0.1em;
-		opacity: 0.55;
-	}
-
-	.card-body {
-		display: flex;
-		flex-direction: column;
-		gap: 14px;
-	}
-	.card-body h3 {
-		font-size: clamp(1.5rem, 2.4vw, 2.2rem);
-		letter-spacing: -0.035em;
-		line-height: 1.08;
-		color: inherit;
-	}
-	.card-body p {
-		font-size: 0.95rem;
-		line-height: 1.55;
-	}
-	.domestic .card-body p {
-		color: var(--ink-secondary, #45484f);
-	}
-	.international .card-body p {
-		color: #b9bcc2;
-	}
-
-	.pts {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-		padding-top: 14px;
-		border-top: 1px solid var(--border-hairline, #e3e3e7);
-		font-size: 0.875rem;
-	}
-	.international .pts {
-		border-top-color: #2e3035;
-		color: #dcdce0;
-	}
-	.pts li {
+	.go {
+		position: absolute;
+		right: clamp(18px, 2.6vw, 36px);
+		bottom: clamp(18px, 2.6vw, 36px);
 		display: flex;
 		align-items: center;
 		gap: 10px;
 	}
-	.pts li::before {
-		content: '';
-		width: 6px;
-		height: 6px;
-		flex: none;
-		transform: rotate(45deg);
-		background: currentColor;
+	.key {
+		display: grid;
+		place-items: center;
+		width: 26px;
+		height: 26px;
+		border-radius: 8px;
+		font: 600 12px var(--font-mono, ui-monospace, monospace);
+		border: 1px solid currentColor;
+		opacity: 0.35;
 	}
-	.domestic .pts li::before {
-		background: #436c9b;
+	.arrow {
+		display: grid;
+		place-items: center;
+		width: 52px;
+		height: 52px;
+		border-radius: 50%;
+		font-size: 20px;
+		transition:
+			transform 500ms cubic-bezier(0.16, 1, 0.3, 1),
+			background 300ms;
 	}
-	.international .pts li::before {
-		background: #99c7f2;
+	.light .arrow {
+		background: #111;
+		color: #fff;
 	}
-
-	.card-foot {
-		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 12px;
-		flex-wrap: wrap;
-		padding-top: 16px;
-		border-top: 1px solid var(--border-hairline, #e3e3e7);
-	}
-	.international .card-foot {
-		border-top-color: #2e3035;
-	}
-	.meta {
-		font-size: 11px;
-		opacity: 0.65;
-	}
-	.cta {
-		display: inline-flex;
-		align-items: center;
-		gap: 8px;
-		padding: 10px 18px;
-		border-radius: 999px;
-		font-size: 13.5px;
-		font-weight: 600;
-		transition: transform 300ms ease;
-	}
-	.domestic .cta {
-		background: #111111;
-		color: #f5f5f6;
-	}
-	.international .cta {
+	.dark .arrow {
 		background: #f5f5f6;
-		color: #111111;
+		color: #111;
 	}
-	.gw-card:hover .cta .arrow {
-		transform: translateX(3px);
-		display: inline-block;
-	}
-
-	.gw-foot {
-		font-size: 11px;
-		letter-spacing: 0.12em;
-		color: var(--ink-faint, #8a8f98);
+	.tile.hot .arrow {
+		transform: translateX(4px) scale(1.08);
 	}
 
-	@media (max-width: 900px) {
-		.gw-head {
-			flex-wrap: wrap;
-			gap: 8px;
+	@media (max-width: 760px) {
+		.tiles {
+			flex-direction: column;
 		}
-		.gw-grid {
-			grid-template-columns: minmax(0, 1fr);
+		.tile.hot {
+			flex-grow: 1.2;
+		}
+		.tile.faded {
+			padding-block: 0;
+		}
+		.art svg {
+			max-height: 22vh;
 		}
 		.key {
 			display: none;
+		}
+		.copy {
+			padding-right: 56px; /* keep the line clear of the arrow button */
+		}
+		.arrow {
+			width: 44px;
+			height: 44px;
+		}
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.w,
+		.tile,
+		.head,
+		.arc,
+		.pulse,
+		.truck,
+		.ship {
+			animation: none;
+		}
+		.arc {
+			stroke-dashoffset: 0;
+		}
+		.truck {
+			offset-distance: 55%;
+		}
+		.ship {
+			offset-distance: 60%;
+		}
+		.tile,
+		.gateway {
+			transition: none;
 		}
 	}
 </style>

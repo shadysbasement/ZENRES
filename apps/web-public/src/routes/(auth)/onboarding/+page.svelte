@@ -71,8 +71,13 @@
 		}
 		busy = true;
 		const payload = { role, org_name: orgName.trim(), country_code: country, gstin_or_eori: taxId.toUpperCase() || null, sector, plan, sandbox };
-		const r = await api<{ redirect: string }>('onboarding/complete', payload);
+		const r = await api<{ redirect: string; checkout?: string }>('onboarding/complete', payload);
 		busy = false;
+		if (r.ok && r.data.checkout && !sandbox) {
+			// They chose a paid plan: go straight to checkout (the 14-day trial still applies if they leave).
+			window.location.assign(`${r.data.checkout}&currency=${resolvedMode === 'domestic' ? 'INR' : 'USD'}`);
+			return;
+		}
 		if (r.ok) {
 			const sep = r.data.redirect.includes('?') ? '&' : '?';
 			window.location.assign(`${r.data.redirect}${sep}mode=${resolvedMode}`);

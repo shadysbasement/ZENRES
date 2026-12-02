@@ -3,16 +3,18 @@ import { env } from '$env/dynamic/public';
 export const DEMO = env.PUBLIC_DEMO_MODE !== 'false';
 export const APP_URL = env.PUBLIC_APP_URL ?? 'http://localhost:5174';
 
-export type ApiResult<T = Record<string, unknown>> = { ok: true; data: T } | { ok: false; status: number; error: string; offline?: boolean };
+export type ApiResult<T = Record<string, unknown>> =
+	| { ok: true; data: T }
+	| { ok: false; status: number; error: string; offline?: boolean; body?: Record<string, unknown> };
 
 function csrf(): string {
 	const m = document.cookie.match(/(?:^|; )zv_csrf=([^;]+)/);
 	return m ? decodeURIComponent(m[1]) : '';
 }
 
-export async function api<T = Record<string, unknown>>(path: string, body?: unknown, method = 'POST'): Promise<ApiResult<T>> {
+export async function api<T = Record<string, unknown>>(path: string, body?: unknown, method = 'POST', base = '/api/auth'): Promise<ApiResult<T>> {
 	try {
-		const res = await fetch(`/api/auth/${path}`, {
+		const res = await fetch(`${base}/${path}`, {
 			method,
 			headers: { 'content-type': 'application/json', 'x-csrf-token': csrf() },
 			body: body === undefined ? undefined : JSON.stringify(body),
@@ -20,11 +22,14 @@ export async function api<T = Record<string, unknown>>(path: string, body?: unkn
 		});
 		const json = await res.json().catch(() => ({}));
 		if (res.ok) return { ok: true, data: json as T };
-		return { ok: false, status: res.status, error: (json as { error?: string }).error ?? 'request_failed', offline: res.status === 503 };
+		return { ok: false, status: res.status, error: (json as { error?: string }).error ?? 'request_failed', offline: res.status === 503, body: json as Record<string, unknown> };
 	} catch {
 		return { ok: false, status: 0, error: 'network', offline: true };
 	}
 }
+
+/** Membership billing API (same-origin proxy to the Go service). */
+export const billing = <T = Record<string, unknown>>(path: string, body?: unknown, method = 'POST') => api<T>(path, body, method, '/api/billing');
 
 export const PROTON_DOMAINS = ['proton.me', 'protonmail.com', 'pm.me', 'protonmail.ch'];
 export const isProtonDomain = (email: string) => PROTON_DOMAINS.includes(email.split('@')[1]?.toLowerCase() ?? '');

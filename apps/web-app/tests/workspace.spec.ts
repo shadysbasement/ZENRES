@@ -1,0 +1,72 @@
+import { test, expect } from '@playwright/test';
+
+test.beforeEach(async ({ page }) => {
+	await page.addInitScript(() => {
+		if (!sessionStorage.getItem('zr-e2e')) {
+			localStorage.clear();
+			sessionStorage.setItem('zr-e2e', '1');
+		}
+	});
+});
+
+const PAGES: [string, RegExp][] = [
+	['/dashboard', /here's the floor right now/i],
+	['/twin', /Digital twin · Plot 87/],
+	['/production', /^Production$/],
+	['/quality', /Quality Lab/],
+	['/machines', /Machines & maintenance/],
+	['/stores', /Stores & materials/],
+	['/dispatch', /Dispatch & site delivery/],
+	['/energy', /Energy & BMS/],
+	['/carbon', /Carbon & product passports/],
+	['/ehs', /EHS & safety/],
+	['/sites', /India manufacturing network/],
+	['/settings', /^Settings$/]
+];
+
+for (const [path, heading] of PAGES) {
+	test(`${path} renders without errors`, async ({ page }) => {
+		const errors: string[] = [];
+		page.on('pageerror', (e) => errors.push(e.message));
+		await page.goto(path);
+		await expect(page.getByRole('heading', { level: 2, name: heading }).first()).toBeVisible({ timeout: 15_000 });
+		expect(errors).toEqual([]);
+	});
+}
+
+test('theme toggle switches between light and dark and persists', async ({ page }) => {
+	await page.emulateMedia({ colorScheme: 'light' });
+	await page.goto('/dashboard');
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'light');
+	await page.getByRole('button', { name: 'Switch to dark theme' }).click();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+	await page.reload();
+	await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+});
+
+test('a new work order can be released and advanced', async ({ page }) => {
+	await page.goto('/production?new=1');
+	await page.getByLabel('Customer *').fill('E2E Hospital');
+	await page.getByRole('button', { name: 'Release order' }).click();
+	await expect(page).toHaveURL(/\/production\/WO-/);
+	await expect(page.getByRole('heading', { name: /E2E Hospital/ })).toBeVisible();
+	await page.getByRole('button', { name: /Advance stage/ }).click();
+	await expect(page.locator('.step.cur')).toContainText('Sheet metal');
+});
+
+test('the 2D plan lists the plaque cells', async ({ page }) => {
+	await page.addInitScript(() => localStorage.setItem('zr-twin-lowpower', '1'));
+	await page.goto('/twin');
+	await expect(page.getByRole('button', { name: 'Coil Mfg Cell (AHRI)' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'AHU Assembly Cell 6' })).toBeVisible();
+});
+
+test('command palette finds a machine', async ({ page }) => {
+	await page.goto('/dashboard');
+	await expect(page.getByRole('button', { name: /Notifications, \d+ unread/ })).toBeVisible();
+	await page.keyboard.press('ControlOrMeta+k');
+	await page.getByRole('textbox', { name: 'Search' }).fill('AE 2510');
+	await page.keyboard.press('Enter');
+	await expect(page).toHaveURL(/\/machines\?m=m-amada/);
+	await expect(page.getByRole('dialog', { name: /Amada AE 2510 NT/ })).toBeVisible();
+});

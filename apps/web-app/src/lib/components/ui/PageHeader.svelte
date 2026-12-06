@@ -1,69 +1,40 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
-	interface Props {
-		eyebrow: string;
-		title: string;
-		serif?: string;
-		lede?: string;
-		actions?: Snippet;
-	}
-	let { eyebrow, title, serif, lede, actions }: Props = $props();
+	let { title, sub, children }: { title: string; sub?: string; children?: Snippet } = $props();
 </script>
 
-<header class="ph">
-	<div class="ph-l">
-		<span class="eyebrow">{eyebrow}</span>
-		<h1>{title}{#if serif}{' '}<span class="serif">{serif}</span>{/if}</h1>
-		{#if lede}<p>{lede}</p>{/if}
+<div class="ph">
+	<div class="t">
+		<h2>{title}</h2>
+		{#if sub}<p>{sub}</p>{/if}
 	</div>
-	{#if actions}<div class="ph-r">{@render actions()}</div>{/if}
-</header>
+	{#if children}<div class="actions">{@render children()}</div>{/if}
+</div>
 
 <style>
 	.ph {
 		display: flex;
-		justify-content: space-between;
 		align-items: flex-end;
-		gap: 24px;
-		margin-bottom: 26px;
-		padding: 8px 0 12px;
-		animation: ph 800ms var(--ease-expo);
+		justify-content: space-between;
+		gap: 16px;
+		margin-bottom: 18px;
+		flex-wrap: wrap;
 	}
-	@keyframes ph {
-		from {
-			opacity: 0;
-			transform: translateY(10px);
-		}
-	}
-	.ph-l {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
-	}
-	h1 {
-		font-size: clamp(1.6rem, 2.3vw, 2.15rem);
-		font-weight: 450;
+	h2 {
+		font-size: 22px;
+		font-weight: 650;
 		letter-spacing: -0.03em;
-		line-height: 1.05;
-	}
-	h1 .serif {
-		color: inherit;
-		font-style: normal;
 	}
 	p {
-		max-width: 70ch;
-		font-size: var(--fs-sm);
+		margin-top: 4px;
+		font-size: 13px;
+		color: var(--muted);
+		max-width: 80ch;
 	}
-	.ph-r {
+	.actions {
 		display: flex;
 		gap: 8px;
+		align-items: center;
 		flex-wrap: wrap;
-		justify-content: flex-end;
-	}
-	@media (max-width: 800px) {
-		.ph {
-			flex-direction: column;
-			align-items: flex-start;
-		}
 	}
 </style>

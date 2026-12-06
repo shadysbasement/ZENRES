@@ -1,12 +1,9 @@
 <script lang="ts">
 	import AppShell from '$lib/components/AppShell.svelte';
-	import { ws } from '$lib/stores/workspace.svelte';
-	import { onDestroy } from 'svelte';
-
 	let { children } = $props();
-	onDestroy(() => ws.destroy());
 </script>
 
+<svelte:head><title>ZENRES Plant OS · FläktGroup India, Greater Noida</title></svelte:head>
 <AppShell>
 	{@render children()}
 </AppShell>

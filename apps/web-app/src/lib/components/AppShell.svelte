@@ -1,189 +1,573 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
-	import { dev } from '$app/environment';
-	import { env } from '$env/dynamic/public';
 	import { page } from '$app/state';
-	import { goto } from '$app/navigation';
-	import { fly } from 'svelte/transition';
-	import { cubicOut } from 'svelte/easing';
 	import Icon from './ui/Icon.svelte';
-	import MailBellDrawer from './MailBellDrawer.svelte';
-	import CommandPalette from './CommandPalette.svelte';
 	import Toasts from './ui/Toasts.svelte';
-	import WorkspaceBackdrop from './WorkspaceBackdrop.svelte';
-	import AppearancePanel from './AppearancePanel.svelte';
-	import { appearance } from '$lib/stores/appearance.svelte';
-	import { ws } from '$lib/stores/workspace.svelte';
-	import { USER } from '$lib/demo/seed';
-	import { NAV } from '$lib/nav';
-	import { moduleForPath, type SubscriptionTier } from '$lib/entitlements/manifest';
+	import CommandPalette from './CommandPalette.svelte';
+	import NotificationsDrawer from './NotificationsDrawer.svelte';
+	import ThemeToggle from './ThemeToggle.svelte';
+	import { NAV, ALL_NAV } from '$lib/nav';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { ORG } from '$lib/flakt/data';
+	import { theme } from '$lib/stores/theme.svelte';
+	import { shiftOf, time } from '$lib/format';
 
 	let { children }: { children: Snippet } = $props();
-	let menuOpen = $state(false);
-	let openGroup = $state('');
-	let appearanceOpen = $state(false);
-	const labels: Record<string, string> = { Overview: 'Dashboard', 'ZENRES Business': 'Business', 'ZENRES Carbon': 'Carbon', 'Trace & FreightLink': 'Freight & trace', Connect: 'Connect', Settings: 'Workspace' };
-	const nav = $derived(NAV.map((g) => ({ ...g, label: labels[g.group], items: g.items.filter((i) => ws.isModuleVisible(i.key)) })).filter((g) => g.items.length));
-	const isActive = (key: string) => page.url.pathname === '/' + key || page.url.pathname.startsWith('/' + key + '/');
-	const currentPage = $derived(NAV.flatMap((g) => g.items).find((i) => isActive(i.key))?.label ?? 'Workspace');
-	const tiers: { id: SubscriptionTier; label: string }[] = [{ id: 'starter', label: 'MSME Starter' }, { id: 'growth', label: 'MSME Growth' }, { id: 'importer_hub', label: 'EU Importer Hub' }];
-	const date = new Date().toLocaleDateString('en-GB', { weekday: 'long', day: 'numeric', month: 'long' });
-	const legalAvailable = dev || env.PUBLIC_LEGAL_PUBLISHED === 'true';
-	const siteURL = env.PUBLIC_SITE_URL ?? 'http://localhost:5173';
-	onMount(() => appearance.init());
-	$effect(() => { void page.url.pathname; openGroup = ''; menuOpen = false; });
-	$effect(() => { const mod = moduleForPath(page.url.pathname); if (mod && !ws.isModuleVisible(mod)) goto('/dashboard', { replaceState: true }); });
-	function closePopovers(e: MouseEvent) { if (!(e.target as HTMLElement).closest('.nav-group,.account')) { openGroup = ''; menuOpen = false; } }
+	let collapsed = $state(false);
+	let mobileOpen = $state(false);
+	let clock = $state(Date.now());
+
+	const isActive = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
+	const current = $derived(ALL_NAV.find((i) => isActive(i.href)));
+	const shift = $derived(shiftOf(new Date(clock)));
+	const badges = $derived<Record<string, { n: number; tone: string } | undefined>>({
+		'/production': plant.atRisk.length ? { n: plant.atRisk.length, tone: 'warn' } : undefined,
+		'/machines': plant.down.length ? { n: plant.down.length, tone: 'alert' } : undefined,
+		'/stores': plant.lowStock.length ? { n: plant.lowStock.length, tone: 'warn' } : undefined,
+		'/ehs': plant.openIncidents.length ? { n: plant.openIncidents.length, tone: 'muted' } : undefined
+	});
+
+	onMount(() => {
+		theme.init();
+		plant.init();
+		collapsed = localStorage.getItem('zr-nav-collapsed') === '1';
+		const t = setInterval(() => (clock = Date.now()), 15000);
+		return () => clearInterval(t);
+	});
+	$effect(() => {
+		void page.url.pathname;
+		mobileOpen = false;
+	});
+	function toggleCollapse() {
+		collapsed = !collapsed;
+		localStorage.setItem('zr-nav-collapsed', collapsed ? '1' : '0');
+	}
 </script>
 
-<svelte:window onkeydown={(e) => {
-	if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); ws.paletteOpen = !ws.paletteOpen; }
-	if (e.key === 'Escape') { openGroup = ''; menuOpen = false; }
-}} />
-<svelte:document onclick={closePopovers} />
+<svelte:window
+	onkeydown={(e) => {
+		if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+			e.preventDefault();
+			plant.paletteOpen = !plant.paletteOpen;
+		}
+	}}
+/>
 
-<div class="shell">
-	<WorkspaceBackdrop />
-	<a class="skip-link" href="#workspace-content">Skip to content</a>
-	<header class="masthead">
-		<div class="account">
-			<button class="account-button glass-pill" aria-label="Account menu" aria-expanded={menuOpen} onclick={() => { menuOpen = !menuOpen; openGroup = ''; }}>
-				<span class="avatar">{USER.initials}</span>
-				<span class="account-name"><strong>{USER.name}</strong><span>{ws.tierLabel}</span></span>
-				<span class="round-icon chevron" class:up={menuOpen}><Icon name="chevron" size={12} /></span>
+<div class="shell" class:collapsed>
+	<a class="skip" href="#main">Skip to content</a>
+	<aside class="side" class:open={mobileOpen} aria-label="Workspace navigation">
+		<div class="brand">
+			<a href="/dashboard" class="mark" aria-label="ZENRES — Command Center">
+				<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--sidebar-active)" /><polygon points="13,13 42.4,13 13,42.4" fill="#ffffff" /><polygon points="51,21.6 51,51 21.6,51" fill="#ffffff" opacity=".55" /></svg>
+				<span class="word"><strong>ZENRES</strong><small>Plant OS</small></span>
+			</a>
+			<button class="collapse" onclick={toggleCollapse} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand' : 'Collapse'}>
+				<Icon name="chevron" size={14} class={collapsed ? '' : 'flip'} />
 			</button>
-			{#if menuOpen}
-				<div class="account-menu popover" transition:fly={{ y: -6, duration: appearance.motion ? 220 : 0, easing: cubicOut }}>
-					<div class="menu-head"><strong>{ws.orgName}</strong><span>{USER.email}</span></div>
-					<p class="menu-label">Demo workspace</p>
-					{#each tiers as tier (tier.id)}
-						<button class="menu-row" aria-pressed={ws.tier === tier.id} onclick={() => { ws.setTier(tier.id); menuOpen = false; }}><Icon name="layers" size={16}/><span>{tier.label}</span>{#if ws.tier === tier.id}<Icon name="check" size={14}/>{/if}</button>
-					{/each}
-					<div class="menu-divider"></div>
-					<p class="menu-label">Workspace mode</p>
-					<div class="currencies" role="group" aria-label="Workspace mode">
-						<button type="button" aria-pressed={ws.marketMode === 'domestic'} onclick={() => { ws.setMarketMode('domestic'); menuOpen = false; }}>Domestic</button>
-						<button type="button" aria-pressed={ws.marketMode === 'international'} onclick={() => { ws.setMarketMode('international'); menuOpen = false; }}>International</button>
-					</div>
-					<p class="menu-label">Display currency</p><div class="currencies">{#each ['USD', 'INR', 'EUR'] as const as currency (currency)}<button aria-pressed={ws.currency === currency} onclick={() => ws.setCurrency(currency)}>{currency}</button>{/each}</div>
-					<a class="menu-row" href="/settings/team"><Icon name="settings"/><span>Workspace settings</span></a>
-					<a class="menu-row" href="{siteURL}/support"><Icon name="inbox"/><span>Support centre</span></a>
-					{#if legalAvailable}<a class="menu-row" href="{siteURL}/account/privacy"><Icon name="shield"/><span>Privacy preferences</span></a>{/if}
-					<a class="menu-row" href="/logout" data-sveltekit-reload><Icon name="logout"/><span>Sign out</span></a>
-				</div>
-			{/if}
 		</div>
-		<a class="brand" href="/dashboard" aria-label="ZENRES dashboard"><span>ZENRES</span><small>Business, in a better state.</small></a>
-		<div class="tools">
-			<div class="mode-toggle glass-pill" role="group" aria-label="Workspace mode">
-				<button type="button" class:on={ws.marketMode === 'domestic'} aria-pressed={ws.marketMode === 'domestic'} onclick={() => ws.setMarketMode('domestic')}>Domestic</button>
-				<button type="button" class:on={ws.marketMode === 'international'} aria-pressed={ws.marketMode === 'international'} onclick={() => ws.setMarketMode('international')}>International</button>
-			</div>
-			<button class="search glass-pill" onclick={() => (ws.paletteOpen = true)} aria-label="Search workspace"><span class="round-icon"><Icon name="search" size={15}/></span><span class="search-label">Search anything</span><kbd>⌘ K</kbd></button>
-			<button class="tool glass-pill" class:unread={ws.unread > 0} onclick={() => (ws.bellOpen = true)} aria-label="Notifications, {ws.unread} unread"><Icon name="bell" size={18}/>{#if ws.unread}<span class="notification-dot"></span>{/if}</button>
-			<button class="tool glass-pill" onclick={() => (appearanceOpen = true)} aria-label="Customize appearance" title="Customize appearance"><Icon name="settings" size={18}/></button>
-		</div>
-	</header>
 
-	<div class="workspace-bar">
-		<div class="welcome">
-			<span>Hi, {USER.name.split(' ')[0]}!</span>
-			<svelte:element this={page.url.pathname === '/dashboard' ? 'h1' : 'p'} class="welcome-title">{page.url.pathname === '/dashboard' ? 'Welcome back' : currentPage}</svelte:element>
+		<div class="tenant">
+			<span class="tenant-badge">FG</span>
+			<span class="tenant-text"><strong>{ORG.short}</strong><small>Unit 1 · Plot 87 · Greater Noida</small></span>
 		</div>
-		<nav class="module-nav" aria-label="Workspace modules">
-			{#each nav as group (group.group)}
-				<div class="nav-group">
-					<button class="module-pill glass-pill" class:active={group.items.some((i) => isActive(i.key))} class:expanded={openGroup === group.group} aria-expanded={openGroup === group.group} aria-controls={'nav-' + group.items[0].key.replaceAll('/', '-')} onclick={() => { openGroup = openGroup === group.group ? '' : group.group; menuOpen = false; }}>
-						<span class="round-icon"><Icon name={group.items[0].icon} size={14}/></span><span>{group.label}</span><span class="round-icon chevron" class:up={openGroup === group.group}><Icon name="chevron" size={11}/></span>
-					</button>
-					{#if openGroup === group.group}
-						<div class="nav-popover popover" id={'nav-' + group.items[0].key.replaceAll('/', '-')} transition:fly={{ y: -7, duration: appearance.motion ? 240 : 0, easing: cubicOut }}>
-							<p class="menu-label">{group.group}</p>
-							{#each group.items as item (item.key)}
-								<a class="menu-row" class:selected={isActive(item.key)} href="/{item.key}" aria-current={isActive(item.key) ? 'page' : undefined}><span class="nav-icon"><Icon name={item.icon}/></span><span>{item.label}</span>{#if item.key === 'inbox' && ws.unread}<span class="count">{ws.unread}</span>{:else if isActive(item.key)}<Icon name="check" size={13}/>{/if}</a>
-							{/each}
-						</div>
-					{/if}
-				</div>
+
+		<nav>
+			{#each NAV as g (g.group)}
+				<p class="group">{g.group}</p>
+				{#each g.items as item (item.href)}
+					{@const b = badges[item.href]}
+					<a href={item.href} class="item" class:active={isActive(item.href)} aria-current={isActive(item.href) ? 'page' : undefined} title={collapsed ? item.label : undefined}>
+						<Icon name={item.icon} size={17} />
+						<span class="nl">{item.label}</span>
+						{#if b}<span class="badge {b.tone}">{b.n}</span>{/if}
+					</a>
+				{/each}
 			{/each}
 		</nav>
+
+		<div class="side-foot">
+			<div class="live"><span class="pulse"></span><span class="nl">Demo plant · live simulation</span></div>
+		</div>
+	</aside>
+	{#if mobileOpen}<button class="scrim" aria-label="Close navigation" onclick={() => (mobileOpen = false)}></button>{/if}
+
+	<div class="main-col">
+		<header class="top">
+			<button class="icon-btn burger" onclick={() => (mobileOpen = true)} aria-label="Open navigation"><Icon name="menu" size={18} /></button>
+			<div class="crumbs">
+				<span class="eyebrow">{ORG.short} · Unit 1</span>
+				<h1>{current?.label ?? (page.url.pathname.startsWith('/passport') ? 'Product passport' : 'Workspace')}</h1>
+			</div>
+			<div class="shift" title="Current shift">
+				<span class="clock mono">{time(clock)}</span>
+				<span class="sep"></span>
+				<span>{shift.label}</span>
+				<span class="sep"></span>
+				<span><b class="num">{plant.present}</b>/{plant.planned} on floor</span>
+			</div>
+			<div class="tools">
+				<button class="search" onclick={() => (plant.paletteOpen = true)} aria-label="Search the workspace">
+					<Icon name="search" size={15} /><span>Search orders, machines, zones…</span><kbd>⌘K</kbd>
+				</button>
+				<ThemeToggle />
+				<button class="icon-btn bell" onclick={() => (plant.bellOpen = true)} aria-label="Notifications, {plant.unread} unread">
+					<Icon name="bell" size={18} />{#if plant.unread}<span class="ndot">{plant.unread}</span>{/if}
+				</button>
+				<a class="me" href="/settings" aria-label="Your account and settings">
+					<span class="avatar">OP</span>
+				</a>
+			</div>
+		</header>
+		<main id="main" tabindex="-1">{@render children()}</main>
+		<footer class="foot">
+			<span>ZENRES Plant OS · pilot workspace for {ORG.name}</span>
+			<span class="fine">Plant geometry from the Plot 87 plaque · orders, readings and people are sample data</span>
+		</footer>
 	</div>
-	<main id="workspace-content" class="content" tabindex="-1">{@render children()}</main>
-	<footer class="workspace-footer"><span class="status"><i></i>{ws.mode === 'live' ? 'Connected to your workspace' : 'Demo workspace · sample data'}</span><span class="footer-date">{date}</span>{#if legalAvailable}<a href="{siteURL}/legal/terms">Terms</a><a href="{siteURL}/legal/privacy">Privacy</a>{/if}<button onclick={() => (appearanceOpen = true)}><Icon name="sparkle" size={13}/> Make it yours</button></footer>
 </div>
-<AppearancePanel open={appearanceOpen} onclose={() => (appearanceOpen = false)}/>
-<MailBellDrawer/>
-<CommandPalette/>
-<Toasts/>
+
+<CommandPalette />
+<NotificationsDrawer />
+<Toasts />
 
 <style>
-	.shell { position: relative; isolation: isolate; min-height: 100dvh; padding: 0 clamp(20px, 4.2vw, 72px); }
-	.masthead { max-width: 1600px; margin: auto; height: 116px; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center; gap: 24px; position: relative; z-index: 90; }
-	.glass-pill { display: inline-flex; align-items: center; border: 1.5px solid #ffffffd9; background: #fcfdffb8; border-radius: 100px; box-shadow: 0 2px 3px #52678805, inset 0 1px 1px #fff; backdrop-filter: blur(18px); transition: background 250ms, box-shadow 300ms, transform 350ms var(--ease-out); }
-	.glass-pill:hover { background: #fcfdffed; box-shadow: 0 5px 16px #5267880b, inset 0 1px 1px #fff; transform: translateY(-2px); }
-	.glass-pill:active { transform: scale(.97); }
-	.account { justify-self: start; position: relative; }
-	.account-button { padding: 4px 5px 4px 4px; gap: 9px; text-align: left; }
-	.avatar { width: 36px; height: 36px; border-radius: 50%; display: grid; place-items: center; font-size: 12px; font-weight: 650; background: linear-gradient(130deg, #bbd9ee, #e3d3f1); color: #4e5b78; border: 2px solid white; }
-	.account-name { display: flex; flex-direction: column; padding-right: 8px; }
-	.account-name strong { font-size: 12px; font-weight: 650; line-height: 1.3; }
-	.account-name > span { font-size: 10px; color: var(--ink-muted); }
-	.round-icon { display: grid; place-items: center; width: 27px; height: 27px; border-radius: 50%; flex: none; background: #e1e7edab; border: 1px solid #ffffffb0; }
-	.chevron { transform: rotate(90deg); transition: transform 300ms var(--ease-expo); }
-	.chevron.up { transform: rotate(-90deg); }
-	.brand { display: flex; flex-direction: column; align-items: center; gap: 1px; }
-	.brand > span { color: #2c3137; font-size: 27px; font-weight: 650; letter-spacing: -.055em; }
-	.brand small { font-size: 11px; color: #697587; }
-	.tools { justify-self: end; display: flex; gap: 9px; align-items: center; }
-	.mode-toggle { padding: 3px; gap: 2px; height: 39px; }
-	.mode-toggle button { height: 31px; padding: 0 11px; border-radius: 999px; font-size: 11.5px; font-weight: 550; color: var(--ink-muted); transition: background 200ms, color 200ms; }
-	.mode-toggle button.on { background: #ffffff; color: var(--ink-primary); box-shadow: 0 1px 4px #52678818; }
-	.tool { height: 39px; width: 39px; justify-content: center; position: relative; }
-	.search { gap: 8px; padding: 4px 10px 4px 4px; font-size: 12px; height: 39px; }
-	.search kbd { background: transparent; box-shadow: none; border: 0; font-family: var(--font-sans); margin-left: 5px; color: #8691a1; font-size: 10px; }
-	.notification-dot { position: absolute; top: 8px; right: 8px; height: 6px; width: 6px; border-radius: 50%; border: 1.5px solid #fff; background: #8f9de4; }
-	.workspace-bar { max-width: 1600px; margin: 14px auto 0; min-height: 106px; display: flex; align-items: center; justify-content: space-between; gap: 24px; position: relative; z-index: 80; }
-	.welcome { flex-shrink: 0; }
-	.welcome > span { font-size: 14px; color: #596574; }
-	.welcome-title { font-size: clamp(25px, 2.5vw, 34px); font-weight: 450; line-height: 1.3; letter-spacing: -.04em; margin-top: 3px; }
-	.module-nav { display: flex; gap: 8px; flex-wrap: wrap; justify-content: flex-end; }
-	.nav-group { position: relative; }
-	.module-pill { gap: 7px; padding: 4px; height: 39px; font-size: 12px; font-weight: 500; white-space: nowrap; }
-	.module-pill > .chevron { margin-left: 3px; }
-	.module-pill.active { background: linear-gradient(105deg, #83c8fa 0%, #aaaef2 55%, #c9a8ee 100%); border-color: #ffffffd6; color: #2c3852; box-shadow: 0 2px 6px #869acb15, inset 0 1px 1px #ffffff80; }
-	.module-pill.active .round-icon { background: #ffffffdf; }
-	.popover { position: absolute; top: calc(100% + 10px); background: #fcfdfff5; border: 1px solid #fff; box-shadow: 0 14px 50px #485a7c24; border-radius: 19px; padding: 9px; backdrop-filter: blur(30px); z-index: 100; }
-	.nav-popover { min-width: 235px; right: 0; }
-	.account-menu { width: 275px; left: 0; }
-	.menu-label { font-size: 10px; text-transform: uppercase; letter-spacing: .1em; color: var(--ink-muted); padding: 9px 11px; }
-	.menu-head { display: flex; flex-direction: column; gap: 4px; padding: 12px 11px; border-bottom: var(--hairline); }
-	.menu-head strong { font-size: 14px; font-weight: 600; }
-	.menu-head span { font-size: 12px; color: var(--ink-muted); }
-	.menu-row { display: flex; width: 100%; align-items: center; gap: 10px; min-height: 41px; padding: 8px 11px; border-radius: 12px; font-size: 13px; text-align: left; transition: background 200ms, transform 250ms var(--ease-out); }
-	.menu-row > span:not(.nav-icon) { flex: 1; }
-	.menu-row:hover { background: #e9edf6; transform: translateX(2px); }
-	.menu-row.selected { background: linear-gradient(100deg, #e1f1fc, #eee5f8); }
-	.currencies { display: flex; gap: 6px; padding: 0 8px 10px; } .currencies button { flex: 1; padding: 6px; border-radius: 20px; font-size: 12px; background: #eef2f8; } .currencies button[aria-pressed="true"] { background: #dce8fa; }
-	.menu-divider { border-top: var(--hairline); margin: 6px; }
-	.nav-icon { display: grid; place-items: center; color: #728298; }
-	.menu-row .count { flex: 0 !important; min-width: 20px; text-align: center; background: #e5e1f5; border-radius: 50%; font-size: 10px; }
-	.content { max-width: 1600px; margin: 22px auto 0; min-height: calc(100dvh - 332px); outline: none; view-transition-name: workspace-content; }
-	.workspace-footer { display: flex; align-items: center; justify-content: space-between; max-width: 1600px; margin: auto; padding: 28px 0 24px; font-size: 11px; color: #647184; gap: 16px; }
-	.workspace-footer button, .status { display: flex; gap: 7px; align-items: center; }
-	.status i { width: 5px; height: 5px; border-radius: 50%; background: #8096b9; }
-	.skip-link { position: fixed; top: -70px; left: 24px; z-index: 1000; padding: 12px 20px; background: white; border-radius: 30px; }
-	.skip-link:focus { top: 12px; }
-	@media (min-width: 1600px) { .module-pill { font-size: 13px; gap: 10px; } }
-	@media (max-width: 1150px) { .workspace-bar { flex-direction: column; align-items: flex-start; gap: 20px; margin-top: 12px; padding-bottom: 10px; } .module-nav { justify-content: flex-start; } .search-label, .search kbd { display: none; } .search { width: 39px; padding: 4px; justify-content: center; } }
-	@media (max-width: 900px) { .mode-toggle { display: none; } }
-	@media (max-width: 650px) { .shell { padding: 0 18px; } .masthead { height: 92px; gap: 8px; } .account-name { display: none; } .account-button { gap: 3px; } .account-button .chevron { width: 20px; height: 20px; } .avatar { width: 30px; height: 30px; } .brand > span { font-size: 23px; } .brand small { display: none; } .tools { gap: 5px; } .tool, .search { height: 34px; width: 34px; } .search .round-icon { background: transparent; border: 0; } .module-nav { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; width: 100%; } .nav-group { min-width: 0; } .module-pill { width: 100%; gap: 4px; justify-content: space-between; font-size: 11px; } .module-pill .round-icon { width: 23px; height: 23px; } .module-pill > .chevron { width: 18px; height: 18px; margin-left: 0; } .nav-popover { left: 0; right: auto; min-width: 225px; } .nav-group:nth-child(even) .nav-popover { left: auto; right: 0; } .workspace-bar { gap: 17px; } .content { margin-top: 16px; } .footer-date { display: none; } }
+	.shell {
+		--side-w: 248px;
+		display: grid;
+		grid-template-columns: var(--side-w) minmax(0, 1fr);
+		min-height: 100dvh;
+		transition: grid-template-columns 300ms var(--ease-expo);
+	}
+	.shell.collapsed {
+		--side-w: 72px;
+	}
+	.skip {
+		position: fixed;
+		top: -60px;
+		left: 12px;
+		z-index: 999;
+		background: var(--surface);
+		padding: 10px 16px;
+		border-radius: 10px;
+	}
+	.skip:focus {
+		top: 12px;
+	}
+	.side {
+		position: sticky;
+		top: 0;
+		height: 100dvh;
+		display: flex;
+		flex-direction: column;
+		background: var(--sidebar);
+		color: var(--sidebar-text);
+		border-right: 1px solid color-mix(in srgb, var(--sidebar-2) 80%, transparent);
+		overflow: hidden;
+		z-index: 60;
+	}
+	.brand {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		padding: 18px 14px 14px 18px;
+		gap: 8px;
+	}
+	.mark {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		min-width: 0;
+	}
+	.mark svg {
+		flex: none;
+	}
+	.word {
+		display: flex;
+		flex-direction: column;
+		line-height: 1.1;
+		white-space: nowrap;
+	}
+	.word strong {
+		color: #fff;
+		font-size: 16px;
+		letter-spacing: -0.02em;
+	}
+	.word small {
+		font-size: 10.5px;
+		color: var(--sidebar-muted);
+		letter-spacing: 0.04em;
+	}
+	.collapse {
+		width: 26px;
+		height: 26px;
+		border-radius: 8px;
+		display: grid;
+		place-items: center;
+		color: var(--sidebar-muted);
+		flex: none;
+	}
+	.collapse:hover {
+		background: var(--sidebar-2);
+		color: #fff;
+	}
+	.collapse :global(.flip) {
+		transform: rotate(180deg);
+	}
+	.tenant {
+		margin: 4px 12px 8px;
+		padding: 10px;
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		border-radius: 12px;
+		background: var(--sidebar-2);
+		white-space: nowrap;
+	}
+	.tenant-badge {
+		flex: none;
+		width: 30px;
+		height: 30px;
+		border-radius: 9px;
+		display: grid;
+		place-items: center;
+		font-size: 11px;
+		font-weight: 700;
+		color: #fff;
+		background: linear-gradient(135deg, #2a6fe0, #0f9db3);
+	}
+	.tenant-text {
+		display: flex;
+		flex-direction: column;
+		min-width: 0;
+	}
+	.tenant-text strong {
+		color: #fff;
+		font-size: 12.5px;
+	}
+	.tenant-text small {
+		color: var(--sidebar-muted);
+		font-size: 10.5px;
+		overflow: hidden;
+		text-overflow: ellipsis;
+	}
+	nav {
+		flex: 1;
+		overflow-y: auto;
+		padding: 4px 10px 12px;
+	}
+	.group {
+		font-size: 10px;
+		letter-spacing: 0.1em;
+		text-transform: uppercase;
+		color: var(--sidebar-muted);
+		padding: 14px 10px 6px;
+		white-space: nowrap;
+	}
+	.item {
+		position: relative;
+		display: flex;
+		align-items: center;
+		gap: 11px;
+		height: 38px;
+		padding: 0 10px;
+		border-radius: 10px;
+		font-size: 13px;
+		font-weight: 500;
+		color: var(--sidebar-text);
+		white-space: nowrap;
+		transition:
+			background 150ms,
+			color 150ms;
+	}
+	.item:hover {
+		background: var(--sidebar-2);
+		color: #fff;
+	}
+	.item.active {
+		background: var(--sidebar-active);
+		color: #fff;
+		box-shadow: 0 6px 18px -8px var(--sidebar-active);
+	}
+	.item .nl {
+		flex: 1;
+	}
+	.badge {
+		min-width: 20px;
+		height: 19px;
+		padding: 0 6px;
+		border-radius: 99px;
+		font-size: 10.5px;
+		font-weight: 700;
+		display: grid;
+		place-items: center;
+		background: #ffffff1f;
+		color: #fff;
+	}
+	.badge.alert {
+		background: #e2475a;
+	}
+	.badge.warn {
+		background: #d8692f;
+	}
+	.side-foot {
+		padding: 12px 18px 16px;
+		border-top: 1px solid var(--sidebar-2);
+	}
+	.live {
+		display: flex;
+		align-items: center;
+		gap: 9px;
+		font-size: 11px;
+		color: var(--sidebar-muted);
+		white-space: nowrap;
+	}
+	.pulse {
+		width: 8px;
+		height: 8px;
+		border-radius: 50%;
+		background: #3fd096;
+		box-shadow: 0 0 0 0 #3fd09680;
+		animation: pulse 2s infinite;
+		flex: none;
+	}
+	@keyframes pulse {
+		70% {
+			box-shadow: 0 0 0 7px #3fd09600;
+		}
+		100% {
+			box-shadow: 0 0 0 0 #3fd09600;
+		}
+	}
+	.collapsed .word,
+	.collapsed .tenant-text,
+	.collapsed .nl,
+	.collapsed .group,
+	.collapsed .badge {
+		display: none;
+	}
+	.collapsed .brand {
+		flex-direction: column;
+		padding: 16px 0 10px;
+	}
+	.collapsed .tenant {
+		justify-content: center;
+		padding: 8px 0;
+	}
+	.collapsed .item {
+		justify-content: center;
+		padding: 0;
+	}
+	.collapsed .group:not(:first-child) {
+		display: block;
+		height: 1px;
+		padding: 0;
+		margin: 10px 8px;
+		background: var(--sidebar-2);
+		font-size: 0;
+	}
+	.collapsed .side-foot {
+		display: flex;
+		justify-content: center;
+		padding-inline: 0;
+	}
 
-    .masthead { animation: shell-arrive 700ms var(--ease-expo) both; }
-    .module-pill { animation: shell-arrive 600ms var(--ease-expo) backwards; }
-    .nav-group:nth-child(2) .module-pill { animation-delay: 40ms; }
-    .nav-group:nth-child(3) .module-pill { animation-delay: 80ms; }
-    .nav-group:nth-child(4) .module-pill { animation-delay: 120ms; }
-    .nav-group:nth-child(5) .module-pill { animation-delay: 160ms; }
-    .nav-group:nth-child(6) .module-pill { animation-delay: 200ms; }
-    @keyframes shell-arrive { from { opacity: 0; transform: translateY(-7px); } }
+	.main-col {
+		min-width: 0;
+		display: flex;
+		flex-direction: column;
+		background:
+			radial-gradient(900px 420px at 85% -120px, var(--bg-glow-1), transparent 70%),
+			radial-gradient(700px 380px at 10% -160px, var(--bg-glow-2), transparent 70%),
+			var(--bg);
+	}
+	.top {
+		position: sticky;
+		top: 0;
+		z-index: 50;
+		display: flex;
+		align-items: center;
+		gap: 16px;
+		padding: 12px clamp(16px, 2.4vw, 32px);
+		background: color-mix(in srgb, var(--bg) 78%, transparent);
+		backdrop-filter: blur(14px) saturate(1.3);
+		border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+	}
+	.burger {
+		display: none;
+	}
+	.crumbs {
+		min-width: 0;
+	}
+	.crumbs h1 {
+		font-size: 19px;
+		font-weight: 650;
+		letter-spacing: -0.025em;
+		white-space: nowrap;
+	}
+	.shift {
+		display: flex;
+		align-items: center;
+		gap: 10px;
+		margin-left: auto;
+		padding: 0 12px;
+		height: 34px;
+		border-radius: 10px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		font-size: 12px;
+		color: var(--muted);
+		white-space: nowrap;
+	}
+	.shift b {
+		color: var(--text);
+	}
+	.clock {
+		color: var(--text);
+		font-weight: 600;
+	}
+	.sep {
+		width: 1px;
+		height: 14px;
+		background: var(--border-strong);
+	}
+	.tools {
+		display: flex;
+		align-items: center;
+		gap: 6px;
+	}
+	.search {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		height: 34px;
+		padding: 0 8px 0 11px;
+		width: 290px;
+		border-radius: 10px;
+		background: var(--surface);
+		border: 1px solid var(--border);
+		color: var(--faint);
+		font-size: 12.5px;
+	}
+	.search span {
+		flex: 1;
+		text-align: left;
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
+	}
+	.search:hover {
+		border-color: var(--border-strong);
+	}
+	.bell {
+		position: relative;
+	}
+	.ndot {
+		position: absolute;
+		top: 2px;
+		right: 1px;
+		min-width: 16px;
+		height: 16px;
+		border-radius: 99px;
+		padding: 0 4px;
+		background: var(--alert);
+		color: #fff;
+		font-size: 9.5px;
+		font-weight: 700;
+		display: grid;
+		place-items: center;
+		border: 2px solid var(--bg);
+	}
+	.avatar {
+		width: 34px;
+		height: 34px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		font-size: 11.5px;
+		font-weight: 700;
+		color: #fff;
+		background: linear-gradient(135deg, #2a6fe0, #6d55c9);
+	}
+	main {
+		flex: 1;
+		padding: 22px clamp(16px, 2.4vw, 32px) 32px;
+		outline: none;
+		max-width: 1720px;
+		width: 100%;
+		margin: 0 auto;
+	}
+	.foot {
+		display: flex;
+		justify-content: space-between;
+		gap: 16px;
+		flex-wrap: wrap;
+		padding: 14px clamp(16px, 2.4vw, 32px) 20px;
+		font-size: 11.5px;
+		color: var(--faint);
+	}
+	.scrim {
+		position: fixed;
+		inset: 0;
+		background: var(--scrim);
+		z-index: 55;
+	}
+	@media (max-width: 1400px) {
+		.shift span:not(.clock):not(.sep):last-child,
+		.shift .sep:nth-of-type(2) {
+			display: none;
+		}
+		.search {
+			width: 220px;
+		}
+	}
+	@media (max-width: 1100px) {
+		.shift {
+			display: none;
+		}
+		.tools {
+			margin-left: auto;
+		}
+	}
+	@media (max-width: 860px) {
+		.shell,
+		.shell.collapsed {
+			grid-template-columns: 1fr;
+		}
+		.side {
+			position: fixed;
+			left: 0;
+			top: 0;
+			width: 264px;
+			transform: translateX(-100%);
+			transition: transform 300ms var(--ease-expo);
+		}
+		.side.open {
+			transform: none;
+		}
+		.collapsed .side .word,
+		.collapsed .side .tenant-text,
+		.collapsed .side .nl,
+		.collapsed .side .group,
+		.collapsed .side .badge {
+			display: revert;
+		}
+		.collapse {
+			display: none;
+		}
+		.burger {
+			display: inline-grid;
+		}
+		.crumbs .eyebrow {
+			display: none;
+		}
+		.search {
+			width: 34px;
+			padding: 0;
+			justify-content: center;
+		}
+		.search span,
+		.search kbd {
+			display: none;
+		}
+	}
 </style>

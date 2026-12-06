@@ -37,6 +37,9 @@
 		wipe: [4850, 5550]
 	} as const;
 	const END = TL.wipe[1];
+	/** The timeline is authored at 1×; it plays at SPEED× so the page is reachable in ~3.4 s. */
+	const SPEED = 1.65;
+	const SEEN_KEY = 'zr-preloader-seen';
 
 	let phase = $state<'idle' | 'run' | 'gone'>(playedThisLoad ? 'gone' : 'idle');
 	let pct = $state(0);
@@ -433,12 +436,23 @@
 
 	function skip() {
 		if (phase !== 'run') return;
-		if (performance.now() - start < TL.wipe[0]) start = performance.now() - TL.wipe[0];
+		if ((performance.now() - start) * SPEED < TL.wipe[0]) start = performance.now() - TL.wipe[0] / SPEED;
 	}
 
 	onMount(() => {
-		if (playedThisLoad) {
-			ondone?.();
+		let seen = false;
+		try {
+			seen = sessionStorage.getItem(SEEN_KEY) === '1';
+			sessionStorage.setItem(SEEN_KEY, '1');
+		} catch {
+			/* storage unavailable — play it */
+		}
+		if (playedThisLoad || seen) {
+			playedThisLoad = true;
+			phase = 'gone';
+			// Defer one tick: this child mounts before the layout/page restore the saved Domestic/
+			// International choice, and ondone decides whether to show the mode gateway.
+			setTimeout(() => ondone?.(), 0);
 			return;
 		}
 		playedThisLoad = true;
@@ -482,7 +496,7 @@
 			phase = 'run';
 			start = performance.now();
 			const tick = (now: number) => {
-				const t = Number.isNaN(frozen) ? now - start : frozen;
+				const t = Number.isNaN(frozen) ? (now - start) * SPEED : frozen;
 				frame(ctx, W, H, dpr, t);
 				pct = Math.round(clamp(t / TL.wipe[0]) * 100);
 				const w = inOut(seg(t, TL.wipe));
@@ -504,7 +518,7 @@
 			if (!handedOff) ondone?.();
 			handedOff = true;
 			finishUp();
-		}, END + 6000);
+		}, END / SPEED + 6000);
 		const onKey = () => skip();
 		window.addEventListener('keydown', onKey);
 

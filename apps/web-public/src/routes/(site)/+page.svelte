@@ -1,4 +1,7 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
+	import { softwareJsonLd } from '$lib/seo/site';
+	import { TIERS } from '$lib/content';
 	import { onMount } from 'svelte';
 	import ConveyorPreloader from '$lib/components/ConveyorPreloader.svelte';
 	import ModeGateway from '$lib/components/ModeGateway.svelte';
@@ -36,13 +39,14 @@
 	];
 </script>
 
-<svelte:head>
-	<title>ZENRES — The {domestic ? 'manufacturing & dispatch' : 'export'} operating system.</title>
-	<meta
-		name="description"
-		content="ZENRES automates {domestic ? 'domestic manufacturing, 3D plant visibility, GST dispatch and FreightLink backhaul' : 'the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment'} — on top of the Tally books you already keep."
-	/>
-</svelte:head>
+<Seo
+	title="ZENRES — Export & manufacturing operating system for Indian manufacturers"
+	description={domestic
+		? 'ZENRES runs domestic manufacturing for Indian factories: Tally-connected production, a live 3D factory twin, GST e-invoice and e-way bill dispatch, and FreightLink backhaul.'
+		: 'ZENRES automates the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of the Tally books you already keep.'}
+	path="/"
+	jsonLd={[softwareJsonLd(TIERS)]}
+/>
 
 <ConveyorPreloader
 	ondone={() => {

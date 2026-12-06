@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import CountUp from '$design/components/CountUp.svelte';
 	import { reveal, magnetic } from '$design/motion';
@@ -19,10 +20,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>FreightLink — The ZENRES logistics network · ZENRES</title>
-	<meta name="description" content="Once your consignment is delivered, FreightLink re-dispatches the freed container to the next shipper’s load in the ZENRES network — no empty runs back to base, with QR pickup and digital POD." />
-</svelte:head>
+<Seo title="ZENRES FreightLink — truck backhaul network for Indian manufacturers" description="ZENRES FreightLink re-dispatches the freed container or truck to the next shipper’s load once your consignment is delivered — no empty runs back to base, with QR pickup and digital proof of delivery." />
 
 <section class="hero container-wide">
 	<span class="eyebrow" use:reveal>FreightLink — the ZENRES network</span>

@@ -1,17 +1,18 @@
 <script lang="ts">
 	import Brand from '$lib/components/Brand.svelte';
-	import { reveal, magnetic } from '$design/motion';
-	import SplitText from '$design/components/SplitText.svelte';
+	import { magnetic } from '$design/motion';
+	import { ui } from '$lib/stores/ui.svelte';
 	import { DISCLAIMERS } from '$lib/content';
 	import { LEGAL_LINKS } from '$lib/legal/policies';
 	let { legalAvailable = false }: { legalAvailable?: boolean } = $props();
 
-	const columns = [
-		{ title: 'Export OS', links: [['The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
+	const domestic = $derived(ui.mode === 'domestic');
+	const columns = $derived([
+		{ title: domestic ? 'Manufacturing OS' : 'Export OS', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
 		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Free carrier onboarding', '/signup?role=transporter']] },
 		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
-		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', '/signup'], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
-	];
+		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
+	]);
 
 	let clicks: number[] = [];
 	function buildClick(e: MouseEvent) {
@@ -31,13 +32,13 @@
 <footer class="footer">
 	<section class="cta container-wide">
 		<div class="cta-inner">
-			<span use:reveal><svg class="cta-mark" viewBox="-2 -2 104 104" aria-hidden="true">
+			<span><svg class="cta-mark" viewBox="-2 -2 104 104" aria-hidden="true">
 				<polygon points="2.5,2.5 76,2.5 2.5,76" fill="#f5f5f6" stroke="#f5f5f6" stroke-width="5" stroke-linejoin="round" />
 				<polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="5" stroke-linejoin="round" />
 			</svg></span>
-			<SplitText tag="h2" class="cta-title" lines={[[{ text: 'From CAD to cash.' }], [{ text: 'Automated.', accent: true }]]} />
-			<div class="cta-actions on-dark" use:reveal={{ delay: 200 }}>
-				<span use:magnetic><a href="/signup" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
+			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">Automated.</span></h2>
+			<div class="cta-actions on-dark">
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
 				<a href="/pricing" class="btn btn-outline btn-lg">Compare plans</a>
 			</div>
 		</div>
@@ -47,7 +48,7 @@
 		<div class="cols">
 			<div class="brandcol">
 				<Brand size={26} inverse />
-				<p>The export operating system for Indian manufacturers — costing, production, quality, compliance, shipping and payment, from CAD to cash.</p>
+				<p>{domestic ? 'The manufacturing and dispatch operating system for Indian factories — Tally books, a live 3D plant twin, GST paperwork and FreightLink backhaul, from order to dispatch.' : 'The export operating system for Indian manufacturers — costing, production, quality, compliance, shipping and payment, from CAD to cash.'}</p>
 			</div>
 			{#each columns as col (col.title)}
 				<div class="col">
@@ -69,7 +70,7 @@
 		</div>
 
 		<div class="giant" aria-hidden="true">
-			{#each 'ZENRES'.split('') as ch, i (i)}<span style="--i:{i}" use:reveal={{ delay: i * 60 }}>{ch}</span>{/each}
+			{#each 'ZENRES'.split('') as ch, i (i)}<span style="--i:{i}">{ch}</span>{/each}
 		</div>
 
 		<div class="footer-bar">
@@ -96,14 +97,14 @@
 		flex-direction: column;
 		gap: 28px;
 	}
-	:global(.cta-title) {
+	.cta-title {
 		color: var(--ink-inverse) !important;
 		font-size: var(--fs-display);
 		font-weight: 700;
 		letter-spacing: -0.06em;
 		line-height: 0.95;
 	}
-	:global(.cta-title .accent) {
+	.cta-title .accent {
 		color: #8a8f98 !important;
 	}
 	.cta-mark {
@@ -170,13 +171,17 @@
 		font-size: clamp(6rem, 25vw, 26rem);
 		letter-spacing: -0.05em;
 		line-height: 0.78;
-		color: var(--obsidian-2);
-		-webkit-text-stroke: 1px var(--obsidian-line);
+		/* No -webkit-text-stroke: on a variable font it outlines the overlapping internal contours
+		   of N, R, E and S. A vertical gradient fill gives the same engraved look cleanly. */
 		padding-top: 40px;
 		user-select: none;
 	}
 	.giant span {
 		display: inline-block;
+		background: linear-gradient(180deg, #2c2d31 0%, #17171a 100%);
+		-webkit-background-clip: text;
+		background-clip: text;
+		color: transparent;
 	}
 	.footer-bar {
 		display: flex;

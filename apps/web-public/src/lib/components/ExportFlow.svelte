@@ -351,6 +351,11 @@
 		letter-spacing: -0.05em;
 		line-height: 1;
 	}
+	.mq-total small {
+		display: block;
+		margin-bottom: 8px;
+		line-height: 1.3;
+	}
 	.mq-total .r {
 		text-align: right;
 	}
@@ -807,6 +812,18 @@
 		.panel {
 			grid-template-columns: 1fr;
 			min-height: 0;
+		}
+	}
+	@media (max-width: 640px) {
+		.mq-total {
+			gap: 12px;
+			align-items: flex-end;
+		}
+		.mq-total strong {
+			font-size: 38px;
+		}
+		.mq-total em {
+			font-size: 22px;
 		}
 	}
 	@media (max-width: 640px) {

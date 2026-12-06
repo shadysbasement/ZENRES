@@ -30,6 +30,8 @@
 	});
 
 	const fmt = (v: number) => `${FX[currency].symbol}${Math.round(v).toLocaleString(FX[currency].locale)}`;
+	/** Convert every USD amount written inside copy (add-ons, the comparison matrix) to the display currency. */
+	const money = (text: string) => (currency === 'USD' ? text : text.replace(/\$(\d[\d,]*(?:\.\d+)?)/g, (_, n: string) => fmt(Number(n.replace(/,/g, '')) * FX[currency].rate)));
 </script>
 
 <div class="pricing">
@@ -84,7 +86,7 @@
 							<li><span class="tick" aria-hidden="true"></span>{f}</li>
 						{/each}
 					</ul>
-					<div class="addon"><span class="eyebrow">Add-ons & setup</span><p>{tier.addons}</p></div>
+					<div class="addon"><span class="eyebrow">Add-ons & setup</span><p>{money(tier.addons)}{#if currency !== 'USD'}<span class="ind"> · indicative</span>{/if}</p></div>
 				</div>
 			</article>
 		{/each}
@@ -115,7 +117,7 @@
 								<tr>
 									<td class="strong">{row.dimension}</td>
 									{#each row.values as v, j (j)}
-										<td class:dash={v === '—' || v === 'Not included'}>{v}</td>
+										<td class:dash={v === '—' || v === 'Not included'}>{money(v)}</td>
 									{/each}
 								</tr>
 							{/each}
@@ -124,7 +126,7 @@
 				</div>
 			</div>
 		</div>
-		<p class="fine">{DISCLAIMERS.pricing}</p>
+		<p class="fine">{DISCLAIMERS.pricing}{#if currency !== 'USD'} {currency} amounts are indicative conversions at {FX[currency].symbol}{FX[currency].rate} per USD.{/if}</p>
 	</div>
 </div>
 

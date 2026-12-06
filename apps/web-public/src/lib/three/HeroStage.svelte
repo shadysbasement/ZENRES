@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { Component } from 'svelte';
 	import { webglAvailable } from './shared';
+	import { ui } from '$lib/stores/ui.svelte';
 	import type { HotspotId } from './HeroScene.svelte';
 
 	interface Props {
@@ -9,7 +10,8 @@
 	}
 	let { play }: Props = $props();
 
-	const HOTSPOTS: Record<HotspotId, { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string }> = {
+	type Hotspot = { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string };
+	const EXPORT_HOTSPOTS: Record<HotspotId, { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string }> = {
 		factory: {
 			n: '01',
 			pillar: 'Costing · Production · QC',
@@ -43,6 +45,43 @@
 			href: '#lifecycle'
 		}
 	};
+
+	/** The same four stations, told for a factory that sells within India. */
+	const DOMESTIC_HOTSPOTS: Record<HotspotId, Hotspot> = {
+		factory: {
+			n: '01',
+			pillar: 'Tally · Production · QC',
+			title: 'Your plant, live in 3D',
+			body: 'Orders, machines, crews and stock from your Tally books and the floor, on a live 3D twin of your own plant.',
+			stat: ['1', 'twin of your whole plant, always current'],
+			href: '#lifecycle'
+		},
+		container: {
+			n: '02',
+			pillar: 'GST · Dispatch documents',
+			title: 'GST paperwork that files itself',
+			body: 'Tax invoice, e-invoice IRN, e-way bill and delivery challan are drafted from one order — every batch still carries a QR passport.',
+			stat: ['4', 'GST documents per dispatch, handled'],
+			href: '#lifecycle'
+		},
+		freight: {
+			n: '03',
+			pillar: 'FreightLink India',
+			title: 'No empty kilometres',
+			body: 'Once your load is delivered, the freed truck is matched to the next shipper’s load in the ZENRES network.',
+			stat: ['0', 'empty runs back to base'],
+			href: '#freightlink'
+		},
+		port: {
+			n: '04',
+			pillar: 'Delivery · Collection',
+			title: 'From dispatch to paid',
+			body: 'Digital proof of delivery, invoice follow-up and payment matched back into Tally — the cycle closes itself.',
+			stat: ['₹4.28 L', 'collected, loop closed'],
+			href: '#lifecycle'
+		}
+	};
+	const HOTSPOTS = $derived<Record<HotspotId, Hotspot>>(ui.mode === 'domestic' ? DOMESTIC_HOTSPOTS : EXPORT_HOTSPOTS);
 
 	let host: HTMLDivElement;
 	let Canvas: Component<Record<string, unknown>> | null = $state(null);

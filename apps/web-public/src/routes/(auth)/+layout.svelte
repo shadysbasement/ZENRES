@@ -4,6 +4,19 @@
 
 	let { children, data } = $props();
 
+	/** Only advertise sign-in methods the auth service actually has switched on. */
+	const methods = $derived(
+		[
+			[data.providers?.google, 'Google'],
+			[data.providers?.apple, 'Apple']
+		].filter(([on]) => on).map(([, n]) => n) as string[]
+	);
+	const foot = $derived(
+		['ZV-AUTH', methods.length ? `OIDC (${methods.join(', ')})` : '', data.providers?.proton !== false ? 'Proton magic link + WKD' : '', data.providers?.passkeys ? 'Passkeys' : '', 'Email + Argon2id']
+			.filter(Boolean)
+			.join(' · ')
+	);
+
 	const guarantees = [
 		['Tenant isolation', 'Row-level security on every tenant-scoped table'],
 		['Argon2id', 't=3 · 64 MiB · p=4 · 16-byte salt'],
@@ -12,6 +25,8 @@
 		['Audit', 'Immutable auth event log']
 	];
 </script>
+
+<svelte:head><meta name="robots" content="noindex, follow" /></svelte:head>
 
 <div class="auth">
 	<aside class="spec" aria-label="Security specification">
@@ -26,7 +41,7 @@
 				{/each}
 			</dl>
 		</div>
-		<p class="spec-foot mono">ZV-AUTH · OIDC (Google, Apple) · Proton magic link + WKD</p>
+		<p class="spec-foot mono">{foot}</p>
 	</aside>
 	<main class="pane">
 		<div class="pane-top">
@@ -115,8 +130,8 @@
 		padding: 12px 0;
 		border-bottom: 1px solid var(--obsidian-line);
 		font-size: var(--fs-xs);
-		animation: fade 900ms var(--ease-expo) both;
-		animation-delay: calc(var(--i) * 80ms + 400ms);
+		animation: fade 600ms var(--ease-expo) both;
+		animation-delay: calc(var(--i) * 50ms + 120ms);
 	}
 	@keyframes fade {
 		from {
@@ -131,8 +146,8 @@
 		letter-spacing: 0.06em;
 	}
 	.spec-foot {
-		font-size: 10.5px;
-		color: var(--vault-dim);
+		font-size: 11px;
+		color: #b9bec8;
 		letter-spacing: 0.04em;
 	}
 	.pane {

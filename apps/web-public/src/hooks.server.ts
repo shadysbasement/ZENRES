@@ -1,6 +1,7 @@
 import type { Handle } from '@sveltejs/kit';
 import { env } from '$env/dynamic/private';
 import { isGateRequest } from '$lib/server/gate';
+import { isNonCanonicalHost } from '$lib/seo/site';
 
 const AUTH_API = env.AUTH_API_URL ?? 'http://localhost:8081';
 
@@ -30,6 +31,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (event.url.protocol === 'https:') {
 		response.headers.set('Strict-Transport-Security', 'max-age=63072000; includeSubDomains; preload');
 	}
+	// Deployment hosts (zenres.vercel.app, previews) duplicate www.zenres.in; keep them out of the index
+	// so search engines rank the canonical domain. Pages there still declare www.zenres.in as canonical.
+	if (isNonCanonicalHost(event.url.hostname)) response.headers.set('X-Robots-Tag', 'noindex, follow');
 	if (isGateRequest(event.url.pathname)) {
 		response.headers.set('X-Robots-Tag', 'noindex, nofollow, noarchive');
 		response.headers.set('Cache-Control', 'no-store');

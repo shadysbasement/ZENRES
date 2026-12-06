@@ -6,6 +6,9 @@
 	import { NAV_LINKS } from '$lib/content';
 	import { ui } from '$lib/stores/ui.svelte';
 
+	/** The first nav item names the product for the visitor's market. */
+	const label = (l: string) => (l === 'Export OS' && ui.mode === 'domestic' ? 'Manufacturing OS' : l);
+
 	let scrolled = $state(false);
 	let progress = $state(0);
 	let hidden = $state(false);
@@ -101,8 +104,8 @@
 					class:lit={targetIdx === i}
 				>
 					<span class="lbl">
-						<span class="lbl-main">{link.label}</span>
-						<span class="lbl-roll" aria-hidden="true">{link.label}</span>
+						<span class="lbl-main">{label(link.label)}</span>
+						<span class="lbl-roll" aria-hidden="true">{label(link.label)}</span>
 					</span>
 				</a>
 			{/each}
@@ -130,7 +133,7 @@
 		<nav aria-label="Mobile">
 			{#each NAV_LINKS as link, i (link.href)}
 				<a href={link.href} style="--i:{i}" onclick={(e) => handleLink(e, link.href)} tabindex={ui.menuOpen ? 0 : -1}>
-					<span class="mono">0{i + 1}</span>{link.label}
+					<span class="mono">0{i + 1}</span>{label(link.label)}
 				</a>
 			{/each}
 		</nav>

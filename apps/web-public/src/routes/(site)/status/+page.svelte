@@ -1,13 +1,11 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import { reveal } from '$design/motion';
 	let { data } = $props();
 	const authLabel = $derived(data.auth === 'operational' ? 'Responding' : data.auth === 'unavailable' ? 'Not responding' : 'Not configured');
 </script>
 
-<svelte:head>
-	<title>Service status · ZENRES</title>
-	<meta name="description" content="Current reachability check for the ZENRES public site and authentication service." />
-</svelte:head>
+<Seo title="ZENRES service status" description="Current reachability of the ZENRES public site and authentication service." />
 
 <div class="container-wide status-page">
 	<header use:reveal>

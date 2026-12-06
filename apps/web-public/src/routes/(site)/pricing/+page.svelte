@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import { reveal } from '$design/motion';
 	import PricingMatrix from '$lib/components/PricingMatrix.svelte';
@@ -15,10 +16,7 @@
 	let open = $state<number | null>(0);
 </script>
 
-<svelte:head>
-	<title>Pricing — ZENRES</title>
-	<meta name="description" content="MSME Starter $99/mo, MSME Growth $249/mo, Export Enterprise $499/mo for large-scale exporters. Annual billing includes two months free." />
-</svelte:head>
+<Seo title="ZENRES pricing — MSME Starter, Growth and Export Enterprise plans" description="ZENRES pricing: MSME Starter $99/mo, MSME Growth $249/mo and Export Enterprise $499/mo. Annual billing includes two months free. Indicative INR and EUR prices shown." />
 
 <section class="head container-wide">
 	<span class="eyebrow" use:reveal>Pricing</span>

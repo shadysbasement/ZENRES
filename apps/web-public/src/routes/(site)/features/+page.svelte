@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import { reveal } from '$design/motion';
 
 	const groups = [
@@ -40,10 +41,7 @@
 	];
 </script>
 
-<svelte:head>
-	<title>Features & availability · ZENRES</title>
-	<meta name="description" content="See which ZENRES features are interactive demos, which have pilot backend code, and which are still in development." />
-</svelte:head>
+<Seo title="ZENRES features — export, GST dispatch, 3D factory twin & FreightLink" description="See every ZENRES feature for Indian manufacturers — export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — and which are live, in pilot or in development." />
 
 <div class="container-wide feature-page">
 	<header class="intro">

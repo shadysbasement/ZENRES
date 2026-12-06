@@ -4,6 +4,8 @@
 	let { children, data } = $props();
 </script>
 
+<svelte:head><meta name="robots" content="noindex, nofollow" /></svelte:head>
+
 <div class="shell">
 	<header class="top">
 		<a href="/" aria-label="ZENRES home"><Brand size={22} /></a>

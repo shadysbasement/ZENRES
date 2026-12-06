@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import { onMount } from 'svelte';
 	import { reveal } from '$design/motion';
 	import { articles, findArticles, type SupportLanguage } from '$lib/support/articles';
@@ -9,6 +10,60 @@
 	type Message = { id: string; author: string; body: string; created_at: string };
 	let view = $state<'assist' | 'tickets' | 'help' | 'create' | 'status'>('assist');
 	let language = $state<SupportLanguage>('en');
+	/** Interface copy for ZENRES Assist and the help centre in both supported languages. */
+	const COPY = {
+		en: {
+			askTitle: 'Ask ZENRES Assist',
+			helpTitle: 'Explore the help centre',
+			intro: 'Answers use our reviewed help content. For account issues or questions requiring professional verification, a support ticket is the next step.',
+			language: 'Language',
+			question: 'Your question',
+			placeholder: 'How do I connect Tally or understand my CBAM estimate?',
+			aiConsent: 'Use AI to draft an answer from these guides. Do not include personal or financial data.',
+			find: 'Find an answer',
+			finding: 'Finding an answer…',
+			reviewed: 'REVIEWED GUIDANCE',
+			aiDraft: 'AI draft, check the source',
+			fromHelp: 'From the help centre',
+			caution: 'This may need a qualified professional or a human support reply.',
+			createTicket: 'Create a support ticket',
+			empty: 'Ask about Tally, carbon reporting, traceability, freight or billing. The guide will show where its answer came from.',
+			guide: 'guide',
+			guides: 'guides',
+			for: 'for',
+			toStart: 'to get you started',
+			verify: 'Professional verification may be required.',
+			noMatch: 'No reviewed guide matches that search.',
+			askTeam: 'Ask the team',
+			readIn: 'Read in'
+		},
+		hi: {
+			askTitle: 'ZENRES असिस्ट से पूछें',
+			helpTitle: 'सहायता केंद्र देखें',
+			intro: 'उत्तर हमारी समीक्षित सहायता सामग्री से दिए जाते हैं। खाते से जुड़े मामलों या पेशेवर पुष्टि वाले प्रश्नों के लिए अगला कदम सपोर्ट टिकट है।',
+			language: 'भाषा',
+			question: 'आपका प्रश्न',
+			placeholder: 'मैं Tally कैसे जोड़ूँ या अपना CBAM अनुमान कैसे समझूँ?',
+			aiConsent: 'इन गाइडों से उत्तर का मसौदा बनाने के लिए AI का उपयोग करें। व्यक्तिगत या वित्तीय जानकारी शामिल न करें।',
+			find: 'उत्तर खोजें',
+			finding: 'उत्तर खोजा जा रहा है…',
+			reviewed: 'समीक्षित मार्गदर्शन',
+			aiDraft: 'AI मसौदा, स्रोत अवश्य देखें',
+			fromHelp: 'सहायता केंद्र से',
+			caution: 'इसके लिए किसी योग्य पेशेवर या सपोर्ट टीम के उत्तर की आवश्यकता हो सकती है।',
+			createTicket: 'सपोर्ट टिकट बनाएँ',
+			empty: 'Tally, कार्बन रिपोर्टिंग, ट्रेसबिलिटी, फ्रेट या बिलिंग के बारे में पूछें। गाइड बताएगी कि उत्तर कहाँ से आया है।',
+			guide: 'गाइड',
+			guides: 'गाइड',
+			for: 'इसके लिए:',
+			toStart: 'शुरुआत के लिए',
+			verify: 'पेशेवर पुष्टि की आवश्यकता हो सकती है।',
+			noMatch: 'इस खोज से कोई समीक्षित गाइड मेल नहीं खाती।',
+			askTeam: 'टीम से पूछें',
+			readIn: 'इसमें पढ़ें'
+		}
+	} as const;
+	const t = $derived(COPY[language]);
 	let search = $state('');
 	let question = $state('');
 	let answer = $state<{ answer: string; source: string | null; mode: string; escalate: boolean } | null>(null);
@@ -105,10 +160,7 @@
 	}
 </script>
 
-<svelte:head>
-	<title>Support centre · ZENRES</title>
-	<meta name="description" content="ZENRES support centre: guides, assistance, tickets, callbacks and service status." />
-</svelte:head>
+<Seo title="ZENRES support centre — guides, tickets & help in English and Hindi" description="ZENRES support: reviewed guides for Tally, GST, carbon reporting, traceability and freight in English and Hindi, plus tickets, callbacks and service status." />
 
 <div class="support container-wide">
 	<section class="hero" use:reveal>
@@ -123,11 +175,11 @@
 		</button>{/each}
 	</div>
 	<section class="workbench" id="support-workbench" use:reveal={{ delay: 170 }}>
-		<div class="workbench-head"><div><span class="eyebrow">YOUR SUPPORT SPACE</span><h2>{view === 'assist' ? 'Ask ZENRES Assist' : view === 'help' ? 'Explore the help centre' : view === 'tickets' ? 'Your support tickets' : view === 'create' ? (draft.kind === 'callback' ? 'Request a callback' : draft.kind === 'live_chat' ? 'Start a conversation' : draft.kind === 'bug' ? 'Report an issue' : 'Create a ticket') : 'Status & notices'}</h2></div><span class="workbench-mark">ZENRES / HELP</span></div>
+		<div class="workbench-head"><div><span class="eyebrow">YOUR SUPPORT SPACE</span><h2>{view === 'assist' ? t.askTitle : view === 'help' ? t.helpTitle : view === 'tickets' ? 'Your support tickets' : view === 'create' ? (draft.kind === 'callback' ? 'Request a callback' : draft.kind === 'live_chat' ? 'Start a conversation' : draft.kind === 'bug' ? 'Report an issue' : 'Create a ticket') : 'Status & notices'}</h2></div><span class="workbench-mark">ZENRES / HELP</span></div>
 		{#if view === 'assist'}
-			<div class="assist-grid"><div><p class="intro">Answers use our reviewed help content. For account issues or questions requiring professional verification, a support ticket is the next step.</p><div class="language"><span>Language</span><button class:on={language === 'en'} onclick={() => (language = 'en')}>English</button><button class:on={language === 'hi'} onclick={() => (language = 'hi')}>हिन्दी</button></div><form onsubmit={(e) => { e.preventDefault(); void ask(); }}><label for="assist-question">Your question</label><textarea id="assist-question" bind:value={question} maxlength="500" rows="4" placeholder="How do I connect Tally or understand my CBAM estimate?"></textarea>{#if data.aiEnabled}<label class="checkbox"><input type="checkbox" bind:checked={aiConsent} /> Use AI to draft an answer from these guides. Do not include personal or financial data.</label>{/if}<button class="action" type="submit" disabled={thinking || question.trim().length < 3}>{thinking ? 'Finding an answer…' : 'Find an answer'} <span>↗</span></button></form></div><div class="assist-result"><span class="eyebrow">REVIEWED GUIDANCE</span>{#if answer}<p class="answer">{answer.answer}</p><span class="source">{answer.mode === 'ai' ? 'AI draft, check the source' : 'From the help centre'}{answer.source ? ` · ${articles.find((a) => a.id === answer?.source)?.title[language]}` : ''}</span>{#if answer.escalate}<p class="caution">This may need a qualified professional or a human support reply.</p>{/if}<button class="text-action" onclick={() => { draft.kind = 'question'; view = 'create'; }}>Create a support ticket ↗</button>{:else}<div class="empty-orb" aria-hidden="true"><svg viewBox="0 0 64 64" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"><line x1="32" y1="8" x2="32" y2="56" /><line x1="8" y1="32" x2="56" y2="32" /><line x1="15" y1="15" x2="49" y2="49" /><line x1="49" y1="15" x2="15" y2="49" /></svg></div><p>Ask about Tally, carbon reporting, traceability, freight or billing. The guide will show where its answer came from.</p>{/if}</div></div>
+			<div class="assist-grid"><div><p class="intro">{t.intro}</p><div class="language"><span>{t.language}</span><button class:on={language === 'en'} onclick={() => (language = 'en')}>English</button><button class:on={language === 'hi'} onclick={() => (language = 'hi')}>हिन्दी</button></div><form onsubmit={(e) => { e.preventDefault(); void ask(); }}><label for="assist-question">{t.question}</label><textarea id="assist-question" bind:value={question} maxlength="500" rows="4" placeholder={t.placeholder}></textarea>{#if data.aiEnabled}<label class="checkbox"><input type="checkbox" bind:checked={aiConsent} /> {t.aiConsent}</label>{/if}<button class="action" type="submit" disabled={thinking || question.trim().length < 3}>{thinking ? t.finding : t.find} <span>↗</span></button></form></div><div class="assist-result"><span class="eyebrow">{t.reviewed}</span>{#if answer}<p class="answer">{answer.answer}</p><span class="source">{answer.mode === 'ai' ? t.aiDraft : t.fromHelp}{answer.source ? ` · ${articles.find((a) => a.id === answer?.source)?.title[language]}` : ''}</span>{#if answer.escalate}<p class="caution">{t.caution}</p>{/if}<button class="text-action" onclick={() => { draft.kind = 'question'; view = 'create'; }}>{t.createTicket} ↗</button>{:else}<div class="empty-orb" aria-hidden="true"><svg viewBox="0 0 64 64" width="1em" height="1em" fill="none" stroke="currentColor" stroke-width="4.5" stroke-linecap="round"><line x1="32" y1="8" x2="32" y2="56" /><line x1="8" y1="32" x2="56" y2="32" /><line x1="15" y1="15" x2="49" y2="49" /><line x1="49" y1="15" x2="15" y2="49" /></svg></div><p>{t.empty}</p>{/if}</div></div>
 		{:else if view === 'help'}
-			<p class="intro">{results.length} {results.length === 1 ? 'guide' : 'guides'}{search ? ` for “${search}”` : ' to get you started'}.</p><div class="article-grid">{#each results as article (article.id)}<article class="article"><span class="eyebrow">{article.category}</span><button class="article-title" aria-expanded={selectedArticle === article.id} onclick={() => (selectedArticle = selectedArticle === article.id ? null : article.id)}>{article.title[language]} <span>{selectedArticle === article.id ? '−' : '+'}</span></button>{#if selectedArticle === article.id}<p>{article.answer[language]}</p>{#if article.escalate}<small>Professional verification may be required.</small>{/if}{/if}</article>{/each}</div>{#if results.length === 0}<div class="empty-state">No reviewed guide matches that search. <button class="text-action" onclick={() => { draft.kind = 'question'; view = 'create'; }}>Ask the team ↗</button></div>{/if}<div class="language"><span>Read in</span><button class:on={language === 'en'} onclick={() => (language = 'en')}>English</button><button class:on={language === 'hi'} onclick={() => (language = 'hi')}>हिन्दी</button></div>
+			<p class="intro">{results.length} {results.length === 1 ? t.guide : t.guides}{search ? ` ${t.for} “${search}”` : ` ${t.toStart}`}.</p><div class="article-grid">{#each results as article (article.id)}<article class="article"><span class="eyebrow">{article.category}</span><button class="article-title" aria-expanded={selectedArticle === article.id} onclick={() => (selectedArticle = selectedArticle === article.id ? null : article.id)}>{article.title[language]} <span>{selectedArticle === article.id ? '−' : '+'}</span></button>{#if selectedArticle === article.id}<p>{article.answer[language]}</p>{#if article.escalate}<small>{t.verify}</small>{/if}{/if}</article>{/each}</div>{#if results.length === 0}<div class="empty-state">{t.noMatch} <button class="text-action" onclick={() => { draft.kind = 'question'; view = 'create'; }}>{t.askTeam} ↗</button></div>{/if}<div class="language"><span>{t.readIn}</span><button class:on={language === 'en'} onclick={() => (language = 'en')}>English</button><button class:on={language === 'hi'} onclick={() => (language = 'hi')}>हिन्दी</button></div>
 		{:else if view === 'create'}
 			{#if checkingAccount}<p class="intro">Checking your account…</p>{:else if !signedIn}<div class="empty-state"><h3>Sign in to contact support</h3><p>Your ticket and conversation history are private to your account.</p><a class="action" href="/login?next=%2Fsupport">Sign in <span>↗</span></a></div>{:else}<div class="form-grid"><form onsubmit={(e) => { e.preventDefault(); void createTicket(); }}><label for="ticket-kind">Request type</label><select id="ticket-kind" bind:value={draft.kind}><option value="question">Question or complaint</option><option value="live_chat">Human conversation</option><option value="callback">Callback request</option><option value="bug">Report an issue</option><option value="feedback">Product suggestion</option></select><label for="ticket-category">Topic</label><select id="ticket-category" bind:value={draft.category}><option value="platform">Platform</option><option value="tally">Tally integration</option><option value="cbam">CBAM and carbon</option><option value="trace">QR and traceability</option><option value="freight">Freight and shipments</option><option value="marketplace">Marketplace</option><option value="billing">Billing</option><option value="security">Security and privacy</option><option value="other">Other</option></select><label for="ticket-subject">Subject</label><input id="ticket-subject" bind:value={draft.subject} minlength="5" maxlength="160" required placeholder="A short description" /><label for="ticket-message">Details</label><textarea id="ticket-message" bind:value={draft.message} minlength="10" maxlength="4000" rows="6" required placeholder="Tell us what happened and what you expected. Do not include passwords or financial records."></textarea>{#if draft.kind === 'callback'}<label for="callback-time">Preferred time</label><input id="callback-time" type="datetime-local" bind:value={draft.callbackAt} required /><p class="field-note">A request, not a confirmed appointment. We will reply in the ticket. No phone number has been published yet.</p>{/if}<button class="action" type="submit" disabled={busy}>{busy ? 'Sending…' : 'Create ticket'} <span>↗</span></button>{#if notice}<p class="notice" role="status">{notice}</p>{/if}</form><aside class="form-aside"><span class="eyebrow">WHAT HAPPENS NEXT</span><h3>Keep the full story in one place.</h3><p>We create a private ticket with a reference number. You can return to read replies and add context. Human response times and staffed chat hours have not been published.</p><p>Support agents cannot access your financial records through this workflow. Such access would need separate explicit authorisation.</p></aside></div>{/if}
 		{:else if view === 'tickets'}

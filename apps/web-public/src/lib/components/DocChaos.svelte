@@ -42,9 +42,9 @@
 		return x - Math.floor(x);
 	};
 	const scatter = DOCS.map((_, i) => ({
-		x: Math.round((r(i) - 0.5) * 420),
-		y: Math.round((r(i + 40) - 0.5) * 260),
-		rot: Math.round((r(i + 80) - 0.5) * 44),
+		x: Math.round((r(i) - 0.5) * 220),
+		y: Math.round((r(i + 40) - 0.5) * 200),
+		rot: Math.round((r(i + 80) - 0.5) * 36),
 		z: 0.75 + r(i + 120) * 0.4
 	}));
 
@@ -108,6 +108,8 @@
 		display: flex;
 		flex-direction: column;
 		gap: 24px;
+		position: relative;
+		z-index: 2;
 	}
 	.swap {
 		display: grid;
@@ -260,7 +262,7 @@
 			grid-template-columns: repeat(2, minmax(0, 1fr));
 		}
 		.pile li {
-			transform: translate(calc(var(--x) * 0.3), calc(var(--y) * 0.4)) rotate(var(--r)) scale(var(--z));
+			transform: translate(calc(var(--x) * 0.12), calc(var(--y) * 0.25)) rotate(calc(var(--r) * 0.5)) scale(min(var(--z), 1));
 		}
 	}
 </style>

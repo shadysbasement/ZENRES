@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ZONES, PLOT, HALL, OFFICE, MEZZ, area, type Rect } from './plant';
+import { ZONES, PLOT, HALL, OFFICE, MEZZ, area, resolveZone, underMezz, type Rect } from './plant';
 
 const inside = (a: Rect, b: Rect) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
 const overlap = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
@@ -26,5 +26,30 @@ describe('Plot 87 geometry matches the mounted PLANT LAYOUT plaque', () => {
 	});
 	it('mezzanine rooms sit on the mezzanine deck', () => {
 		for (const z of ZONES.filter((x) => x.level)) expect(inside(z.rect, MEZZ), z.id).toBe(true);
+	});
+});
+
+describe('?zone= resolution', () => {
+	it('accepts ids and displayed codes in any case and punctuation', () => {
+		for (const q of ['upper', 'UPPER', 'UPR', 'upr']) expect(resolveZone(q)).toBe('upper');
+		for (const q of ['coil', 'COIL']) expect(resolveZone(q)).toBe('coil');
+		for (const q of ['RM-ST', 'rmst', 'rmstore']) expect(resolveZone(q)).toBe('rmstore');
+		expect(resolveZone('AHU-C3')).toBe('ahu3');
+		expect(resolveZone('ccu-lab')).toBe('cculab');
+	});
+	it('rejects unknown or empty values', () => {
+		expect(resolveZone('nope')).toBeNull();
+		expect(resolveZone('')).toBeNull();
+		expect(resolveZone(null)).toBeNull();
+	});
+	it('every zone id and code round-trips', () => {
+		for (const z of ZONES) {
+			expect(resolveZone(z.id)).toBe(z.id);
+			expect(resolveZone(z.code)).toBe(z.id);
+		}
+	});
+	it('flags the ground-floor cells under the mezzanine deck', () => {
+		const under = ZONES.filter(underMezz).map((z) => z.id).sort();
+		expect(under).toEqual(['aisle', 'ccu', 'fiber', 'stores']);
 	});
 });

@@ -22,7 +22,7 @@
 </script>
 
 {#if z}
-	<aside class="insp" transition:fly={{ x: 24, duration: theme.motion ? 280 : 0 }} aria-label="{z.name} details">
+	<aside class="insp" in:fly={{ x: 24, duration: theme.motion ? 260 : 0 }} aria-label="{z.name} details">
 		<header>
 			<div>
 				<span class="eyebrow">{z.code}{z.level ? ' · mezzanine +5.5 m' : ''}</span>
@@ -110,22 +110,31 @@
 {/if}
 
 <style>
+	/* Desktop: a column beside the viewport (see Twin.svelte's .with-insp grid). */
 	.insp {
-		position: absolute;
-		top: 12px;
-		right: 12px;
-		bottom: 12px;
-		width: min(380px, calc(100% - 24px));
+		position: relative;
+		min-height: 0;
 		display: flex;
 		flex-direction: column;
 		background: var(--surface-glass);
 		backdrop-filter: var(--blur);
 		-webkit-backdrop-filter: var(--blur);
-		border: 1px solid var(--border);
-		border-radius: 24px;
-		box-shadow: var(--shadow-3);
+		border-left: 1px solid var(--hair);
 		z-index: 60;
 		overflow: hidden;
+	}
+	/* Mobile: a bottom sheet over the lower part of the stage, leaving the model visible above it. */
+	@media (max-width: 900px) {
+		.insp {
+			position: absolute;
+			left: 8px;
+			right: 8px;
+			bottom: 8px;
+			max-height: 46%;
+			border: 1px solid var(--border);
+			border-radius: 22px;
+			box-shadow: var(--shadow-3);
+		}
 	}
 	header {
 		display: flex;

@@ -188,6 +188,7 @@
 		display: grid;
 		grid-template-columns: repeat(4, minmax(110px, 1fr));
 		gap: 10px;
+		min-width: 0;
 	}
 	.hk div {
 		display: flex;
@@ -352,5 +353,20 @@
 	}
 	.kinds button {
 		flex: 1;
+	}
+	@media (max-width: 760px) {
+		.hk {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+			width: 100%;
+		}
+		.days strong {
+			font-size: 64px;
+		}
+		.fives {
+			grid-template-columns: repeat(3, 1fr);
+		}
+		.ppe {
+			grid-template-columns: 1fr 70px 38px;
+		}
 	}
 </style>

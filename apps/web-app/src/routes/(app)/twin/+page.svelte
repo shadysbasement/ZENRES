@@ -5,6 +5,12 @@
 	import { plant } from '$lib/flakt/store.svelte';
 	import { ORG } from '$lib/flakt/data';
 	import { num } from '$lib/format';
+	import { goto } from '$app/navigation';
+
+	function openZone(id: string) {
+		goto(`/twin?zone=${id}`, { replaceState: true, noScroll: true, keepFocus: true });
+		window.scrollTo({ top: 0, behavior: 'smooth' });
+	}
 
 	const SRC = { verbatim: ['Plaque', 'pill-accent'], video: ['Video', 'pill-cyan'], inferred: ['Inferred', 'pill-warn'] } as const;
 	const listed = ZONES.filter((z) => !['aisle', 'lawn', 'parking'].includes(z.id));
@@ -38,7 +44,7 @@
 					{#each rows as z (z.id)}
 						{@const s = plant.zoneStatus(z.id)}
 						{@const crew = plant.staffing[z.id]}
-						<tr class="clickable" onclick={() => { plant.selectedZone = z.id; window.scrollTo({ top: 0, behavior: 'smooth' }); }}>
+						<tr class="clickable" class:sel={plant.selectedZone === z.id} onclick={() => openZone(z.id)}>
 							<td class="mono">{z.code}</td>
 							<td><strong>{z.name}</strong>{#if z.level}<span class="fine"> · +{z.level} m</span>{/if}</td>
 							<td class="r num">{num(area(z.rect))} m²</td>
@@ -61,7 +67,7 @@
 			<li><b>Inferred:</b> the utility yard and dispatch yard placement — needed to run the plant but not on any public drawing.</li>
 			<li><b>Orientation:</b> the plaque has no north arrow, so the model keeps the plaque's top/bottom orientation.</li>
 		</ul>
-		<p class="fine">Swap in the CAD/DWG layout and the twin re-flows automatically — every zone is a rectangle in <span class="mono">src/lib/flakt/plant.ts</span>.</p>
+		<p class="fine">Share the CAD/DWG layout and every zone, label and camera view re-flows to the exact drawing.</p>
 	</div>
 </div>
 
@@ -79,6 +85,12 @@
 		line-height: 1.55;
 		color: var(--text-2);
 		margin-bottom: 12px;
+	}
+	tr.sel td {
+		background: var(--surface-2);
+	}
+	tr.sel td:first-child {
+		box-shadow: inset 3px 0 0 var(--lemon);
 	}
 	.notes b {
 		color: var(--text);

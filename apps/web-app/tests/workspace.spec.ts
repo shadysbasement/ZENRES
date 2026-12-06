@@ -70,3 +70,34 @@ test('command palette finds a machine', async ({ page }) => {
 	await expect(page).toHaveURL(/\/machines\?m=m-amada/, { timeout: 15_000 });
 	await expect(page.getByRole('dialog', { name: /Amada AE 2510 NT/ })).toBeVisible();
 });
+
+test.describe('twin zone deep links', () => {
+	test.beforeEach(async ({ page }) => {
+		await page.addInitScript(() => localStorage.setItem('zr-twin-lowpower', '1'));
+	});
+
+	test('?zone= accepts displayed codes and canonicalises the URL', async ({ page }) => {
+		await page.goto('/twin?zone=UPR');
+		await expect(page.locator('.insp h3')).toHaveText('Upper mezzanine enclosures');
+		await expect(page).toHaveURL(/zone=upper/);
+		await expect(page.locator('.plan g.sel', { hasText: 'UPR' })).toHaveCount(1);
+	});
+
+	test('in-app navigation to another zone updates the inspector', async ({ page }) => {
+		await page.goto('/twin?zone=upper');
+		await expect(page.locator('.insp h3')).toHaveText('Upper mezzanine enclosures');
+		await page.keyboard.press('ControlOrMeta+k');
+		await page.getByRole('textbox', { name: 'Search', exact: true }).fill('Coil Mfg Cell');
+		await page.keyboard.press('Enter');
+		await expect(page).toHaveURL(/zone=coil/, { timeout: 15_000 });
+		await expect(page.locator('.insp h3')).toHaveText('Coil Mfg Cell (AHRI)');
+	});
+
+	test('zone register clicks write ?zone= and closing clears it', async ({ page }) => {
+		await page.goto('/twin');
+		await page.locator('tr.clickable', { hasText: 'Panel Cell 2' }).click();
+		await expect(page).toHaveURL(/zone=panel2/);
+		await page.getByRole('button', { name: 'Close inspector' }).click();
+		await expect(page).not.toHaveURL(/zone=/);
+	});
+});

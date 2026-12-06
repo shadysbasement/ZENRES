@@ -62,15 +62,17 @@
 <!-- columns (portal frame) -->
 {#each colX as x (x)}
 	{#each [Z0 + 0.35, Z1 - 0.35] as z (z)}<B p={[x, 0.15, z]} s={[0.45, HALL_EAVE - 0.15, 0.6]} m={M.steel} />{/each}
-	<!-- rafters -->
-	<T.Mesh geometry={GEO.box} material={M.steel} position={[x, HALL_EAVE + RISE / 2 + 0.1, Z0 / 2]} rotation.x={-SLOPE} scale={[0.3, 0.6, SLOPE_LEN]} castShadow />
-	<T.Mesh geometry={GEO.box} material={M.steel} position={[x, HALL_EAVE + RISE / 2 + 0.1, Z1 / 2]} rotation.x={SLOPE} scale={[0.3, 0.6, SLOPE_LEN]} castShadow />
+	<!-- rafters (hidden in cut-away so they don't slice across interior views) -->
+	{#if !cutaway}
+		<T.Mesh geometry={GEO.box} material={M.steel} position={[x, HALL_EAVE + RISE / 2 + 0.1, Z0 / 2]} rotation.x={-SLOPE} scale={[0.3, 0.6, SLOPE_LEN]} castShadow />
+		<T.Mesh geometry={GEO.box} material={M.steel} position={[x, HALL_EAVE + RISE / 2 + 0.1, Z1 / 2]} rotation.x={SLOPE} scale={[0.3, 0.6, SLOPE_LEN]} castShadow />
+	{/if}
 {/each}
 {#each [-12, 0, 12] as z (z)}
 	{#each [X0 + 0.35, X1 - 0.35] as x (x)}<B p={[x, 0.15, z]} s={[0.6, HALL_EAVE + RISE * (1 - Math.abs(z) / (Dp / 2)) - 0.15, 0.45]} m={M.steel} />{/each}
 {/each}
 <!-- purlins (eave & ridge) -->
-<B p={[CX, HALL_RIDGE - 0.1, 0]} s={[W, 0.35, 0.35]} m={M.steelDark} />
+{#if !cutaway}<B p={[CX, HALL_RIDGE - 0.1, 0]} s={[W, 0.35, 0.35]} m={M.steelDark} />{/if}
 {#each [Z0 + 0.35, Z1 - 0.35] as z (z)}<B p={[CX, HALL_EAVE - 0.4, z]} s={[W, 0.4, 0.3]} m={M.steelDark} />{/each}
 
 <!-- crane runway: columns on the aisle side, runway beams both sides -->

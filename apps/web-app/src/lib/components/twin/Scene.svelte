@@ -10,24 +10,27 @@
 	import Mover from './Mover.svelte';
 	import Vehicle from './Vehicle.svelte';
 	import { GEO, clock, mats, textTexture, type Look } from './kit.svelte';
-	import { ZONES, VIEWS, HALL, centre, size, type ZoneDef } from '$lib/flakt/plant';
+	import { ZONES, VIEWS, HALL, MEZZ, centre, size, underMezz, type ZoneDef } from '$lib/flakt/plant';
 	import { plant } from '$lib/flakt/store.svelte';
 	import type { MachineState } from '$lib/flakt/data';
 
 	export type Overlay = 'status' | 'wip' | 'energy' | 'sensors' | 'people' | 'source';
+	/** A camera move request; a new `seq` always triggers, even for the preset already shown. */
+	export type CamRequest = { seq: number; view?: string; zone?: string };
 	interface Props {
 		look: Look;
-		view: string;
+		cam: CamRequest;
 		overlay: Overlay;
 		cutaway: boolean;
 		labels: boolean;
 		visible?: boolean;
 		paused?: boolean;
 		selected: string | null;
-		flyTo: number;
 		onselect: (id: string | null) => void;
+		/** called when the user takes the camera (orbit/pan/zoom) so no preset reads as active */
+		onfree?: () => void;
 	}
-	let { look, view, overlay, cutaway, labels, visible = true, paused = false, selected, flyTo, onselect }: Props = $props();
+	let { look, cam, overlay, cutaway, labels, visible = true, paused = false, selected, onselect, onfree }: Props = $props();
 
 	interactivity();
 	const { scene, invalidate } = useThrelte();
@@ -45,20 +48,22 @@
 
 	let goal: { pos: Vector3; target: Vector3 } | null = null;
 	$effect(() => {
-		const v = VIEWS[view] ?? VIEWS.site;
-		goal = { pos: new Vector3(...v.pos), target: new Vector3(...v.target) };
-		invalidate();
-	});
-	// Fly to the selected zone whenever the parent bumps `flyTo`.
-	$effect(() => {
-		void flyTo;
-		const z = selected ? ZONES.find((x) => x.id === selected) : null;
-		if (!z || !flyTo) return;
-		const [cx, cz] = centre(z.rect);
-		const [w, d] = size(z.rect);
-		const r = Math.max(w, d);
-		const y = levelOf(z);
-		goal = { pos: new Vector3(cx + r * 0.55 + 6, y + r * 0.75 + 9, cz + r * 0.95 + 10), target: new Vector3(cx, y + 1, cz) };
+		void cam.seq;
+		if (cam.zone) {
+			const z = ZONES.find((x) => x.id === cam.zone);
+			if (!z) return;
+			const [cx, cz] = centre(z.rect);
+			const [w, d] = size(z.rect);
+			const r = Math.max(w, d);
+			const y = levelOf(z);
+			// Mezzanine rooms are framed from the open south side so the hall's portal frames stay out of shot.
+			goal = z.level
+				? { pos: new Vector3(cx + 3.5, y + r * 0.7 + 12, MEZZ[3] + r * 0.6 + 8), target: new Vector3(cx, y + 0.5, cz) }
+				: { pos: new Vector3(cx + r * 0.55 + 6, y + r * 0.75 + 9, cz + r * 0.95 + 10), target: new Vector3(cx, y + 1, cz) };
+		} else {
+			const v = VIEWS[cam.view ?? 'site'] ?? VIEWS.site;
+			goal = { pos: new Vector3(...v.pos), target: new Vector3(...v.target) };
+		}
 		invalidate();
 	});
 
@@ -133,6 +138,15 @@
 		if (overlay === 'source') return { color: z.source === 'verbatim' ? '#2f6fd8' : z.source === 'video' ? '#14a3b8' : '#e2702c', opacity: 0.22 };
 		return null;
 	}
+	/**
+	 * Labels for ground-floor cells under the mezzanine deck are lifted off the deck: a partly covered
+	 * cell labels its open part, a fully covered one hangs its label just outside the deck edge.
+	 */
+	function pinPos(z: ZoneDef, cx: number, cz: number, y: number, h: number): [number, number, number] {
+		if (!underMezz(z)) return [cx, y + h + 1.2, cz];
+		if (z.rect[2] > MEZZ[2] + 2) return [(Math.max(z.rect[0], MEZZ[2]) + z.rect[2]) / 2, y + h + 1.2, cz];
+		return [MEZZ[2] + 1.6, y + 3.4, cz];
+	}
 	function pin(z: ZoneDef): { title: string; value: string; tone: string } | null {
 		const ms = plant.zoneMachines(z.id);
 		if (overlay === 'status') {
@@ -184,7 +198,10 @@
 </script>
 
 <T.PerspectiveCamera makeDefault position={VIEWS.site.pos} fov={34} near={0.5} far={1400} bind:ref={camera}>
-	<OrbitControls bind:ref={controls} enableDamping dampingFactor={0.08} maxPolarAngle={Math.PI / 2.12} minDistance={6} maxDistance={420} target={VIEWS.site.target} onstart={() => (goal = null)} />
+	<OrbitControls bind:ref={controls} enableDamping dampingFactor={0.08} maxPolarAngle={Math.PI / 2.12} minDistance={6} maxDistance={420} target={VIEWS.site.target} onstart={() => {
+			goal = null;
+			onfree?.();
+		}} />
 </T.PerspectiveCamera>
 
 <T.AmbientLight intensity={night ? 0.28 : 0.55} color={night ? '#8fa8d6' : '#ffffff'} />
@@ -194,7 +211,7 @@
 	intensity={night ? 0.45 : 2.3}
 	color={night ? '#a8c1ff' : '#fff6ea'}
 	castShadow
-	shadow.mapSize={[4096, 4096]}
+	shadow.mapSize={[2048, 2048]}
 	shadow.bias={-0.0003}
 	shadow.normalBias={0.02}
 	shadow.camera.left={-110}
@@ -221,7 +238,7 @@
 	{@const [cx] = centre(z.rect)}
 	{@const [w] = size(z.rect)}
 	{@const lw = Math.min(w - 1.2, 11)}
-	<T.Mesh geometry={GEO.plane} material={decal[id]} position={[cx, levelOf(z) + 0.04, z.rect[3] - 0.9]} rotation.x={-Math.PI / 2} scale={[lw, lw * 0.156, 1]} />
+	<T.Mesh geometry={GEO.plane} material={decal[id]} position={[cx, levelOf(z) + 0.04, id === 'upper' ? centre(z.rect)[1] : z.rect[3] - 0.9]} rotation.x={-Math.PI / 2} scale={[lw, lw * 0.156, 1]} />
 {/each}
 {#each hitZones as z (z.id)}
 	{@const [cx, cz] = centre(z.rect)}
@@ -265,7 +282,7 @@
 	{#if labels}
 		{@const p = pin(z)}
 		{#if p}
-			<HTML position={[cx, y + h + 1.2, cz]} center zIndexRange={[40, 0]} pointerEvents="none">
+			<HTML position={pinPos(z, cx, cz, y, h)} center zIndexRange={[40, 0]} pointerEvents="none">
 				<div class="pin {p.tone}" class:night class:hot>
 					<span class="c">{p.title}</span><span class="v">{p.value}</span>
 				</div>

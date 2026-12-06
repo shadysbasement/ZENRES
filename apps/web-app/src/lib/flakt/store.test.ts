@@ -78,6 +78,12 @@ describe('machines', () => {
 	});
 });
 
+describe('machine labels', () => {
+	it('never repeat the title as the subtitle', () => {
+		for (const m of plant.machines) expect(m.name.toLowerCase(), m.id).not.toBe(`${m.maker} ${m.model}`.toLowerCase());
+	});
+});
+
 describe('carbon', () => {
 	it('unit footprint = Σ BOM mass × factor + assembly kWh × grid factor', () => {
 		const p = productById('denco')!;

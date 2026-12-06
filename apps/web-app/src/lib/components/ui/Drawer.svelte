@@ -83,10 +83,17 @@
 		border-radius: 28px;
 		box-shadow: var(--shadow-3);
 		transform: translateX(calc(100% + 24px));
-		transition: transform 650ms var(--ease-expo);
+		visibility: hidden;
+		transition:
+			transform 650ms var(--ease-expo),
+			visibility 0s linear 650ms;
 	}
 	.drawer.open {
 		transform: none;
+		visibility: visible;
+		transition:
+			transform 650ms var(--ease-expo),
+			visibility 0s;
 	}
 	header {
 		display: flex;

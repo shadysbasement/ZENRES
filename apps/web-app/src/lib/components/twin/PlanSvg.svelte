@@ -1,14 +1,25 @@
 <script lang="ts">
-	import { ZONES, PLOT, HALL, MEZZ, OFFICE, area, centre, size, type ZoneDef } from '$lib/flakt/plant';
+	import { ZONES, PLOT, HALL, MEZZ, area, centre, size, type ZoneDef } from '$lib/flakt/plant';
 	import { plant } from '$lib/flakt/store.svelte';
 	import type { Overlay } from './Scene.svelte';
 
 	/** Orthographic plan in plaque orientation (no north arrow on the source drawing). */
 	let { overlay = 'status', selected = null, onselect }: { overlay?: Overlay; selected?: string | null; onselect: (id: string) => void } = $props();
 
-	const VB = { x: -88, y: -44, w: 168, h: 92 };
+	const VB = { x: -88, y: -57, w: 172, h: 136 };
+	// Mezzanine rooms and the aisle are drawn separately; everything else is a ground-floor cell.
 	const SKIP = new Set(['mezz', 'aisle', 'expo', 'rmstore', 'upper']);
 	const zones = ZONES.filter((z) => !SKIP.has(z.id));
+	const byId = (id: string) => ZONES.find((z) => z.id === id)!;
+	const expo = byId('expo');
+	const aisle = byId('aisle');
+	const mezzRooms = ZONES.filter((z) => z.level && z.id !== 'mezz');
+	/** Mezzanine inset, like the plaque's separate revision-cloud drawing: deck rotated 90°, 1:1 scale. */
+	const INSET = { x: -20, y: 53 };
+	const ix = (zz: number) => INSET.x + (zz - MEZZ[1]);
+	const iy = (xx: number) => INSET.y + (xx - MEZZ[0]);
+	const arrows = Array.from({ length: 11 }, (_, i) => -30 + i * 9).filter((x) => x < -6 || x > 30);
+	const key = (id: string) => (e: KeyboardEvent) => (e.key === 'Enter' || e.key === ' ') && (e.preventDefault(), onselect(id));
 
 	function fill(z: ZoneDef): string {
 		if (overlay === 'status') {
@@ -47,26 +58,60 @@
 	<!-- plot boundary (red, as on the plaque) -->
 	<rect x={PLOT[0]} y={PLOT[1]} width={PLOT[2] - PLOT[0]} height={PLOT[3] - PLOT[1]} class="plot" />
 	<rect x={HALL[0]} y={HALL[1]} width={HALL[2] - HALL[0]} height={HALL[3] - HALL[1]} class="hall" />
-	<rect x={OFFICE[0]} y={OFFICE[1]} width={OFFICE[2] - OFFICE[0]} height={OFFICE[3] - OFFICE[1]} class="office" />
-	<rect x={-37} y={-10} width={99} height={5} class="aisle" />
-	{#each Array.from({ length: 11 }, (_, i) => -30 + i * 9) as x (x)}<path d="M{x} -8.6 l1.6 1.1 -1.6 1.1" class="arrow" />{/each}
-	<text x={12} y={-6.9} class="aisletxt">BLUE-EPOXIED MAIN AISLE · MATERIAL FLOW</text>
-
 	{#each zones as z (z.id)}
 		{@const [cx, cz] = centre(z.rect)}
 		{@const [w, h] = size(z.rect)}
-		<g class="zone" class:sel={selected === z.id} class:dashed={z.source !== 'verbatim'} class:upper={(z.level ?? 0) > 0} role="button" tabindex="0" aria-label={z.name} onclick={() => onselect(z.id)} onkeydown={(e) => (e.key === 'Enter' || e.key === ' ') && onselect(z.id)}>
+		<g class="zone" class:sel={selected === z.id} class:dashed={z.source !== 'verbatim'} role="button" tabindex="0" aria-label={z.name} onclick={() => onselect(z.id)} onkeydown={key(z.id)}>
 			<rect x={z.rect[0]} y={z.rect[1]} width={w} height={h} rx="0.6" fill={z.kind === 'lawn' ? 'url(#hatch)' : fill(z)} />
-			<text x={cx} y={cz - (h > 8 ? 0.8 : 0)} style="font-size:{fs(z)}px" class="zt">{z.code}</text>
-			{#if h > 8 && w > 9}<text x={cx} y={cz + 1.6} class="zs">{area(z.rect).toLocaleString('en-IN')} m²</text>{/if}
+			{#if z.id !== 'office'}
+				<text x={cx} y={cz - (h > 8 ? 0.8 : 0)} style="font-size:{fs(z)}px" class="zt">{z.code}</text>
+				{#if h > 8 && w > 9}<text x={cx} y={cz + 1.6} class="zs">{area(z.rect).toLocaleString('en-IN')} m²</text>{/if}
+			{:else}
+				<text x={cx} y={z.rect[1] + 6} style="font-size:1.6px" class="zt">OFF</text>
+				<text x={cx} y={z.rect[1] + 8} class="zs">750 m² · 3 floors</text>
+			{/if}
 		</g>
 	{/each}
-	<rect x={MEZZ[0]} y={MEZZ[1]} width={MEZZ[2] - MEZZ[0]} height={MEZZ[3] - MEZZ[1]} class="mezz" />
-	<text x={(MEZZ[0] + MEZZ[2]) / 2} y={MEZZ[3] + 2.4} class="mezztxt">MEZZANINE (STEEL EXT.) ~8xx m²</text>
 
-	<!-- title block -->
-	<g transform="translate(-86 -42)">
-		<rect width="34" height="8.6" class="tb" />
+	<!-- EXPO Center inside the office block -->
+	<g class="zone" class:sel={selected === 'expo'} role="button" tabindex="0" aria-label={expo.name} onclick={() => onselect('expo')} onkeydown={key('expo')}>
+		<rect x={expo.rect[0]} y={expo.rect[1]} width={size(expo.rect)[0]} height={size(expo.rect)[1]} rx="0.6" fill={fill(expo)} />
+		<text x={centre(expo.rect)[0]} y={centre(expo.rect)[1]} style="font-size:1.6px" class="zt">EXPO</text>
+	</g>
+
+	<!-- blue-epoxy main aisle (selectable: the forklift fleet is tracked here) -->
+	<g class="zone aisle-z" class:sel={selected === 'aisle'} role="button" tabindex="0" aria-label={aisle.name} onclick={() => onselect('aisle')} onkeydown={key('aisle')}>
+		<rect x={aisle.rect[0]} y={aisle.rect[1]} width={size(aisle.rect)[0]} height={size(aisle.rect)[1]} class="aisle" />
+		{#each arrows as x (x)}<path d="M{x} -8.6 l1.6 1.1 -1.6 1.1" class="arrow" />{/each}
+		<text x={12} y={-6.9} class="aisletxt">BLUE-EPOXIED MAIN AISLE · MATERIAL FLOW</text>
+	</g>
+
+	<!-- mezzanine footprint over the hall -->
+	<rect x={MEZZ[0]} y={MEZZ[1]} width={MEZZ[2] - MEZZ[0]} height={MEZZ[3] - MEZZ[1]} class="mezz" class:sel={selected === 'mezz'} />
+	<path d="M{(MEZZ[0] + MEZZ[2]) / 2} {MEZZ[3]} V{INSET.y - 4.5} H{INSET.x - 1}" class="leader" />
+
+	<!-- mezzanine inset (+5.5 m): RM Store and the upper enclosures, selectable -->
+	<g class="inset">
+		<rect x={INSET.x - 2} y={INSET.y - 4} width={MEZZ[3] - MEZZ[1] + 4} height={MEZZ[2] - MEZZ[0] + 6} rx="2.4" class="cloud" />
+		<g class="zone" class:sel={selected === 'mezz'} role="button" tabindex="0" aria-label="Mezzanine (steel extension)" onclick={() => onselect('mezz')} onkeydown={key('mezz')}>
+			<text x={INSET.x} y={INSET.y - 1.3} class="mezztxt">MEZZANINE +5.5 m · STEEL EXT. ~8xx m²</text>
+		</g>
+		{#each mezzRooms as z (z.id)}
+			{@const x0 = ix(z.rect[1])}
+			{@const y0 = iy(z.rect[0])}
+			{@const w = z.rect[3] - z.rect[1]}
+			{@const h = z.rect[2] - z.rect[0]}
+			<g class="zone upper" class:sel={selected === z.id} role="button" tabindex="0" aria-label={z.name} onclick={() => onselect(z.id)} onkeydown={key(z.id)}>
+				<rect x={x0} y={y0} width={w} height={h} rx="0.6" fill={fill(z)} />
+				<text x={x0 + w / 2} y={y0 + h / 2 - 0.8} style="font-size:1.8px" class="zt">{z.code}</text>
+				<text x={x0 + w / 2} y={y0 + h / 2 + 1.6} class="zs">{z.name.replace(' (mezzanine)', '')}</text>
+			</g>
+		{/each}
+	</g>
+
+	<!-- title block, clear of the plot boundary -->
+	<g transform="translate(-86 -55)">
+		<rect width="36" height="8.6" class="tb" />
 		<text x="1.4" y="2.6" class="tbh">PLANT LAYOUT · PLOT 87</text>
 		<text x="1.4" y="4.7" class="tbt">Plot 10,000 m² · Shop floor 4,847 m²</text>
 		<text x="1.4" y="6.6" class="tbt">Office 750 m² · Built-up ~5,1xx m²</text>
@@ -108,11 +153,6 @@
 		fill: var(--surface-3);
 		stroke: var(--text);
 		stroke-width: 0.55;
-	}
-	.office {
-		fill: var(--accent-soft);
-		stroke: var(--accent);
-		stroke-width: 0.35;
 	}
 	.aisle {
 		fill: var(--accent);
@@ -174,10 +214,36 @@
 		stroke-dasharray: 1.2 0.7;
 		pointer-events: none;
 	}
+	.mezz.sel {
+		stroke-width: 0.7;
+	}
+	.leader {
+		fill: none;
+		stroke: var(--violet);
+		stroke-width: 0.25;
+		stroke-dasharray: 0.8 0.6;
+	}
+	.cloud {
+		fill: color-mix(in srgb, var(--violet-soft) 60%, transparent);
+		stroke: var(--violet);
+		stroke-width: 0.35;
+		stroke-dasharray: 1.2 0.7;
+	}
+	.inset .zone rect {
+		stroke: var(--violet);
+	}
+	.aisle-z .aisle {
+		stroke: none;
+	}
+	.aisle-z.sel .aisle,
+	.aisle-z:hover .aisle {
+		stroke: var(--text);
+		stroke-width: 0.5;
+	}
 	.mezztxt {
-		font: 700 1px var(--font-mono);
+		font: 700 1.3px var(--font-sans);
 		fill: var(--violet);
-		text-anchor: middle;
+		letter-spacing: 0.1px;
 	}
 	.tb {
 		fill: var(--surface);

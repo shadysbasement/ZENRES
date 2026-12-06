@@ -106,6 +106,21 @@ export const ZONES: ZoneDef[] = [
 
 export const zoneById = (id: string) => ZONES.find((z) => z.id === id);
 
+/**
+ * Resolve a `?zone=` value to a zone id. Accepts the internal id or the displayed code in any case,
+ * with or without punctuation — `upper`, `UPR`, `upr`, `COIL`, `rm-st`, `RMST`, `ahu-c3`.
+ */
+export function resolveZone(q: string | null | undefined): string | null {
+	if (!q) return null;
+	const norm = (s: string) => s.toLowerCase().replace(/[^a-z0-9]/g, '');
+	const n = norm(q);
+	if (!n) return null;
+	return ZONES.find((z) => norm(z.id) === n || norm(z.code) === n)?.id ?? null;
+}
+
+/** True when a ground-floor zone sits (at least partly) under the mezzanine deck. */
+export const underMezz = (z: ZoneDef) => !z.level && z.rect[0] < MEZZ[2] && z.rect[2] > MEZZ[0] && z.rect[1] < MEZZ[3] && z.rect[3] > MEZZ[1] && z.id !== 'mezz';
+
 /** Overhead bridge crane runway (over the AHU bay). */
 export const CRANE = { x0: AHU_X0, x1: 62, z0: -22.8, z1: -10.2, height: 8.6 };
 
@@ -124,6 +139,6 @@ export const VIEWS: Record<string, { label: string; pos: [number, number, number
 	panel: { label: 'Panel cells', pos: [22, 34, 30], target: [14, 0, 0] },
 	coil: { label: 'Coil cell', pos: [70, 24, 38], target: [52, 1, 16] },
 	ccu: { label: 'CCU & lab', pos: [-10, 20, 44], target: [-20, 1, 16] },
-	mezz: { label: 'Mezzanine', pos: [-4, 22, 2], target: [-29, 5, 0] },
-	plan: { label: 'Plan (plaque)', pos: [1, 190, 0.01], target: [1, 0, 0] }
+	mezz: { label: 'Mezzanine', pos: [-14, 32, 42], target: [-29, 5.5, 1] },
+	plan: { label: 'Plan (plaque)', pos: [1, 205, 1.4], target: [1, 0, 0] }
 };

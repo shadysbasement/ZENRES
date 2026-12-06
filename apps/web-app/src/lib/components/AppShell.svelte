@@ -1,47 +1,44 @@
 <script lang="ts">
 	import { onMount, type Snippet } from 'svelte';
 	import { page } from '$app/state';
+	import { fly } from 'svelte/transition';
 	import Icon from './ui/Icon.svelte';
 	import Toasts from './ui/Toasts.svelte';
 	import CommandPalette from './CommandPalette.svelte';
 	import NotificationsDrawer from './NotificationsDrawer.svelte';
-	import ThemeToggle from './ThemeToggle.svelte';
-	import { NAV, ALL_NAV } from '$lib/nav';
+	import { ALL_NAV } from '$lib/nav';
 	import { plant } from '$lib/flakt/store.svelte';
-	import { ORG } from '$lib/flakt/data';
+	import { SITES } from '$lib/flakt/data';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { shiftOf, time } from '$lib/format';
 
 	let { children }: { children: Snippet } = $props();
-	let collapsed = $state(false);
 	let mobileOpen = $state(false);
+	let siteOpen = $state(false);
 	let clock = $state(Date.now());
 
 	const isActive = (href: string) => page.url.pathname === href || page.url.pathname.startsWith(href + '/');
 	const current = $derived(ALL_NAV.find((i) => isActive(i.href)));
+	const title = $derived(current?.label ?? (page.url.pathname.startsWith('/passport') ? 'Passport' : 'Workspace'));
 	const shift = $derived(shiftOf(new Date(clock)));
 	const badges = $derived<Record<string, { n: number; tone: string } | undefined>>({
-		'/production': plant.atRisk.length ? { n: plant.atRisk.length, tone: 'warn' } : undefined,
+		'/production': plant.atRisk.length ? { n: plant.atRisk.length, tone: 'peach' } : undefined,
 		'/machines': plant.down.length ? { n: plant.down.length, tone: 'alert' } : undefined,
-		'/stores': plant.lowStock.length ? { n: plant.lowStock.length, tone: 'warn' } : undefined,
-		'/ehs': plant.openIncidents.length ? { n: plant.openIncidents.length, tone: 'muted' } : undefined
+		'/stores': plant.lowStock.length ? { n: plant.lowStock.length, tone: 'peach' } : undefined,
+		'/ehs': plant.openIncidents.length ? { n: plant.openIncidents.length, tone: 'ink' } : undefined
 	});
 
 	onMount(() => {
 		theme.init();
 		plant.init();
-		collapsed = localStorage.getItem('zr-nav-collapsed') === '1';
 		const t = setInterval(() => (clock = Date.now()), 15000);
 		return () => clearInterval(t);
 	});
 	$effect(() => {
 		void page.url.pathname;
 		mobileOpen = false;
+		siteOpen = false;
 	});
-	function toggleCollapse() {
-		collapsed = !collapsed;
-		localStorage.setItem('zr-nav-collapsed', collapsed ? '1' : '0');
-	}
 </script>
 
 <svelte:window
@@ -50,78 +47,73 @@
 			e.preventDefault();
 			plant.paletteOpen = !plant.paletteOpen;
 		}
+		if (e.key === 'Escape') siteOpen = false;
 	}}
 />
+<svelte:document onclick={(e) => !(e.target as HTMLElement).closest('.site-pick') && (siteOpen = false)} />
 
-<div class="shell" class:collapsed>
+<div class="shell">
 	<a class="skip" href="#main">Skip to content</a>
-	<aside class="side" class:open={mobileOpen} aria-label="Workspace navigation">
-		<div class="brand">
-			<a href="/dashboard" class="mark" aria-label="ZENRES — Command Center">
-				<svg viewBox="0 0 64 64" width="30" height="30" aria-hidden="true"><rect width="64" height="64" rx="14" fill="var(--sidebar-active)" /><polygon points="13,13 42.4,13 13,42.4" fill="#ffffff" /><polygon points="51,21.6 51,51 21.6,51" fill="#ffffff" opacity=".55" /></svg>
-				<span class="word"><strong>ZENRES</strong><small>Plant OS</small></span>
-			</a>
-			<button class="collapse" onclick={toggleCollapse} aria-label={collapsed ? 'Expand navigation' : 'Collapse navigation'} title={collapsed ? 'Expand' : 'Collapse'}>
-				<Icon name="chevron" size={14} class={collapsed ? '' : 'flip'} />
-			</button>
-		</div>
-
-		<div class="tenant">
-			<span class="tenant-badge">FG</span>
-			<span class="tenant-text"><strong>{ORG.short}</strong><small>Unit 1 · Plot 87 · Greater Noida</small></span>
-		</div>
-
+	<aside class="rail" class:open={mobileOpen} aria-label="Workspace navigation">
+		<a href="/dashboard" class="mark" aria-label="ZENRES — Command Center" title="ZENRES Plant OS">
+			<svg viewBox="0 0 64 64" width="34" height="34" aria-hidden="true"><polygon points="8,8 44,8 8,44" fill="currentColor" /><polygon points="56,20 56,56 20,56" fill="currentColor" /></svg>
+		</a>
 		<nav>
-			{#each NAV as g (g.group)}
-				<p class="group">{g.group}</p>
-				{#each g.items as item (item.href)}
-					{@const b = badges[item.href]}
-					<a href={item.href} class="item" class:active={isActive(item.href)} aria-current={isActive(item.href) ? 'page' : undefined} title={collapsed ? item.label : undefined}>
-						<Icon name={item.icon} size={17} />
-						<span class="nl">{item.label}</span>
-						{#if b}<span class="badge {b.tone}">{b.n}</span>{/if}
-					</a>
-				{/each}
+			{#each ALL_NAV as item (item.href)}
+				{@const b = badges[item.href]}
+				<a href={item.href} class="ri" class:active={isActive(item.href)} aria-current={isActive(item.href) ? 'page' : undefined} aria-label={item.label} data-tip={item.label}>
+					<Icon name={item.icon} size={19} />
+					{#if b}<span class="badge {b.tone}">{b.n}</span>{/if}
+				</a>
 			{/each}
 		</nav>
-
-		<div class="side-foot">
-			<div class="live"><span class="pulse"></span><span class="nl">Demo plant · live simulation</span></div>
+		<div class="rail-foot">
+			<button class="ri" onclick={() => (plant.bellOpen = true)} aria-label="Notifications, {plant.unread} unread" data-tip="Notifications">
+				<Icon name="bell" size={19} />{#if plant.unread}<span class="badge alert">{plant.unread}</span>{/if}
+			</button>
+			<button class="ri" onclick={() => theme.toggle()} aria-label={theme.dark ? 'Switch to light theme' : 'Switch to dark theme'} data-tip={theme.dark ? 'Light theme' : 'Dark theme'}>
+				<Icon name={theme.dark ? 'sun' : 'moon'} size={19} />
+			</button>
+			<a href="/settings" class="avatar" aria-label="Your account and settings" data-tip="Operations desk">OP</a>
 		</div>
 	</aside>
 	{#if mobileOpen}<button class="scrim" aria-label="Close navigation" onclick={() => (mobileOpen = false)}></button>{/if}
 
 	<div class="main-col">
-		<header class="top">
-			<button class="icon-btn burger" onclick={() => (mobileOpen = true)} aria-label="Open navigation"><Icon name="menu" size={18} /></button>
-			<div class="crumbs">
-				<span class="eyebrow">{ORG.short} · Unit 1</span>
-				<h1>{current?.label ?? (page.url.pathname.startsWith('/passport') ? 'Product passport' : 'Workspace')}</h1>
-			</div>
-			<div class="shift" title="Current shift">
-				<span class="clock mono">{time(clock)}</span>
-				<span class="sep"></span>
-				<span>{shift.label}</span>
-				<span class="sep"></span>
-				<span><b class="num">{plant.present}</b>/{plant.planned} on floor</span>
-			</div>
-			<div class="tools">
-				<button class="search" onclick={() => (plant.paletteOpen = true)} aria-label="Search the workspace">
-					<Icon name="search" size={15} /><span>Search orders, machines, zones…</span><kbd>⌘K</kbd>
-				</button>
-				<ThemeToggle />
-				<button class="icon-btn bell" onclick={() => (plant.bellOpen = true)} aria-label="Notifications, {plant.unread} unread">
-					<Icon name="bell" size={18} />{#if plant.unread}<span class="ndot">{plant.unread}</span>{/if}
-				</button>
-				<a class="me" href="/settings" aria-label="Your account and settings">
-					<span class="avatar">OP</span>
-				</a>
+		<header class="head">
+			<button class="glass-btn burger" onclick={() => (mobileOpen = true)} aria-label="Open navigation"><Icon name="menu" size={18} /></button>
+			<h1 class="title display">{title}</h1>
+			<div class="controls">
+				<div class="site-pick">
+					<button class="gpill site" onclick={() => (siteOpen = !siteOpen)} aria-expanded={siteOpen} aria-haspopup="listbox">
+						<Icon name="factory" size={17} />
+						<span class="lbl"><b>Plant:</b> Plot 87, Ecotech-1 Ext-1, Greater Noida</span>
+						<Icon name="chevron" size={13} class="chev" />
+					</button>
+					{#if siteOpen}
+						<div class="menu" role="listbox" aria-label="Plants" transition:fly={{ y: -6, duration: theme.motion ? 200 : 0 }}>
+							{#each SITES as s (s.id)}
+								<a role="option" aria-selected={s.id === 'u1'} href={s.id === 'u1' ? '/dashboard' : '/sites'} class:sel={s.id === 'u1'}>
+									<span><b>{s.name}</b><small>{s.address}</small></span>
+									<span class="st {s.status}">{s.status === 'live' ? 'Live' : s.status === 'onboarding' ? 'Onboarding' : 'Next'}</span>
+								</a>
+							{/each}
+						</div>
+					{/if}
+				</div>
+				<div class="gpill shift" title="Current shift · crew on floor">
+					<Icon name="clock" size={16} />
+					<span><b class="num">{time(clock)}</b> · Shift {shift.id}</span>
+					<span class="crew num">{plant.present}/{plant.planned}</span>
+				</div>
+				<button class="glass-btn" onclick={() => (plant.paletteOpen = true)} aria-label="Search the workspace" title="Search (⌘K)"><Icon name="search" size={18} /></button>
+				<a class="glass-btn" href="/settings" aria-label="Settings" title="Settings"><Icon name="settings" size={18} /></a>
 			</div>
 		</header>
 		<main id="main" tabindex="-1">{@render children()}</main>
 		<footer class="foot">
-			<span>ZENRES Plant OS · pilot workspace for {ORG.name}</span>
-			<span class="fine">Plant geometry from the Plot 87 plaque · orders, readings and people are sample data</span>
+			<span>ZENRES Plant OS · FläktGroup India pilot</span>
+			<span>Plant geometry from the Plot 87 plaque · orders, readings and people are sample data</span>
 		</footer>
 	</div>
 </div>
@@ -132,376 +124,278 @@
 
 <style>
 	.shell {
-		--side-w: 248px;
 		display: grid;
-		grid-template-columns: var(--side-w) minmax(0, 1fr);
+		grid-template-columns: 92px minmax(0, 1fr);
 		min-height: 100dvh;
-		transition: grid-template-columns 300ms var(--ease-expo);
-	}
-	.shell.collapsed {
-		--side-w: 72px;
 	}
 	.skip {
 		position: fixed;
 		top: -60px;
 		left: 12px;
 		z-index: 999;
-		background: var(--surface);
+		background: var(--surface-solid);
 		padding: 10px 16px;
-		border-radius: 10px;
+		border-radius: 12px;
 	}
 	.skip:focus {
 		top: 12px;
 	}
-	.side {
+	.rail {
 		position: sticky;
 		top: 0;
 		height: 100dvh;
 		display: flex;
 		flex-direction: column;
-		background: var(--sidebar);
-		color: var(--sidebar-text);
-		border-right: 1px solid color-mix(in srgb, var(--sidebar-2) 80%, transparent);
-		overflow: hidden;
+		align-items: center;
+		padding: 30px 0 22px;
+		gap: 26px;
 		z-index: 60;
 	}
-	.brand {
-		display: flex;
-		align-items: center;
-		justify-content: space-between;
-		padding: 18px 14px 14px 18px;
-		gap: 8px;
-	}
 	.mark {
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		min-width: 0;
-	}
-	.mark svg {
-		flex: none;
-	}
-	.word {
-		display: flex;
-		flex-direction: column;
-		line-height: 1.1;
-		white-space: nowrap;
-	}
-	.word strong {
-		color: #fff;
-		font-size: 16px;
-		letter-spacing: -0.02em;
-	}
-	.word small {
-		font-size: 10.5px;
-		color: var(--sidebar-muted);
-		letter-spacing: 0.04em;
-	}
-	.collapse {
-		width: 26px;
-		height: 26px;
-		border-radius: 8px;
+		color: var(--text);
 		display: grid;
 		place-items: center;
-		color: var(--sidebar-muted);
-		flex: none;
+		width: 48px;
+		height: 48px;
+		transition: transform 300ms var(--ease-expo);
 	}
-	.collapse:hover {
-		background: var(--sidebar-2);
-		color: #fff;
-	}
-	.collapse :global(.flip) {
-		transform: rotate(180deg);
-	}
-	.tenant {
-		margin: 4px 12px 8px;
-		padding: 10px;
-		display: flex;
-		align-items: center;
-		gap: 10px;
-		border-radius: 12px;
-		background: var(--sidebar-2);
-		white-space: nowrap;
-	}
-	.tenant-badge {
-		flex: none;
-		width: 30px;
-		height: 30px;
-		border-radius: 9px;
-		display: grid;
-		place-items: center;
-		font-size: 11px;
-		font-weight: 700;
-		color: #fff;
-		background: linear-gradient(135deg, #2a6fe0, #0f9db3);
-	}
-	.tenant-text {
-		display: flex;
-		flex-direction: column;
-		min-width: 0;
-	}
-	.tenant-text strong {
-		color: #fff;
-		font-size: 12.5px;
-	}
-	.tenant-text small {
-		color: var(--sidebar-muted);
-		font-size: 10.5px;
-		overflow: hidden;
-		text-overflow: ellipsis;
+	.mark:hover {
+		transform: rotate(-8deg) scale(1.05);
 	}
 	nav {
 		flex: 1;
-		overflow-y: auto;
-		padding: 4px 10px 12px;
-	}
-	.group {
-		font-size: 10px;
-		letter-spacing: 0.1em;
-		text-transform: uppercase;
-		color: var(--sidebar-muted);
-		padding: 14px 10px 6px;
-		white-space: nowrap;
-	}
-	.item {
-		position: relative;
 		display: flex;
+		flex-direction: column;
 		align-items: center;
-		gap: 11px;
-		height: 38px;
-		padding: 0 10px;
-		border-radius: 10px;
-		font-size: 13px;
-		font-weight: 500;
-		color: var(--sidebar-text);
-		white-space: nowrap;
+		justify-content: center;
+		gap: 6px;
+		padding: 4px 0;
+	}
+	.ri {
+		position: relative;
+		width: 48px;
+		height: 48px;
+		display: grid;
+		place-items: center;
+		border-radius: 16px;
+		color: var(--text);
+		opacity: 0.78;
 		transition:
-			background 150ms,
-			color 150ms;
+			background 180ms,
+			opacity 180ms,
+			box-shadow 180ms;
 	}
-	.item:hover {
-		background: var(--sidebar-2);
-		color: #fff;
+	.ri:hover {
+		opacity: 1;
+		background: var(--surface);
 	}
-	.item.active {
-		background: var(--sidebar-active);
-		color: #fff;
-		box-shadow: 0 6px 18px -8px var(--sidebar-active);
+	.ri.active {
+		opacity: 1;
+		background: var(--rail-active);
+		color: var(--rail-active-ink);
+		box-shadow: 0 10px 24px -12px rgba(13, 12, 11, 0.35);
 	}
-	.item .nl {
-		flex: 1;
+	.ri::after {
+		content: attr(data-tip);
+		position: absolute;
+		left: calc(100% + 12px);
+		top: 50%;
+		transform: translate(-4px, -50%);
+		padding: 6px 10px;
+		border-radius: 10px;
+		background: var(--ink);
+		color: #f3f2ee;
+		font-size: 12px;
+		font-weight: 500;
+		white-space: nowrap;
+		opacity: 0;
+		pointer-events: none;
+		transition:
+			opacity 140ms,
+			transform 140ms;
+		z-index: 100;
+	}
+	.ri:hover::after,
+	.ri:focus-visible::after {
+		opacity: 1;
+		transform: translate(0, -50%);
 	}
 	.badge {
-		min-width: 20px;
-		height: 19px;
-		padding: 0 6px;
+		position: absolute;
+		top: 4px;
+		right: 3px;
+		min-width: 17px;
+		height: 17px;
+		padding: 0 4px;
 		border-radius: 99px;
-		font-size: 10.5px;
+		font-size: 10px;
 		font-weight: 700;
 		display: grid;
 		place-items: center;
-		background: #ffffff1f;
-		color: #fff;
+		line-height: 1;
+	}
+	.badge.peach {
+		background: var(--peach);
+		color: var(--ink);
 	}
 	.badge.alert {
-		background: #e2475a;
+		background: var(--alert);
+		color: #fff;
 	}
-	.badge.warn {
-		background: #d8692f;
+	.badge.ink {
+		background: var(--text);
+		color: var(--bg);
 	}
-	.side-foot {
-		padding: 12px 18px 16px;
-		border-top: 1px solid var(--sidebar-2);
-	}
-	.live {
+	.rail-foot {
 		display: flex;
-		align-items: center;
-		gap: 9px;
-		font-size: 11px;
-		color: var(--sidebar-muted);
-		white-space: nowrap;
-	}
-	.pulse {
-		width: 8px;
-		height: 8px;
-		border-radius: 50%;
-		background: #3fd096;
-		box-shadow: 0 0 0 0 #3fd09680;
-		animation: pulse 2s infinite;
-		flex: none;
-	}
-	@keyframes pulse {
-		70% {
-			box-shadow: 0 0 0 7px #3fd09600;
-		}
-		100% {
-			box-shadow: 0 0 0 0 #3fd09600;
-		}
-	}
-	.collapsed .word,
-	.collapsed .tenant-text,
-	.collapsed .nl,
-	.collapsed .group,
-	.collapsed .badge {
-		display: none;
-	}
-	.collapsed .brand {
 		flex-direction: column;
-		padding: 16px 0 10px;
+		align-items: center;
+		gap: 6px;
 	}
-	.collapsed .tenant {
-		justify-content: center;
-		padding: 8px 0;
-	}
-	.collapsed .item {
-		justify-content: center;
-		padding: 0;
-	}
-	.collapsed .group:not(:first-child) {
-		display: block;
-		height: 1px;
-		padding: 0;
-		margin: 10px 8px;
-		background: var(--sidebar-2);
-		font-size: 0;
-	}
-	.collapsed .side-foot {
-		display: flex;
-		justify-content: center;
-		padding-inline: 0;
+	.avatar {
+		position: relative;
+		width: 52px;
+		height: 52px;
+		margin-top: 8px;
+		border-radius: 16px;
+		display: grid;
+		place-items: center;
+		font-size: 13px;
+		font-weight: 650;
+		color: var(--ink);
+		background: linear-gradient(140deg, var(--lemon), var(--peach));
+		box-shadow: 0 0 0 3px var(--surface);
 	}
 
 	.main-col {
 		min-width: 0;
 		display: flex;
 		flex-direction: column;
-		background:
-			radial-gradient(900px 420px at 85% -120px, var(--bg-glow-1), transparent 70%),
-			radial-gradient(700px 380px at 10% -160px, var(--bg-glow-2), transparent 70%),
-			var(--bg);
+		padding-right: clamp(14px, 2.4vw, 40px);
 	}
-	.top {
-		position: sticky;
-		top: 0;
-		z-index: 50;
+	.head {
+		position: relative;
+		z-index: 40;
 		display: flex;
 		align-items: center;
-		gap: 16px;
-		padding: 12px clamp(16px, 2.4vw, 32px);
-		background: color-mix(in srgb, var(--bg) 78%, transparent);
-		backdrop-filter: blur(14px) saturate(1.3);
-		border-bottom: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+		gap: 22px;
+		padding: 30px 0 26px;
+		flex-wrap: wrap;
 	}
 	.burger {
 		display: none;
 	}
-	.crumbs {
-		min-width: 0;
-	}
-	.crumbs h1 {
-		font-size: 19px;
-		font-weight: 650;
-		letter-spacing: -0.025em;
+	.title {
+		font-size: clamp(38px, 4.4vw, 62px);
 		white-space: nowrap;
+		margin-right: auto;
 	}
-	.shift {
+	.controls {
 		display: flex;
 		align-items: center;
 		gap: 10px;
-		margin-left: auto;
-		padding: 0 12px;
-		height: 34px;
-		border-radius: 10px;
+		flex-wrap: wrap;
+	}
+	.gpill {
+		display: inline-flex;
+		align-items: center;
+		gap: 10px;
+		height: 50px;
+		padding: 0 18px;
+		border-radius: 18px;
 		background: var(--surface);
 		border: 1px solid var(--border);
-		font-size: 12px;
-		color: var(--muted);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
+		color: var(--text);
+		font-size: 13.5px;
 		white-space: nowrap;
+		box-shadow: var(--shadow-1);
 	}
-	.shift b {
-		color: var(--text);
-	}
-	.clock {
-		color: var(--text);
+	.gpill b {
 		font-weight: 600;
 	}
-	.sep {
-		width: 1px;
-		height: 14px;
-		background: var(--border-strong);
+	.site {
+		transition: background 160ms;
 	}
-	.tools {
-		display: flex;
-		align-items: center;
-		gap: 6px;
+	.site:hover {
+		background: var(--surface-solid);
 	}
-	.search {
-		display: flex;
-		align-items: center;
-		gap: 8px;
-		height: 34px;
-		padding: 0 8px 0 11px;
-		width: 290px;
-		border-radius: 10px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		color: var(--faint);
-		font-size: 12.5px;
+	.site :global(.chev) {
+		transform: rotate(90deg);
+		margin-left: 10px;
+		opacity: 0.6;
 	}
-	.search span {
-		flex: 1;
-		text-align: left;
-		overflow: hidden;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-	}
-	.search:hover {
-		border-color: var(--border-strong);
-	}
-	.bell {
+	.site-pick {
 		position: relative;
 	}
-	.ndot {
+	.menu {
 		position: absolute;
-		top: 2px;
-		right: 1px;
-		min-width: 16px;
-		height: 16px;
-		border-radius: 99px;
-		padding: 0 4px;
-		background: var(--alert);
-		color: #fff;
-		font-size: 9.5px;
-		font-weight: 700;
-		display: grid;
-		place-items: center;
-		border: 2px solid var(--bg);
+		top: calc(100% + 8px);
+		left: 0;
+		right: 0;
+		min-width: 320px;
+		padding: 8px;
+		border-radius: 20px;
+		background: var(--surface-glass);
+		border: 1px solid var(--border);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
+		box-shadow: var(--shadow-3);
+		z-index: 80;
 	}
-	.avatar {
-		width: 34px;
-		height: 34px;
-		border-radius: 50%;
-		display: grid;
-		place-items: center;
+	.menu a {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 10px;
+		padding: 10px 12px;
+		border-radius: 14px;
+		font-size: 13px;
+		color: var(--text);
+	}
+	.menu a:hover,
+	.menu a.sel {
+		background: var(--surface-3);
+	}
+	.menu a span:first-child {
+		display: flex;
+		flex-direction: column;
+	}
+	.menu small {
+		color: var(--muted);
 		font-size: 11.5px;
-		font-weight: 700;
-		color: #fff;
-		background: linear-gradient(135deg, #2a6fe0, #6d55c9);
+	}
+	.menu .st {
+		font-size: 11px;
+		font-weight: 600;
+		padding: 3px 9px;
+		border-radius: 99px;
+		background: var(--surface-3);
+	}
+	.menu .st.live {
+		background: var(--lemon);
+		color: var(--ink);
+	}
+	.crew {
+		padding: 4px 9px;
+		border-radius: 10px;
+		background: var(--surface-3);
+		font-size: 12px;
+		font-weight: 600;
 	}
 	main {
 		flex: 1;
-		padding: 22px clamp(16px, 2.4vw, 32px) 32px;
 		outline: none;
-		max-width: 1720px;
 		width: 100%;
-		margin: 0 auto;
+		max-width: 1680px;
 	}
 	.foot {
 		display: flex;
 		justify-content: space-between;
 		gap: 16px;
 		flex-wrap: wrap;
-		padding: 14px clamp(16px, 2.4vw, 32px) 20px;
+		padding: 28px 0 22px;
 		font-size: 11.5px;
 		color: var(--faint);
 	}
@@ -511,63 +405,71 @@
 		background: var(--scrim);
 		z-index: 55;
 	}
-	@media (max-width: 1400px) {
-		.shift span:not(.clock):not(.sep):last-child,
-		.shift .sep:nth-of-type(2) {
-			display: none;
+	@media (max-height: 820px) {
+		.rail {
+			padding-top: 20px;
+			gap: 14px;
 		}
-		.search {
-			width: 220px;
+		nav {
+			gap: 2px;
+		}
+		.ri {
+			height: 42px;
+			width: 44px;
 		}
 	}
-	@media (max-width: 1100px) {
+	@media (max-width: 1280px) {
+		.site .lbl {
+			max-width: 220px;
+			overflow: hidden;
+			text-overflow: ellipsis;
+		}
+	}
+	@media (max-width: 1050px) {
 		.shift {
 			display: none;
 		}
-		.tools {
-			margin-left: auto;
-		}
 	}
 	@media (max-width: 860px) {
-		.shell,
-		.shell.collapsed {
+		.shell {
 			grid-template-columns: 1fr;
 		}
-		.side {
+		.main-col {
+			padding: 0 16px;
+		}
+		.rail {
 			position: fixed;
 			left: 0;
 			top: 0;
-			width: 264px;
+			width: 92px;
+			background: var(--surface-glass);
+			backdrop-filter: var(--blur);
+			-webkit-backdrop-filter: var(--blur);
+			border-right: 1px solid var(--border);
 			transform: translateX(-100%);
 			transition: transform 300ms var(--ease-expo);
 		}
-		.side.open {
+		.rail.open {
 			transform: none;
-		}
-		.collapsed .side .word,
-		.collapsed .side .tenant-text,
-		.collapsed .side .nl,
-		.collapsed .side .group,
-		.collapsed .side .badge {
-			display: revert;
-		}
-		.collapse {
-			display: none;
 		}
 		.burger {
 			display: inline-grid;
 		}
-		.crumbs .eyebrow {
+		.head {
+			gap: 12px;
+			padding: 18px 0;
+		}
+		.title {
+			font-size: 34px;
+		}
+		.site .lbl {
 			display: none;
 		}
-		.search {
-			width: 34px;
-			padding: 0;
-			justify-content: center;
+		.site :global(.chev) {
+			margin-left: 0;
 		}
-		.search span,
-		.search kbd {
-			display: none;
+		.controls {
+			width: 100%;
 		}
 	}
 </style>

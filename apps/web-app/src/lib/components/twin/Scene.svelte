@@ -176,6 +176,8 @@
 		)
 	);
 
+	const SEL = '#f5ed31'; // palette-ok — brand lemon selection highlight
+
 	function cursor(on: boolean) {
 		document.body.style.cursor = on ? 'pointer' : '';
 	}
@@ -235,10 +237,10 @@
 	{/if}
 	{#if hot}
 		<T.Mesh geometry={GEO.box} position={[cx, y + h / 2, cz]} scale={[w + 0.3, h, d + 0.3]}>
-			<T.MeshBasicMaterial color={selected === z.id ? '#3d8bff' : '#7fb2ff'} transparent opacity={selected === z.id ? 0.16 : 0.09} depthWrite={false} />
+			<T.MeshBasicMaterial color={selected === z.id ? SEL : '#ffffff'} transparent opacity={selected === z.id ? 0.16 : 0.09} depthWrite={false} />
 		</T.Mesh>
 		<T.Mesh geometry={GEO.plane} position={[cx, y + 0.08, cz]} rotation.x={-Math.PI / 2} scale={[w + 0.3, d + 0.3, 1]}>
-			<T.MeshBasicMaterial color="#3d8bff" transparent opacity={0.22} depthWrite={false} />
+			<T.MeshBasicMaterial color={SEL} transparent opacity={0.3} depthWrite={false} />
 		</T.Mesh>
 	{/if}
 	<T.Mesh
@@ -314,64 +316,62 @@
 	.pin {
 		display: flex;
 		align-items: center;
-		font: 600 10.5px/1 'Urbanist Variable', sans-serif;
+		font: 550 11px/1 'Urbanist Variable', sans-serif;
 		white-space: nowrap;
-		border-radius: 7px;
+		border-radius: 10px;
 		overflow: hidden;
-		background: #ffffffee;
-		color: #22324a;
-		border: 1px solid #d5dde8;
-		box-shadow: 0 6px 18px -8px rgba(10, 20, 40, 0.45);
+		background: rgba(255, 255, 255, 0.86);
+		color: #0d0c0b;
+		box-shadow: 0 10px 24px -12px rgba(13, 12, 11, 0.5);
+		backdrop-filter: blur(8px);
 		transition: transform 240ms cubic-bezier(0.16, 1, 0.3, 1);
 		user-select: none;
 	}
 	.pin.night {
-		background: #0d1622ee;
-		color: #d7e2f0;
-		border-color: #22324a;
+		background: rgba(26, 25, 23, 0.88);
+		color: #f3f2ee;
 	}
 	.pin.hot {
 		transform: translateY(-4px) scale(1.08);
 	}
 	.c {
-		padding: 4px 6px;
-		background: #1b2b44;
-		color: #cfe0ff;
-		font-family: 'IBM Plex Mono', monospace;
-		font-size: 9.5px;
-		letter-spacing: 0.03em;
+		padding: 5px 7px;
+		background: #0d0c0b;
+		color: #f3f2ee;
+		font-weight: 650;
+		letter-spacing: 0.02em;
 	}
 	.v {
-		padding: 4px 7px;
+		padding: 5px 8px;
 	}
-	.ok .c { background: #188a5e; color: #fff; }
-	.warn .c { background: #cc5a22; color: #fff; }
-	.alert .c { background: #cf3346; color: #fff; }
-	.accent .c { background: #1f5fd6; color: #fff; }
-	.cyan .c { background: #0f8fa3; color: #fff; }
-	.idle .c { background: #6a778a; color: #fff; }
+	.ok .c { background: var(--lemon); color: #0d0c0b; }
+	.warn .c { background: var(--peach); color: #0d0c0b; }
+	.alert .c { background: #e0444b; color: #fff; }
+	.accent .c { background: #0d0c0b; color: var(--lemon); }
+	.cyan .c { background: #1e86d8; color: #fff; }
+	.idle .c { background: #8e8a84; color: #fff; }
+	.night.accent .c { background: var(--lemon); color: #0d0c0b; }
 	.chip {
 		display: flex;
 		align-items: baseline;
 		gap: 3px;
-		padding: 2px 6px;
-		border-radius: 7px;
-		background: #ffffffee;
-		color: #22324a;
-		font: 500 10.5px/1.2 'Urbanist Variable', sans-serif;
+		padding: 3px 8px;
+		border-radius: 9px;
+		background: rgba(255, 255, 255, 0.88);
+		color: #0d0c0b;
+		font: 500 11px/1.2 'Urbanist Variable', sans-serif;
 		white-space: nowrap;
-		border: 1px solid #d5dde8;
+		box-shadow: 0 8px 18px -10px rgba(13, 12, 11, 0.5);
 	}
 	.chip b {
 		font-weight: 700;
 	}
 	.chip.night {
-		background: #0d1622ee;
-		color: #d7e2f0;
-		border-color: #22324a;
+		background: rgba(26, 25, 23, 0.9);
+		color: #f3f2ee;
 	}
 	.chip.out {
-		border-color: #ef4b5f;
-		color: #ef4b5f;
+		background: #e0444b;
+		color: #fff;
 	}
 </style>

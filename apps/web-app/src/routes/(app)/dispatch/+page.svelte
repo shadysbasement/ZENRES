@@ -2,6 +2,7 @@
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Kpi from '$lib/components/ui/Kpi.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
+	import IndiaDots from '$lib/components/ui/IndiaDots.svelte';
 	import { plant } from '$lib/flakt/store.svelte';
 	import type { Shipment } from '$lib/flakt/data';
 	import { day, inr, kg, num } from '$lib/format';
@@ -12,10 +13,6 @@
 	const nextOf = (s: Shipment['status']) => FLOW[FLOW.indexOf(s) + 1];
 
 	const CITY: Record<string, [number, number]> = { 'Greater Noida': [28.47, 77.53], Delhi: [28.61, 77.21], Noida: [28.54, 77.39], Gurugram: [28.46, 77.03], Aurangabad: [19.88, 75.34], Pune: [18.52, 73.86], 'Navi Mumbai': [19.03, 73.03], Baddi: [30.96, 76.79] };
-	// Equirectangular projection of the lat/lon box covering the routes.
-	const BOX = { lat0: 17, lat1: 32, lon0: 71.5, lon1: 79.5 };
-	const proj = ([lat, lon]: [number, number]) => [((lon - BOX.lon0) / (BOX.lon1 - BOX.lon0)) * 400, ((BOX.lat1 - lat) / (BOX.lat1 - BOX.lat0)) * 420] as const;
-	const home = proj(CITY['Greater Noida']);
 	/** Delhi-NCR drops sit on top of the plant at this scale, so they are listed instead of labelled. */
 	const NCR = new Set(['Delhi', 'Noida', 'Gurugram']);
 	let hover = $state<string | null>(null);
@@ -76,24 +73,8 @@
 	<div class="stack">
 		<div class="panel">
 			<div class="panel-head"><div><h3>Lanes from Greater Noida</h3><p>Hover a shipment to highlight its lane</p></div></div>
-			<svg viewBox="-20 -10 440 450" class="map" role="img" aria-label="Shipment lanes">
-				{#each Array.from({ length: 9 }, (_, i) => i) as i (i)}<line x1={(i * 400) / 8} y1="0" x2={(i * 400) / 8} y2="420" class="grid" />{/each}
-				{#each Array.from({ length: 9 }, (_, i) => i) as i (i)}<line x1="0" y1={(i * 420) / 8} x2="400" y2={(i * 420) / 8} class="grid" />{/each}
-				{#each plant.shipments as s (s.id)}
-					{@const p = proj(CITY[s.city] ?? CITY.Delhi)}
-					{@const mx = (home[0] + p[0]) / 2 - (p[1] - home[1]) * 0.18}
-					{@const my = (home[1] + p[1]) / 2 + (p[0] - home[0]) * 0.18}
-					<path d="M{home[0]} {home[1]} Q{mx} {my} {p[0]} {p[1]}" class="lane {s.status}" class:hl={hover === s.city} />
-				{/each}
-				{#each Object.entries(CITY) as [name, ll] (name)}
-					{@const p = proj(ll)}
-					<g class="city" class:home={name === 'Greater Noida'} class:hl={hover === name}>
-						<circle cx={p[0]} cy={p[1]} r={name === 'Greater Noida' ? 7 : 4.5} />
-						{#if !NCR.has(name)}<text x={p[0] + 9} y={p[1] + 4}>{name === 'Greater Noida' ? 'Greater Noida · NCR' : name}</text>{/if}
-					</g>
-				{/each}
-			</svg>
-			<p class="fine">NCR drops: {plant.shipments.filter((s) => NCR.has(s.city)).map((s) => `${s.city} ${s.km} km`).join(' · ') || 'none'}. Schematic projection — not to map scale.</p>
+			<IndiaDots lanes={plant.shipments.filter((x) => !NCR.has(x.city)).map((x) => ({ id: x.id, city: x.city, at: CITY[x.city] ?? CITY.Delhi, status: x.status }))} highlight={hover} height={420} />
+			<p class="fine" style="margin-top:12px">NCR drops: {plant.shipments.filter((s) => NCR.has(s.city)).map((s) => `${s.city} ${s.km} km`).join(' · ') || 'none'}. Schematic projection — not to map scale.</p>
 		</div>
 		<div class="panel">
 			<div class="panel-head"><div><h3>Assembly at site</h3><p>Field installation clips from the tour video</p></div></div>
@@ -174,58 +155,6 @@
 	.bh small {
 		color: var(--text-2);
 		font-size: 11.5px;
-	}
-	.map {
-		width: 100%;
-		height: auto;
-	}
-	.grid {
-		stroke: var(--border);
-		stroke-width: 0.6;
-	}
-	.lane {
-		fill: none;
-		stroke: var(--accent);
-		stroke-width: 1.8;
-		opacity: 0.55;
-		stroke-dasharray: 5 4;
-		transition: opacity 150ms, stroke-width 150ms;
-	}
-	.lane.in_transit,
-	.lane.loading {
-		stroke: var(--cyan);
-		opacity: 0.85;
-		animation: dash 1.2s linear infinite;
-	}
-	.lane.delivered,
-	.lane.installing {
-		stroke: var(--ok);
-		stroke-dasharray: none;
-	}
-	.lane.hl {
-		opacity: 1;
-		stroke-width: 3.2;
-	}
-	@keyframes dash {
-		to {
-			stroke-dashoffset: -18;
-		}
-	}
-	.city circle {
-		fill: var(--surface);
-		stroke: var(--accent);
-		stroke-width: 2;
-	}
-	.city.home circle {
-		fill: var(--accent);
-	}
-	.city.hl circle {
-		fill: var(--cyan);
-		stroke: var(--cyan);
-	}
-	.city text {
-		font: 600 12px var(--font-sans);
-		fill: var(--text);
 	}
 	.sites {
 		list-style: none;

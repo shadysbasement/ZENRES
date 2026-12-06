@@ -27,20 +27,20 @@
 		align-items: center;
 		gap: 10px;
 		padding: 11px 16px;
-		background: var(--surface);
-		border: 1px solid var(--border);
-		color: var(--text);
-		border-radius: 12px;
+		background: var(--ink);
+		border: 0;
+		color: #f3f2ee;
+		border-radius: 16px;
 		font-size: 13px;
 		font-weight: 500;
 		box-shadow: var(--shadow-2);
 		max-width: min(420px, calc(100vw - 44px));
 	}
 	.dot {
-		color: var(--ok);
+		color: var(--lemon);
 	}
 	.warn .dot {
-		color: var(--warn);
+		color: var(--peach);
 	}
 	.err .dot {
 		color: var(--alert);

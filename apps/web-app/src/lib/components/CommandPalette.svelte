@@ -90,9 +90,11 @@
 	}
 	.pal {
 		width: min(640px, calc(100vw - 32px));
-		background: var(--surface);
+		background: var(--surface-glass);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
 		border: 1px solid var(--border);
-		border-radius: 16px;
+		border-radius: 24px;
 		box-shadow: var(--shadow-3);
 		overflow: hidden;
 		animation: pop 220ms var(--ease-expo);

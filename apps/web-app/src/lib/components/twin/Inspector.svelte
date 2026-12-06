@@ -118,9 +118,11 @@
 		width: min(380px, calc(100% - 24px));
 		display: flex;
 		flex-direction: column;
-		background: var(--surface);
+		background: var(--surface-glass);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
 		border: 1px solid var(--border);
-		border-radius: 16px;
+		border-radius: 24px;
 		box-shadow: var(--shadow-3);
 		z-index: 60;
 		overflow: hidden;

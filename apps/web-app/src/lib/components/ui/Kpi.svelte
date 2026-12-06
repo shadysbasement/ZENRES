@@ -21,86 +21,110 @@
 <svelte:element this={href ? 'a' : 'div'} {href} class="kpi panel rise {tone}" style="--i:{i}">
 	<div class="head">
 		<span class="lbl">{label}</span>
-		{#if icon}<span class="ic"><Icon name={icon} size={15} /></span>{/if}
+		{#if icon}<span class="ic"><Icon name={icon} size={16} /></span>{/if}
 	</div>
-	<div class="val"><span class="num">{value}</span>{#if unit}<small>{unit}</small>{/if}</div>
+	<div class="val"><span class="num display">{value}</span>{#if unit}<small>{unit}</small>{/if}</div>
 	<div class="foot">
 		{#if delta}<span class="delta t-{deltaTone}">{delta}</span>{/if}
 		{@render children?.()}
-		{#if spark?.length}<span class="sp"><Spark values={spark} tone={tone} /></span>{/if}
+		{#if spark?.length}<span class="sp"><Spark values={spark} tone={tone === 'accent' ? 'ink' : tone} height={28} /></span>{/if}
 	</div>
 </svelte:element>
 
 <style>
 	.kpi {
+		position: relative;
 		display: flex;
 		flex-direction: column;
-		gap: 8px;
-		padding: 16px 18px;
-		transition: transform 200ms var(--ease-out), border-color 200ms, box-shadow 200ms;
+		gap: 10px;
+		padding: 20px 22px;
+		transition:
+			transform 220ms var(--ease-out),
+			box-shadow 220ms;
 	}
 	a.kpi:hover {
-		transform: translateY(-2px);
-		border-color: var(--border-strong);
+		transform: translateY(-3px);
 		box-shadow: var(--shadow-2);
+	}
+	.kpi::before {
+		content: '';
+		position: absolute;
+		left: 22px;
+		top: 0;
+		width: 34px;
+		height: 3px;
+		border-radius: 0 0 3px 3px;
+		background: var(--text);
+		opacity: 0.85;
+	}
+	.warn::before,
+	.alert::before {
+		background: var(--peach);
+	}
+	.ok::before,
+	.cyan::before {
+		background: var(--lemon);
+	}
+	.alert::before {
+		background: var(--alert);
 	}
 	.head {
 		display: flex;
 		align-items: center;
 		justify-content: space-between;
+		gap: 8px;
 	}
 	.lbl {
-		font-size: 12px;
-		font-weight: 600;
-		color: var(--muted);
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text);
 	}
 	.ic {
-		width: 28px;
-		height: 28px;
-		border-radius: 8px;
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
 		display: grid;
 		place-items: center;
-		background: var(--accent-soft);
-		color: var(--accent);
+		background: var(--surface-3);
+		color: var(--text);
+		flex: none;
 	}
-	.ok .ic { background: var(--ok-soft); color: var(--ok); }
-	.warn .ic { background: var(--warn-soft); color: var(--warn); }
-	.alert .ic { background: var(--alert-soft); color: var(--alert); }
-	.cyan .ic { background: var(--cyan-soft); color: var(--cyan); }
-	.violet .ic { background: var(--violet-soft); color: var(--violet); }
+	.alert .ic {
+		background: var(--alert);
+		color: #fff;
+	}
+	.warn .ic {
+		background: var(--peach);
+		color: var(--ink);
+	}
 	.val {
 		display: flex;
 		align-items: baseline;
-		gap: 5px;
-		color: var(--text);
+		gap: 6px;
 	}
 	.val .num {
-		font-size: 28px;
-		font-weight: 650;
-		letter-spacing: -0.03em;
-		line-height: 1;
+		font-size: 44px;
 	}
 	.val small {
-		font-size: 13px;
+		font-size: 14px;
 		color: var(--muted);
-		font-weight: 500;
 	}
 	.foot {
 		display: flex;
 		align-items: center;
 		gap: 8px;
 		min-height: 22px;
-		font-size: 11.5px;
+		font-size: 12px;
 		color: var(--muted);
 	}
 	.delta {
-		font-weight: 600;
+		font-weight: 500;
 	}
 	.t-muted {
 		color: var(--muted);
 	}
 	.sp {
 		margin-left: auto;
-		width: 84px;
+		width: 96px;
 	}
 </style>

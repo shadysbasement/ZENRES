@@ -19,12 +19,14 @@
 </svg>
 
 <style>
-	.spark { display: block; overflow: visible; --c: var(--accent); }
+	.spark { display: block; overflow: visible; --c: var(--text); }
+	.ink { --c: var(--text); }
+	.accent { --c: var(--text); }
 	.ok { --c: var(--ok); }
-	.warn { --c: var(--warn); }
+	.warn { --c: var(--peach); }
 	.alert { --c: var(--alert); }
-	.cyan { --c: var(--cyan); }
+	.cyan { --c: var(--blue); }
 	.violet { --c: var(--violet); }
 	.line { fill: none; stroke: var(--c); stroke-width: 1.6; stroke-linejoin: round; stroke-linecap: round; }
-	.area { fill: var(--c); opacity: 0.1; }
+	.area { fill: var(--c); opacity: 0.08; }
 </style>

@@ -242,6 +242,9 @@
 		gap: 2px;
 		align-items: center;
 	}
+	.tg {
+		margin-left: auto;
+	}
 	.compact .tg {
 		margin-left: auto;
 		gap: 6px;

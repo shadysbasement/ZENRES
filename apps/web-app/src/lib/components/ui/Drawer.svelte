@@ -75,10 +75,12 @@
 		width: min(var(--w), calc(100vw - 16px));
 		display: flex;
 		flex-direction: column;
-		background: var(--surface);
+		background: var(--surface-glass);
 		border: 1px solid var(--border);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
 		color: var(--text-2);
-		border-radius: 18px;
+		border-radius: 28px;
 		box-shadow: var(--shadow-3);
 		transform: translateX(calc(100% + 24px));
 		transition: transform 650ms var(--ease-expo);
@@ -96,7 +98,9 @@
 	}
 	h2 {
 		margin-top: 4px;
-		font-size: 1.15rem;
+		font-size: 1.5rem;
+		font-weight: 400;
+		letter-spacing: -0.03em;
 	}
 	.x {
 		width: 32px;

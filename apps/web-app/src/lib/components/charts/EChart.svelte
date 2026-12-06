@@ -19,22 +19,22 @@
 		const muted = css('--muted');
 		const grid = css('--chart-grid');
 		return {
-			color: [css('--accent'), css('--cyan'), css('--violet'), css('--warn'), css('--ok'), css('--alert'), css('--faint')],
+			color: [css('--text'), css('--peach'), css('--blue'), css('--lemon'), css('--ok'), css('--violet'), css('--faint')],
 			backgroundColor: 'transparent',
-			textStyle: { fontFamily: 'Urbanist Variable, sans-serif', color: muted },
+			textStyle: { fontFamily: 'Urbanist Variable, sans-serif', color: muted, fontSize: 11.5 },
 			grid: { left: 6, right: 10, top: 28, bottom: 4, containLabel: true },
 			categoryAxis: { axisLine: { lineStyle: { color: grid } }, axisTick: { show: false }, axisLabel: { color: muted, fontSize: 10.5 }, splitLine: { show: false } },
-			valueAxis: { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: muted, fontSize: 10.5 }, splitLine: { lineStyle: { color: grid } } },
+			valueAxis: { axisLine: { show: false }, axisTick: { show: false }, axisLabel: { color: muted, fontSize: 10.5 }, splitLine: { lineStyle: { color: grid, type: 'dashed' } } },
 			timeAxis: { axisLine: { lineStyle: { color: grid } }, axisLabel: { color: muted, fontSize: 10.5 }, splitLine: { show: false } },
 			tooltip: {
-				backgroundColor: css('--surface'),
+				backgroundColor: css('--surface-solid'),
 				borderColor: css('--border'),
 				borderWidth: 1,
 				padding: [8, 12],
 				textStyle: { color: css('--text'), fontSize: 12 },
-				extraCssText: 'border-radius:10px;box-shadow:0 10px 30px rgba(0,0,0,.18);'
+				extraCssText: 'border-radius:14px;box-shadow:0 18px 40px -16px rgba(0,0,0,.35);'
 			},
-			legend: { textStyle: { color: muted, fontSize: 11 }, icon: 'roundRect', itemWidth: 10, itemHeight: 4, top: 0, right: 0 }
+			legend: { textStyle: { color: muted, fontSize: 11.5 }, icon: 'circle', itemWidth: 8, itemHeight: 8, top: 0, right: 0 }
 		};
 	}
 

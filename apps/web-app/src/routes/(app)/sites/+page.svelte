@@ -69,7 +69,7 @@
 		color: var(--muted);
 	}
 	.site.live {
-		border-top: 3px solid var(--ok);
+		border-top: 4px solid var(--lemon);
 	}
 	.site h3 {
 		font-size: 18px;

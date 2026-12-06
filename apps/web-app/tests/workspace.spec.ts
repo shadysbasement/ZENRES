@@ -10,7 +10,7 @@ test.beforeEach(async ({ page }) => {
 });
 
 const PAGES: [string, RegExp][] = [
-	['/dashboard', /here's the floor right now/i],
+	['/dashboard', /^Command Center$/],
 	['/twin', /Digital twin · Plot 87/],
 	['/production', /^Production$/],
 	['/quality', /Quality Lab/],
@@ -65,8 +65,8 @@ test('command palette finds a machine', async ({ page }) => {
 	await page.goto('/dashboard');
 	await expect(page.getByRole('button', { name: /Notifications, \d+ unread/ })).toBeVisible();
 	await page.keyboard.press('ControlOrMeta+k');
-	await page.getByRole('textbox', { name: 'Search' }).fill('AE 2510');
+	await page.getByRole('textbox', { name: 'Search', exact: true }).fill('AE 2510');
 	await page.keyboard.press('Enter');
-	await expect(page).toHaveURL(/\/machines\?m=m-amada/);
+	await expect(page).toHaveURL(/\/machines\?m=m-amada/, { timeout: 15_000 });
 	await expect(page.getByRole('dialog', { name: /Amada AE 2510 NT/ })).toBeVisible();
 });

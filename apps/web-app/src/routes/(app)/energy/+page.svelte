@@ -194,7 +194,7 @@
 		display: flex;
 		flex-direction: column;
 		gap: 10px;
-		border-top: 3px solid var(--accent);
+		border-top: 4px solid var(--lemon);
 		transition: transform 160ms, box-shadow 160ms;
 	}
 	.layer:hover {
@@ -202,13 +202,13 @@
 		box-shadow: var(--shadow-2);
 	}
 	.layer.violet {
-		border-top-color: var(--violet);
+		border-top-color: var(--peach);
 	}
 	.layer.cyan {
-		border-top-color: var(--cyan);
+		border-top-color: var(--text);
 	}
 	.layer.on {
-		outline: 2px solid var(--accent);
+		outline: 2px solid var(--text);
 	}
 	.layer h3 {
 		font-size: 14px;

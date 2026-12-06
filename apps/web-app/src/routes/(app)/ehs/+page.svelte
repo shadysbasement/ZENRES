@@ -161,7 +161,9 @@
 		align-items: center;
 		gap: 24px;
 		flex-wrap: wrap;
-		background: linear-gradient(120deg, var(--ok-soft), var(--surface) 60%);
+		background: var(--lemon);
+		border: 0;
+		color: var(--ink);
 	}
 	.days {
 		display: flex;
@@ -169,13 +171,17 @@
 		gap: 4px;
 	}
 	.days strong {
-		font-size: 64px;
+		font-size: 84px;
+		font-weight: 300;
 		line-height: 1;
-		color: var(--ok);
-		letter-spacing: -0.04em;
+		color: var(--ink);
+		letter-spacing: -0.05em;
+	}
+	.days .eyebrow {
+		color: rgba(13, 12, 11, 0.7);
 	}
 	.days small {
-		color: var(--muted);
+		color: rgba(13, 12, 11, 0.7);
 		font-size: 12.5px;
 	}
 	.hk {
@@ -187,18 +193,17 @@
 		display: flex;
 		flex-direction: column;
 		padding: 12px 14px;
-		border-radius: 12px;
-		background: var(--surface);
-		border: 1px solid var(--border);
+		border-radius: 18px;
+		background: rgba(255, 255, 255, 0.4);
 	}
 	.hk span {
-		font-size: 24px;
-		font-weight: 650;
-		color: var(--text);
+		font-size: 30px;
+		font-weight: 300;
+		color: var(--ink);
 	}
 	.hk small {
 		font-size: 11.5px;
-		color: var(--muted);
+		color: rgba(13, 12, 11, 0.7);
 	}
 	.inc {
 		list-style: none;

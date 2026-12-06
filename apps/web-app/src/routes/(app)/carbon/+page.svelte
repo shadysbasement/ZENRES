@@ -277,8 +277,8 @@
 		gap: 8px;
 		padding: 8px 10px;
 		border-radius: 10px;
-		background: var(--ok-soft);
-		color: var(--ok);
+		background: var(--lemon);
+		color: var(--ink);
 		font-weight: 600;
 		font-size: 13px;
 	}

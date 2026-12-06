@@ -169,15 +169,16 @@
 		flex-direction: column;
 		padding: 18px;
 		border-radius: 14px;
-		background: linear-gradient(135deg, var(--ok-soft), var(--cyan-soft));
+		background: linear-gradient(135deg, var(--lemon), var(--peach));
 	}
 	.big b {
-		font-size: 30px;
-		color: var(--text);
+		font-size: 38px;
+		font-weight: 300;
+		color: var(--ink);
 		letter-spacing: -0.02em;
 	}
 	.big small {
-		color: var(--text-2);
+		color: rgba(13, 12, 11, 0.7);
 		font-size: 12px;
 	}
 	.parts {

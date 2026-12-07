@@ -99,6 +99,9 @@
 		legal_terms_required: 'Please accept the current terms and acknowledge the privacy notice.',
 		legal_signup_requires_email: 'Create your account with email so your legal choices can be recorded.',
 		not_proton: 'This domain does not appear to be hosted by Proton.',
+		oauth_state: 'That sign-in took too long or was opened in another tab. Please try again.',
+		oauth_failed: 'We could not finish signing you in with that account. Please try again.',
+		link_expired: 'That request expired. Please continue with Google again.',
 		network: 'Network error. Check your connection and retry.'
 	};
 
@@ -147,6 +150,48 @@
 		error = r.error === 'email_send_failed' && mode === 'signup'
 			? `We could not send the verification email. Your account may already exist; try signing in after email service is restored or contact ${SUPPORT_EMAIL}.`
 			: errors[r.error] ?? 'Something went wrong. Please try again.';
+	}
+
+	// An OAuth login whose email already has a password account lands here as /login?link=…&provider=…
+	// and must be confirmed with that account's password before the two are connected.
+	const linkToken = page.url.searchParams.get('link');
+	const linkProvider = page.url.searchParams.get('provider') === 'apple' ? 'Apple' : 'Google';
+	let linking = $state(linkToken !== null);
+	let linkPassword = $state('');
+	let linkDead = $state(false);
+	const urlError = page.url.searchParams.get('error');
+
+	function stopLinking() {
+		linking = false;
+		linkPassword = '';
+		error = '';
+		history.replaceState(null, '', '/login' + (next ? `?next=${encodeURIComponent(next)}` : ''));
+	}
+
+	async function confirmLink(e: SubmitEvent) {
+		e.preventDefault();
+		error = '';
+		busy = true;
+		const r = await api<{ redirect?: string; mfa_required?: boolean }>('link/confirm', { link_token: linkToken, password: linkPassword });
+		busy = false;
+		if (r.ok) {
+			const dest = r.data.redirect ?? '';
+			if (r.data.mfa_required) {
+				const h = new URLSearchParams(dest.includes('#') ? dest.slice(dest.indexOf('#') + 1) : '');
+				const ch = h.get('challenge');
+				if (ch) {
+					linking = false;
+					mfa = { challenge: ch, methods: ['totp', 'email', 'backup'], purpose: 'login' };
+					return;
+				}
+			}
+			if (next && dest.endsWith('/dashboard')) goto(next);
+			else window.location.assign(dest || `${APP_URL}/dashboard?mode=${resolvedMode}`);
+			return;
+		}
+		linkPassword = '';
+		if (r.error === 'link_expired') linkDead = true;
+		error = errors[r.error] ?? 'Something went wrong. Please try again.';
 	}
 
 	function protonDomainOk(addr: string) {
@@ -233,6 +278,27 @@
 			}}
 		/>
 	{/key}
+{:else if linking}
+	<form class="link-panel" onsubmit={confirmLink}>
+		<div class="pp-head">
+			<span class="eyebrow">Connect {linkProvider}</span>
+			<span class="pp-sub">You already have a ZENRES account with this email. Enter its password once to connect {linkProvider}. After that, {linkProvider} signs you straight in.</span>
+		</div>
+		{#if linkDead}
+			<a class="btn btn-dark" href="/api/auth/oauth/{linkProvider.toLowerCase()}/start{next ? `?next=${encodeURIComponent(next)}` : ''}">Continue with {linkProvider} again <span class="arrow">→</span></a>
+		{:else}
+			<label class="field">
+				<span class="label">Password</span>
+				<input class="input" type="password" bind:value={linkPassword} autocomplete="current-password" required />
+			</label>
+			<button class="btn btn-dark" type="submit" disabled={busy || !linkPassword}>{busy ? 'Connecting…' : `Connect ${linkProvider}`}</button>
+		{/if}
+		{#if error}<p class="err" role="alert">{error}</p>{/if}
+		<p class="link-foot">
+			<a class="link-u" href="/auth/verify-email?purpose=password_reset">Forgot your password?</a>
+			<button type="button" class="linkish" onclick={stopLinking}>Sign in another way</button>
+		</p>
+	</form>
 {:else if sent}
 	<div class="sent">
 		<div class="env" aria-hidden="true">
@@ -256,7 +322,7 @@
 		{:else if prov.reachable && !prov.email_delivery}
 		<p class="signup-note" role="status">Email sign-in codes are temporarily unavailable. {#if prov.passkeys}Passkey sign-in still works if you have one. {/if}Need help? <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
 	{/if}
-	{#if page.url.searchParams.get('error') === 'legal_signup_requires_email'}<p class="err" role="alert">{errors.legal_signup_requires_email}</p>{/if}
+	{#if urlError && ['legal_signup_requires_email', 'oauth_state', 'oauth_failed'].includes(urlError) && !error}<p class="err" role="alert">{errors[urlError]}</p>{/if}
 	{#if mode === 'signup' && legalPublished}<p class="signup-note">For now, create a new account with work email. Other sign-in methods remain available for existing accounts.</p>{/if}
 	{#if mode !== 'signup' || !legalPublished}
 	<div class="providers" role="group" aria-label="Continue with">
@@ -474,6 +540,28 @@
 			opacity: 0;
 			transform: translateY(-8px);
 		}
+	}
+	.link-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 16px;
+		padding: 18px;
+		border: 1px solid var(--border-hairline);
+		border-radius: var(--radius-md);
+		animation: open 600ms var(--ease-expo);
+	}
+	.link-foot {
+		display: flex;
+		justify-content: space-between;
+		gap: 12px;
+		font-size: var(--fs-xs);
+		color: var(--ink-muted);
+	}
+	.linkish {
+		font: inherit;
+		color: inherit;
+		text-decoration: underline;
+		text-underline-offset: 3px;
 	}
 	.pp-head {
 		display: flex;

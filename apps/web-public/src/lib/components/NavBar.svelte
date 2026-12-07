@@ -118,7 +118,7 @@
 			</div>
 			<a href="/login" class="signin link-u">Sign In</a>
 			<span use:magnetic={0.22}>
-				<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-sm">Start Free Workspace <span class="arrow">→</span></a>
+				<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-sm">Create an account <span class="arrow">→</span></a>
 			</span>
 			<button class="burger" aria-label={ui.menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={ui.menuOpen} onclick={toggleMenu}>
 				<span></span><span></span>
@@ -143,7 +143,7 @@
 		</div>
 		<div class="sheet-actions">
 			<a href="/login" class="btn btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Sign In</a>
-			<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Start Free Workspace</a>
+			<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Create an account</a>
 		</div>
 	</div>
 </div>

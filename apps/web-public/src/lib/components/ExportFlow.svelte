@@ -10,8 +10,8 @@
 		{ n: '02', name: 'Production', title: 'Approved once.', accent: 'Tracked to the day.', body: 'Prototypes are checked against the buyer’s CAD, every finish is logged, and the Time & Action plan flags a slipping milestone while there is still buffer to absorb it.', points: ['Prototype vs CAD sign-off', 'Finish & job-worker log', 'T&A with delay alerts'] },
 		{ n: '03', name: 'Quality', title: 'Three inspections.', accent: 'Zero surprises.', body: 'Inline, midline and final inspections — plus accredited drop tests — are scheduled from the T&A, stamped when they pass and attached to the order for the buyer.', points: ['Inline · midline · final', 'AQL sampling records', 'Lab & drop-test reports'] },
 		{ n: '04', name: 'Compliance', title: 'Audit-ready.', accent: 'Always.', body: 'Sedex, environmental clearance, IEC, RCMC, AD code, LUT, ISPM-15 and ECGC live in one vault. Renewals are drafted weeks before anything lapses.', points: ['One certificate vault', 'Renewals drafted early', 'Buyer audit packs'] },
-		{ n: '05', name: 'Shipping', title: 'Paperwork that', accent: 'files itself.', body: 'One purchase order generates the invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — tracked from factory gate to LEO to on board.', points: ['Docs drafted from the PO', 'ICEGATE shipping bill & LEO', 'Checkpoint tracking to vessel'] },
-		{ n: '06', name: 'Payment', title: 'Get paid.', accent: 'Close the loop.', body: 'The original B/L stays with you until funds land. Then e-BRC, RoDTEP and drawback are filed, GST is reconciled and the cycle closes on its own.', points: ['B/L held until paid', 'e-BRC, RoDTEP, drawback', 'Realisation tracking'] }
+		{ n: '05', name: 'Shipping', title: 'Export paperwork,', accent: 'from one order.', body: 'Designed so one purchase order drafts the invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — with milestones tracked from factory gate to vessel.', points: ['Docs drafted from the PO', 'ICEGATE workflow roadmap', 'Checkpoint tracking to vessel'] },
+		{ n: '06', name: 'Payment', title: 'Get paid.', accent: 'Close the loop.', body: 'Planned tracking for original B/L release against funds received, followed by e-BRC, RoDTEP, drawback and GST reconciliation.', points: ['B/L held until paid', 'e-BRC, RoDTEP, drawback', 'Realisation tracking'] }
 	];
 
 	let active = $state(0);
@@ -29,7 +29,7 @@
 	});
 </script>
 
-<section class="flow container-wide" aria-label="Six automated export stages">
+<section class="flow container-wide" aria-label="Six planned export stages">
 	<aside class="index">
 		<span class="eyebrow"><span class="idx">03</span> — Stage by stage</span>
 		<ol role="list" aria-hidden="true">
@@ -38,7 +38,7 @@
 			{/each}
 		</ol>
 		<div class="meter"><span style="transform:scaleY({(active + 1) / STAGES.length})"></span></div>
-		<a class="avail" href="/features">Rolling out in stages — see what’s live today →</a>
+		<a class="avail" href="/features">Product roadmap — see what’s interactive or live today →</a>
 	</aside>
 
 	<div class="panels">

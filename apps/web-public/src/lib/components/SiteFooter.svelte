@@ -10,7 +10,7 @@
 	const domestic = $derived(ui.mode === 'domestic');
 	const columns = $derived([
 		{ title: domestic ? 'Manufacturing OS' : 'Export OS', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
-		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Free carrier onboarding', '/signup?role=transporter']] },
+		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Carrier onboarding (preview)', '/signup?role=transporter']] },
 		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
 		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
 	]);
@@ -37,10 +37,10 @@
 				<polygon points="2.5,2.5 76,2.5 2.5,76" fill="#f5f5f6" stroke="#f5f5f6" stroke-width="5" stroke-linejoin="round" />
 				<polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="5" stroke-linejoin="round" />
 			</svg></span>
-			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">Automated.</span></h2>
+			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">In one flow.</span></h2>
 			<div class="cta-actions on-dark">
-				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
-				<a href="/pricing" class="btn btn-outline btn-lg">Compare plans</a>
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Create an account <span class="arrow">→</span></a></span>
+				<a href="/pricing" class="btn btn-outline btn-lg">Compare proposed plans</a>
 			</div>
 		</div>
 	</section>

@@ -470,7 +470,8 @@ export function createTeamMap(host, hooks) {
     // For teammate runs: default to Team msgs (agent.msg), with optional Chat/Output view.
     const showChatMode = n.kind === 'agent' && isMine && drawerTab === 'chat';
     const conn = hooks.getConn?.() ?? 'connected';
-    const isLocal = !!(runId && hooks.isLocal(runId));
+    const localRun = runId ? (hooks.getLocalRun ? hooks.getLocalRun(runId) : (hooks.isLocal?.(runId) ? r : null)) : null;
+    const isLocal = !!localRun;
     const updateNeeded = !!(hooks.isFollowupUpdateNeeded?.());
     const events = runId ? (hooks.getRunEvents?.(runId) || []) : [];
 
@@ -492,6 +493,7 @@ export function createTeamMap(host, hooks) {
         events,
         isMine,
         isLocal,
+        localRun,
         conn,
         updateNeeded,
         agents: agentsList,
@@ -564,6 +566,7 @@ export function createTeamMap(host, hooks) {
         events,
         isMine,
         isLocal,
+        localRun,
         conn,
         updateNeeded,
         agents: agentsList,

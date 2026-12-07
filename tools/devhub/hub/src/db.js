@@ -42,7 +42,8 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, project TEXT NOT NULL, user TEXT NOT NULL,
       agent TEXT NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, branch TEXT,
-      started INTEGER NOT NULL, ended INTEGER, touched TEXT NOT NULL DEFAULT '[]', summary TEXT);
+      started INTEGER NOT NULL, ended INTEGER, touched TEXT NOT NULL DEFAULT '[]', summary TEXT,
+      parent TEXT, turns INTEGER NOT NULL DEFAULT 0);
     CREATE TABLE IF NOT EXISTS approvals (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, run_id TEXT, requested_by TEXT NOT NULL,
       kind TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'pending',
@@ -65,6 +66,9 @@ export function openDb(file) {
   if (!db.prepare('PRAGMA table_info(deploys)').all().some((c) => c.name === 'by_user')) {
     db.exec('ALTER TABLE deploys ADD COLUMN by_user TEXT');
   }
+  const runColumns = db.prepare('PRAGMA table_info(runs)').all().map((c) => c.name);
+  if (!runColumns.includes('parent')) db.exec('ALTER TABLE runs ADD COLUMN parent TEXT');
+  if (!runColumns.includes('turns')) db.exec('ALTER TABLE runs ADD COLUMN turns INTEGER NOT NULL DEFAULT 0');
   return db;
 }
 

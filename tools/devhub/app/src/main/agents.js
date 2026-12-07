@@ -11,7 +11,7 @@ const BUILTIN = {
   claude: {
     label: 'Claude Code', command: 'claude',
     // Under our filesystem sandbox, commands can only write inside the run's worktree.
-    args: ({ prompt, policy, sandboxed }) => ['-p', prompt, '--output-format', 'stream-json', '--verbose',
+    args: ({ prompt, policy, sandboxed, resume }) => ['-p', prompt, ...(resume ? ['--resume', resume] : []), '--output-format', 'stream-json', '--verbose',
       '--permission-mode', policy.allowCommands && sandboxed ? 'bypassPermissions' : 'acceptEdits',
       ...(policy.allowCommands ? [] : ['--disallowedTools', 'Bash'])],
     stateDirs: ['.claude', '.claude.json', '.config/claude'],
@@ -20,13 +20,15 @@ const BUILTIN = {
   codex: {
     label: 'Codex', command: 'codex',
     // Codex sandboxes itself (writes limited to the worktree); nesting it inside bubblewrap breaks that sandbox.
-    args: ({ prompt }) => ['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', prompt],
+    args: ({ prompt, resume }) => resume
+      ? ['exec', 'resume', '--json', resume, prompt]
+      : ['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', prompt],
     stateDirs: ['.codex'],
     ownSandbox: true,
   },
   agy: {
     label: 'Antigravity', command: 'agy',
-    args: ({ prompt, policy, sandboxed }) => ['-p', prompt, '--output-format', 'stream-json',
+    args: ({ prompt, policy, sandboxed, resume }) => ['-p', prompt, ...(resume ? ['--conversation', resume] : []), '--output-format', 'stream-json',
       '--mode', 'accept-edits', ...(policy.allowCommands && sandboxed ? ['--dangerously-skip-permissions'] : [])],
     stateDirs: ['.gemini', '.antigravity', '.config/antigravity', '.config/Antigravity'],
     ownSandbox: false,
@@ -48,16 +50,29 @@ function realCommand(cmd) {
 
 // Built-ins plus the user's own: {id,label,command,args:[...'{prompt}'...],ownSandbox?,stateDirs?}
 function listAgents(custom = []) {
-  const out = Object.entries(BUILTIN).map(([id, a]) => ({ id, label: a.label, command: a.command, builtin: true, installed: !!which(a.command) }));
+  const out = Object.entries(BUILTIN).map(([id, a]) => { const c = custom.find((x) => x.id === id && x.command); return { id, label: c?.label || a.label, command: c?.command || a.command, builtin: !c, installed: !!which(c?.command || a.command) }; });
   for (const c of custom) if (c?.id && c?.command && !BUILTIN[c.id]) out.push({ id: c.id, label: c.label || c.id, command: c.command, builtin: false, installed: !!which(c.command) });
   return out;
 }
 function resolveAgent(id, custom = []) {
+  const override = custom.find((x) => x.id === id && x.command && BUILTIN[id]);
+  if (override) return { id, label: override.label || BUILTIN[id].label, command: override.command, ownSandbox: !!override.ownSandbox,
+    stateDirs: override.stateDirs || [], args: ({ prompt, resume }) => (override.args || ['{prompt}']).map((a) => String(a).replaceAll('{prompt}', prompt)).concat(resume ? ['--resume', resume] : []) };
   if (BUILTIN[id]) return { id, ...BUILTIN[id] };
   const c = custom.find((x) => x.id === id);
   if (!c) throw new Error(`Unknown agent "${id}"`);
   return { id, label: c.label || id, command: c.command, ownSandbox: !!c.ownSandbox, stateDirs: c.stateDirs || [],
-    args: ({ prompt }) => (c.args || ['{prompt}']).map((a) => String(a).replaceAll('{prompt}', prompt)) };
+    args: ({ prompt, resume }) => (c.args || ['{prompt}']).map((a) => String(a).replaceAll('{prompt}', prompt)).concat(resume ? ['--resume', resume] : []) };
+}
+
+function sessionId(line) {
+  try {
+    const m = JSON.parse(line);
+    if (m.type === 'system' && m.session_id) return m.session_id;
+    if (m.type === 'thread.started') return m.thread_id || null;
+    if (m.event === 'init') return m.conversation_id || null;
+  } catch {}
+  return null;
 }
 
 // bubblewrap: the whole system read-only, the run's worktree and the repo's .git writable,
@@ -153,4 +168,4 @@ function summarize(input) {
   return v ? String(v).slice(0, 200) : JSON.stringify(input).slice(0, 160);
 }
 
-module.exports = { listAgents, resolveAgent, sandboxWrap, hasBwrap, parseLine, createParser, realCommand };
+module.exports = { listAgents, resolveAgent, sandboxWrap, hasBwrap, parseLine, createParser, realCommand, sessionId };

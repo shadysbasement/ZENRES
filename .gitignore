@@ -18,8 +18,12 @@ services/bin/
 *.pdf
 !templates/**/*.pdf
 
-# local tooling (contains dev-only secrets / absolute paths)
-.claude/
+# local tooling (contains dev-only secrets / absolute paths); shared agent skills are committed
+.claude/*
+!.claude/skills/
+
+# Claude + Codex team boards (local working notes)
+.team/
 *.key
 *.asc
 

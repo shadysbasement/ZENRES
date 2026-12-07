@@ -408,7 +408,7 @@
 			ctx.globalAlpha = tg;
 			ctx.font = `600 ${ts}px 'Manrope Variable', sans-serif`;
 			const a = 'From CAD to cash. ';
-			const b = 'Automated.';
+			const b = 'One flow.';
 			const wa = ctx.measureText(a).width;
 			const wb = ctx.measureText(b).width;
 			const tx = W / 2 - (wa + wb) / 2;

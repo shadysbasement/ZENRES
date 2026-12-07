@@ -12,7 +12,7 @@
 		{ title: domestic ? 'Manufacturing OS' : 'Export OS', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
 		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Carrier onboarding (preview)', '/signup?role=transporter']] },
 		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
-		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
+		{ title: 'Account', links: [['Sign in', '/login'], ['Create an account', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status']] }
 	]);
 
 	let clicks: number[] = [];
@@ -49,7 +49,7 @@
 		<div class="cols">
 			<div class="brandcol">
 				<Brand size={26} inverse />
-				<p>{domestic ? 'The manufacturing and dispatch operating system for Indian factories — Tally books, a live 3D plant twin, GST paperwork and FreightLink backhaul, from order to dispatch.' : 'The export operating system for Indian manufacturers — costing, production, quality, compliance, shipping and payment, from CAD to cash.'}</p>
+				<p>{domestic ? 'A manufacturing and dispatch platform for Indian factories — interactive Tally, 3D plant twin and QR previews today alongside our roadmap for GST dispatch and FreightLink backhaul.' : 'An export and manufacturing platform for Indian factories — interactive Tally, carbon and QR previews today alongside our staged lifecycle roadmap from CAD to cash.'}</p>
 			</div>
 			{#each columns as col (col.title)}
 				<div class="col">
@@ -83,7 +83,7 @@
 			</div>
 		</div>
 
-		<div class="notes" id="security">
+		<div class="notes">
 			<p><span class="mono">[1]</span> {DISCLAIMERS.reporting}</p>
 			<p><span class="mono">[2]</span> {DISCLAIMERS.buyers}</p>
 			<p><span class="mono">[3]</span> {DISCLAIMERS.anchoring}</p>

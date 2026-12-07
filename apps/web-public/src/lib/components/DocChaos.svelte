@@ -75,11 +75,11 @@
 		<span class="eyebrow"><span class="idx">01</span> — The problem</span>
 		<h2 id="chaos-title" class="swap">
 			<span class="a" aria-hidden={ordered}>One shipment.<br />28 documents.<br /><em>A dozen parties.</em></span>
-			<span class="b" aria-hidden={!ordered}>ZENRES runs<br /><em>all of it.</em></span>
+			<span class="b" aria-hidden={!ordered}>ZENRES maps<br /><em>every step.</em></span>
 		</h2>
 		<p>
-			Buyers, CHAs, banks, labs, auditors, transporters and the GST portal all want something different, on a different day. ZENRES drafts,
-			files, tracks and renews every one of them from a single order.
+			Buyers, CHAs, banks, labs, auditors, transporters and the GST portal all want something different, on a different day. ZENRES is designed
+			to draft, track and link every one of them from a single order.
 		</p>
 	</div>
 	<ol class="pile" role="list">
@@ -88,7 +88,7 @@
 			<li style="--x:{s.x}px; --y:{s.y}px; --r:{s.rot}deg; --z:{s.z}; --i:{i}; --d:{(i % 7) + Math.floor(i / 7)}">
 				<svg width="18" height="22" viewBox="0 0 22 26" aria-hidden="true"><path d="M2 2h12l6 6v16H2z" /><path d="M6 13h10M6 17h10M6 21h6" class="ln" /></svg>
 				<span class="n">{name}</span>
-				<span class="w"><span class="who">{who}</span><span class="auto">Automated</span></span>
+				<span class="w"><span class="who">{who}</span><span class="auto">Mapped</span></span>
 				<svg class="tick" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11" /><path d="M7 12.4l3.2 3.2L17 8.8" /></svg>
 			</li>
 		{/each}

@@ -48,23 +48,24 @@ Run these from the repo root unless noted:
 - `gh` on this machine is a mise wrapper that can hang. If it does, call the real binary at `~/.local/share/mise/installs/gh/latest/*/bin/gh`.
 - Playwright browsers aren't installed locally by default.
 
-## Working as a team (Claude + Codex in herdr)
+## Working as a team (Claude + Codex + Antigravity in herdr)
 
-When the user starts Claude Code inside herdr (the terminal workspace manager for coding agents) and gives it a goal, Claude is the **lead** and Codex is the **partner engineer**. Claude's step-by-step guide is `.claude/skills/team/SKILL.md`. Both agents follow these rules:
+`scripts/team/start.sh` opens the team in herdr. Claude, the **lead**, is on the left. **Codex** (GPT-6-Sol, high reasoning) and **Antigravity** (`agy`, Gemini 4 Hydrogen, xhigh effort) are the partner engineers on the right. The user types into one input box along the bottom, and it goes to Claude. Claude's playbook is `.claude/skills/team/SKILL.md`, and the models and flags are in `scripts/team/lib.sh`. All agents follow these rules:
 
-1. **One board.** The lead keeps the plan at `.team/<slug>/BOARD.md` in the main checkout (gitignored). It holds the goal, acceptance criteria, tracks, who owns which files, status and decisions. Read it before starting, and treat it as the source of truth.
-2. **Own your files.** Each track lists the paths its owner may change. Don't edit paths you don't own. If you need a change outside your paths, write it under "Requests" in your report and the lead will handle it.
-3. **Separate checkouts.** Codex works in its own git worktree, on the branch `team/<slug>-codex` at `../ZENRES-team/<slug>-codex`. The lead works in the main checkout on `team/<slug>`. The lead commits and merges Codex's work after reviewing it.
-4. **Codex doesn't run git writes** (no commit, merge, push or branch changes). It edits files and runs checks. Reading git (`status`, `diff`, `log`) is fine.
-5. **Briefs and reports are files.** The lead writes each brief to `.team/<slug>/codex-brief-<n>.md`. Codex replies by writing `.team/<slug>/codex-report-<n>.md` with these sections:
+1. **One board.** The lead keeps the plan at `.team/<slug>/BOARD.md` in the main checkout (gitignored). It holds the goal, acceptance criteria, shared contracts, tracks, who owns which files, status and decisions. Read it before starting, and treat it as the source of truth.
+2. **Own your files.** Each track lists the paths its owner may change. Don't edit paths you don't own. If you need a change outside your paths, write it under "Requests" in your report and the lead will handle it. Build against the board's contracts.
+3. **Separate checkouts.** Each partner works in its own git worktree, at `../ZENRES-team/<slug>-<agent>` on branch `team/<slug>-<agent>`. The lead works in the main checkout on `team/<slug>`, and commits and merges partners' work after reviewing it.
+4. **Partners don't run git writes** (no commit, merge, push or branch changes). They edit files and run checks. Reading git (`status`, `diff`, `log`) is fine.
+5. **Briefs and reports are files.** The lead writes each brief to `.team/<slug>/<agent>-brief-<n>.md`. The partner replies by writing `.team/<slug>/<agent>-report-<n>.md` with these sections:
    - **Done**: what changed, file by file.
    - **Checks**: each command run and its result.
    - **Requests**: anything needed outside your paths.
    - **Questions**: anything you're unsure of.
    - **Risks**: what might break.
 
-   Then Codex ends its turn with one line giving the report's path.
+   Then the partner ends its turn with one line giving the report's path.
 6. **Show your checks.** Before reporting done, run the type-check and tests for what you touched, and paste failures as they are. Never claim a check passed that you didn't run.
-7. **Review each other.** The lead reviews every Codex diff before merging. Before finishing, Codex reviews the lead's combined diff and reports only findings that need action.
-8. **Stop point.** The pair plans, builds, reviews, tests and commits on `team/<slug>`, then the lead reports to the user and stops. Pushing, PRs, merging and deploying wait for the user's OK.
+7. **Review each other.** The lead reviews every partner diff before merging. Before finishing, the partners review the combined change, focusing on the parts they didn't write, and report only findings that need action.
+8. **Stop point.** The team plans, builds, reviews, tests and commits on `team/<slug>`, then the lead reports to the user and stops. Pushing, PRs, merging and deploying wait for the user's OK.
 9. **Ask, don't guess, on product calls.** Pricing, legal copy, claims about live features and anything user-facing that's ambiguous go back to the user through the lead.
+10. **Never answer security prompts for someone else.** Trust screens, permission approvals and credential requests are the user's to answer. The input box has `/yes <agent>` and `/no <agent>` for that.

@@ -36,6 +36,12 @@ if [ ! -s /etc/teamide/hub.env ]; then
   umask 027; echo "TEAMIDE_DOWNLOAD_SECRET=$(head -c 32 /dev/urandom | base64 | tr -d '/+=' | head -c 43)" > /etc/teamide/hub.env
   chgrp teamide /etc/teamide/hub.env; chmod 640 /etc/teamide/hub.env
 fi
+if ! grep -q '^TEAMIDE_DEPLOY_SECRET=' /etc/teamide/hub.env; then
+  # Signs deploy reports from GitHub Actions (.github/workflows/dev-deploy.yml). Copy this value into the
+  # repository secret DEVHUB_DEPLOY_SECRET:  sudo grep TEAMIDE_DEPLOY_SECRET /etc/teamide/hub.env
+  umask 027; echo "TEAMIDE_DEPLOY_SECRET=$(openssl rand -hex 32)" >> /etc/teamide/hub.env
+  echo "Created TEAMIDE_DEPLOY_SECRET; copy it to the GitHub secret DEVHUB_DEPLOY_SECRET."
+fi
 
 echo "== systemd"
 cp /opt/teamide-hub/deploy/teamide-hub.service /opt/teamide-hub/deploy/teamide-backup.service /opt/teamide-hub/deploy/teamide-backup.timer /etc/systemd/system/

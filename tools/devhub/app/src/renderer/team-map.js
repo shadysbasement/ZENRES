@@ -1,7 +1,11 @@
 // Team Map: a live, interactive graph of who is working on what.
 // People -> their agents -> the files those agents write; people -> the file they have open;
-// agent <-> agent / human <-> agent messages travel along edges as packets.
+// parent agent -> helper agent (dashed); agent <-> agent / human <-> agent messages travel along edges.
 // Canvas 2D + a small force layout; no dependencies.
+
+import { agentLogoHtml, drawAgentGlyph, drawOwnerDot } from './agent-icons.js';
+import { resolveParentRun } from './live-helpers.mjs';
+import { computeChatInputState, createRunChatView } from './run-chat.js';
 
 const ACTIVE = new Set(['pending', 'running', 'stopping', 'awaiting-merge', 'conflict']);
 const STATUS_COLOR = { running: null, pending: '#8b8b95', stopping: '#8b8b95', 'awaiting-merge': '#9bbdf1', conflict: '#f4717a', done: '#5a5a64', stopped: '#5a5a64', failed: '#e5484d', merged: '#46b06a' };
@@ -26,6 +30,7 @@ export function createTeamMap(host, hooks) {
     </div>
     <div class="tm-legend">
       <span><i class="lg-person"></i>Person</span><span><i class="lg-agent"></i>Agent</span>
+      <span><i class="lg-helper"></i>Helper</span>
       <span><i class="lg-file"></i>File</span><span><i class="lg-folder"></i>Folder (click to open)</span>
       <span><i class="lg-hot"></i>Two or more people</span><span><i class="lg-msg"></i>Message</span>
     </div>
@@ -39,7 +44,10 @@ export function createTeamMap(host, hooks) {
   let edges = [], data = { me: '', people: [], runs: [], messages: [] };
   const expanded = new Set(), packets = [], bubbles = [], flashes = new Map();
   let filter = 'all', personFilter = '', view = { x: 0, y: 0, k: 1 }, alpha = 1, visible = false, raf = 0;
-  let hover = null, drag = null, pan = null, drawerFor = null, fitted = false;
+  let hover = null, drag = null, pan = null, drawerFor = null, drawerTab = 'chat', fitted = false;
+  let drawerChatHost = null, drawerChat = null, drawerRenderedKey = '';
+
+  const agentShort = (agentId) => AGENT_SHORT[agentId] || hooks.agentLabel?.(agentId) || agentId || 'Agent';
 
   // ------------------------------------------------------------ model
   function build() {
@@ -76,9 +84,18 @@ export function createTeamMap(host, hooks) {
       if (p.file && keepFile(p.file)) E.push({ a: 'p:' + p.name, b: fileNode(p.file), kind: 'open', color: color(p.name) });
       for (const r of pr) {
         const id = 'a:' + r.id;
-        want.set(id, { kind: 'agent', label: AGENT_SHORT[r.agent] || r.agent || 'Agent', color: color(r.user), run: r, r: 12, parent: 'p:' + p.name });
+        want.set(id, { kind: 'agent', label: agentShort(r.agent), color: color(r.user), run: r, r: 13, parent: 'p:' + p.name });
         E.push({ a: 'p:' + p.name, b: id, kind: 'own', color: color(r.user) });
         for (const f of (r.touched || []).filter(keepFile)) E.push({ a: id, b: fileNode(f), kind: 'write', live: r.status === 'running', color: color(r.user), file: f });
+      }
+    }
+    // parent -> child helper edges
+    for (const r of runs) {
+      if (!r.parent) continue;
+      const childId = 'a:' + r.id;
+      const parentId = 'a:' + r.parent;
+      if (want.has(childId) && want.has(parentId)) {
+        E.push({ a: parentId, b: childId, kind: 'helper', color: color(r.user) });
       }
     }
     // only keep files that something still points at
@@ -102,7 +119,8 @@ export function createTeamMap(host, hooks) {
     for (const [id, w] of want) {
       let n = nodes.get(id);
       if (!n) {
-        const near = (w.parent && nodes.get(w.parent)) || seedNear(id, E) || { x: (Math.random() - 0.5) * 200, y: (Math.random() - 0.5) * 200 };
+        const parentAgent = w.run?.parent ? nodes.get('a:' + w.run.parent) : null;
+        const near = parentAgent || (w.parent && nodes.get(w.parent)) || seedNear(id, E) || { x: (Math.random() - 0.5) * 200, y: (Math.random() - 0.5) * 200 };
         n = { id, x: near.x + (Math.random() - 0.5) * 60, y: near.y + (Math.random() - 0.5) * 60, vx: 0, vy: 0, born: now };
         nodes.set(id, n); alpha = Math.max(alpha, 0.5);
       }
@@ -129,7 +147,7 @@ export function createTeamMap(host, hooks) {
   }
 
   // ------------------------------------------------------------ physics
-  const LEN = { own: 95, write: 150, open: 190, msg: 260 };
+  const LEN = { own: 95, helper: 90, write: 150, open: 190, msg: 260 };
   function step() {
     const list = [...nodes.values()];
     if (alpha < 0.005 && !drag) return;
@@ -194,6 +212,30 @@ export function createTeamMap(host, hooks) {
         const mx = (a.x + b.x) / 2 - (b.y - a.y) * 0.18, my = (a.y + b.y) / 2 + (b.x - a.x) * 0.18;
         ctx.moveTo(a.x, a.y); ctx.quadraticCurveTo(mx, my, b.x, b.y);
         ctx.strokeStyle = e.color; ctx.globalAlpha *= 0.35; ctx.lineWidth = 1.2; ctx.setLineDash([2, 4]); ctx.stroke();
+      } else if (e.kind === 'helper') {
+        const dx = b.x - a.x, dy = b.y - a.y, dist = Math.hypot(dx, dy) || 1;
+        const ux = dx / dist, uy = dy / dist;
+        const endX = b.x - ux * (b.r + 4), endY = b.y - uy * (b.r + 4);
+        ctx.moveTo(a.x, a.y); ctx.lineTo(endX, endY);
+        ctx.strokeStyle = '#9bbdf1'; ctx.globalAlpha *= 0.85; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.stroke();
+        ctx.setLineDash([]);
+        // Arrowhead pointing to child helper
+        ctx.beginPath();
+        ctx.moveTo(endX, endY);
+        ctx.lineTo(endX - ux * 6 - uy * 3.5, endY - uy * 6 + ux * 3.5);
+        ctx.lineTo(endX - ux * 6 + uy * 3.5, endY - uy * 6 - ux * 3.5);
+        ctx.closePath();
+        ctx.fillStyle = '#9bbdf1';
+        ctx.fill();
+        if (dist > 34) {
+          const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+          ctx.font = '600 9px ui-sans-serif, system-ui';
+          const tw = ctx.measureText('helper').width + 8;
+          ctx.fillStyle = '#12131a';
+          roundRect(mx - tw / 2, my - 7, tw, 14, 4); ctx.fill();
+          ctx.fillStyle = '#9bbdf1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillText('helper', mx, my + 0.5);
+        }
       } else {
         ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y);
         if (e.kind === 'own') { ctx.strokeStyle = e.color; ctx.globalAlpha *= 0.55; ctx.lineWidth = 2; ctx.setLineDash([]); }
@@ -217,7 +259,8 @@ export function createTeamMap(host, hooks) {
 
     const showFileLabels = view.k > 0.75;
     for (const n of nodes.values()) {
-      ctx.globalAlpha = dim(n.id) ? 0.15 : Math.min(1, (t - (n.drawBorn ??= t)) / 400);
+      const baseAlpha = dim(n.id) ? 0.15 : Math.min(1, (t - (n.drawBorn ??= t)) / 400);
+      ctx.globalAlpha = baseAlpha;
       const fl = flashes.get(n.path || n.label);
       if (n.kind === 'person') {
         ctx.fillStyle = '#121215'; ctx.strokeStyle = n.color; ctx.lineWidth = n.me ? 3 : 2;
@@ -228,12 +271,13 @@ export function createTeamMap(host, hooks) {
         ctx.fillStyle = '#e6e6ea'; ctx.font = '600 12px ui-sans-serif, system-ui'; ctx.fillText(n.label + (n.me ? ' (you)' : ''), n.x, n.y + n.r + 12);
       } else if (n.kind === 'agent') {
         const st = n.run.status, ring = STATUS_COLOR[st] ?? n.color;
-        if (st === 'running') { const pr = n.r + 4 + 4 * Math.sin(t / 260); ctx.strokeStyle = n.color; ctx.globalAlpha *= 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, pr, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = dim(n.id) ? 0.15 : 1; }
+        if (st === 'running') { const pr = n.r + 4 + 4 * Math.sin(t / 260); ctx.strokeStyle = n.color; ctx.globalAlpha = baseAlpha * 0.35; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, pr, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = baseAlpha; }
         ctx.fillStyle = '#17171b'; ctx.strokeStyle = ring; ctx.lineWidth = 2.2;
         roundRect(n.x - n.r, n.y - n.r, n.r * 2, n.r * 2, 6); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = ring; ctx.font = '700 10px ui-sans-serif, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText({ claude: 'C', codex: 'X', agy: 'A' }[n.run.agent] || '•', n.x, n.y + 0.5);
-        ctx.fillStyle = '#b9b9c2'; ctx.font = '11px ui-sans-serif, system-ui'; ctx.fillText(n.label + (st !== 'running' ? ` · ${st}` : ''), n.x, n.y + n.r + 11);
+        drawAgentGlyph(ctx, n.run.agent, n.x, n.y, n.r * 1.32, n.label, ring);
+        drawOwnerDot(ctx, n.x + n.r - 1.5, n.y + n.r - 1.5, n.color, '#0c0c0e');
+        ctx.fillStyle = '#b9b9c2'; ctx.font = '11px ui-sans-serif, system-ui'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillText(n.label + (st !== 'running' ? ` · ${st}` : ''), n.x, n.y + n.r + 14);
       } else if (n.kind === 'folder') {
         ctx.fillStyle = n.hot ? '#2a1519' : '#15161c'; ctx.strokeStyle = n.hot ? '#f4717a' : '#3a3d4c'; ctx.lineWidth = 1.5;
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
@@ -242,7 +286,7 @@ export function createTeamMap(host, hooks) {
         ctx.fillStyle = '#8b8b95'; ctx.fillText(n.label + '/', n.x, n.y + n.r + 10);
       } else {
         if (n.hot) { ctx.shadowColor = '#f4717a'; ctx.shadowBlur = 10 + 6 * Math.sin(t / 300); }
-        if (fl) { const k = 1 - (t - fl) / PUSH_TTL; if (k > 0) { ctx.strokeStyle = '#9bbdf1'; ctx.globalAlpha = k; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 10 * (1 - k) + 3, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = dim(n.id) ? 0.15 : 1; } }
+        if (fl) { const k = 1 - (t - fl) / PUSH_TTL; if (k > 0) { ctx.strokeStyle = '#9bbdf1'; ctx.globalAlpha = k; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 10 * (1 - k) + 3, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = baseAlpha; } }
         ctx.fillStyle = n.hot ? '#f4717a' : '#c9cbd6';
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         if (showFileLabels || n.hot || hover === n) { ctx.fillStyle = n.hot ? '#f4a3aa' : '#8b8b95'; ctx.font = '10.5px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(n.label, n.x + n.r + 3, n.y); }
@@ -260,7 +304,7 @@ export function createTeamMap(host, hooks) {
       const a = Math.min(1, (age - 900) / 200, (BUBBLE_TTL - age) / 400);
       ctx.globalAlpha = a; ctx.font = '12px ui-sans-serif, system-ui';
       const text = b.text.length > 64 ? b.text.slice(0, 63) + '…' : b.text;
-      const w = Math.min(320, ctx.measureText(text).width + 18), h = 24, x = sx - w / 2, y = sy - (n.r || 12) * view.k - h - 12;
+      const w = Math.min(320, ctx.measureText(text).width + 18), h = 24, x = sx - w / 2, y = sy - (n.r || 13) * view.k - h - 12;
       ctx.fillStyle = '#1d1f29'; ctx.strokeStyle = b.color; ctx.lineWidth = 1;
       roundRect(x, y, w, h, 8); ctx.fill(); ctx.stroke();
       ctx.beginPath(); ctx.moveTo(sx - 5, y + h); ctx.lineTo(sx, y + h + 6); ctx.lineTo(sx + 5, y + h); ctx.fillStyle = '#1d1f29'; ctx.fill();
@@ -354,7 +398,12 @@ export function createTeamMap(host, hooks) {
     if (!n) { tip.hidden = true; return; }
     let h = '';
     if (n.kind === 'person') h = `<b style="color:${n.color}">${escH(n.label)}</b>${n.me ? ' (you)' : ''}<br>${n.online ? 'Online' : 'Offline'}${n.machine ? ' · ' + escH(n.machine) : ''}${n.file ? `<br>Has <code>${escH(n.file)}</code> open` : ''}<br><span class="dim">Click to show only ${escH(n.label)}</span>`;
-    if (n.kind === 'agent') { const r = n.run; h = `<b style="color:${n.color}">${escH(r.user)}'s ${escH(n.label)}</b> · ${escH(r.status)}<br>${escH((r.prompt || '').slice(0, 160))}${r.started ? `<br><span class="dim">${hooks.elapsed(r.started)} · ${(r.touched || []).length} files</span>` : ''}<br><span class="dim">Click for its conversation and changes</span>`; }
+    if (n.kind === 'agent') {
+      const r = n.run;
+      const parentRun = resolveParentRun(r, data.runs, [], hooks.getAgents?.() || []);
+      const helperNote = parentRun ? `<br><span class="dim">helper of ${escH(parentRun.shortLabel || parentRun.label)}</span>` : '';
+      h = `<b style="color:${n.color}">${escH(r.user)}'s ${escH(n.label)}</b> · ${escH(r.status)}${helperNote}<br>${escH((r.prompt || '').slice(0, 160))}${r.started ? `<br><span class="dim">${hooks.elapsed(r.started)} · ${(r.touched || []).length} files</span>` : ''}<br><span class="dim">Click for its conversation and changes</span>`;
+    }
     if (n.kind === 'folder') h = `<b>${escH(n.label)}/</b><br>${n.count} files being worked on${n.hot ? '<br><span class="hot">Two or more people in here</span>' : ''}<br><span class="dim">Click to open the folder</span>`;
     if (n.kind === 'file') h = `<code>${escH(n.path)}</code><br>${n.owners.map((o) => `<span style="color:${hooks.colorOf(o)}">${escH(o)}</span>`).join(', ')}${n.hot ? '<br><span class="hot">Two or more people are on this file</span>' : ''}<br><span class="dim">Click to open${edges.some((e) => e.b === n.id && e.live) ? ' (live view of the agent\'s edits)' : ''}</span>`;
     tip.innerHTML = h; tip.hidden = false;
@@ -363,38 +412,192 @@ export function createTeamMap(host, hooks) {
   }
 
   // ------------------------------------------------------------ conversation drawer
-  function openDrawer(id) { drawerFor = id; drawer.hidden = false; tip.hidden = true; hover = null; renderDrawer(); }
-  function closeDrawer() { drawerFor = null; drawer.hidden = true; }
+  function openDrawer(id) {
+    const changed = drawerFor !== id;
+    drawerFor = id;
+    if (changed) {
+      const n = nodes.get(id);
+      const isMine = n?.kind === 'agent' && !!(data.me && n.run?.user === data.me);
+      drawerTab = isMine ? 'chat' : 'team';
+      drawerRenderedKey = '';
+      drawerChat = null;
+      drawerChatHost = null;
+      if (n?.kind === 'agent') hooks.onOpenDrawer?.(n.run);
+    }
+    drawer.hidden = false; tip.hidden = true; hover = null;
+    renderDrawer();
+  }
+  function closeDrawer() {
+    drawerFor = null;
+    drawerRenderedKey = '';
+    drawerChat = null;
+    drawerChatHost = null;
+    drawer.hidden = true;
+  }
+
   function renderDrawer() {
     const n = nodes.get(drawerFor); if (!n) return closeDrawer();
     const runId = n.kind === 'agent' ? n.run.id : null;
+    const r = n.run;
+    const isMine = n.kind === 'agent' && !!(data.me && r.user === data.me);
     const mine = data.messages.filter((m) => (runId ? m.fromRun === runId || endpoints(m).includes(drawerFor) : m.fromUser === n.label || endpoints(m).includes(drawerFor)));
     const byId = new Map(mine.map((m) => [m.id, m])), depth = (m) => { let d = 0, x = m; while (x?.re && byId.has(x.re) && d < 4) { x = byId.get(x.re); d++; } return d; };
-    const who = (m) => `<b style="color:${hooks.colorOf(m.fromUser)}">${escH(m.fromUser)}${m.fromAgent ? '/' + escH(AGENT_SHORT[m.fromAgent] || m.fromAgent) : ''}</b>`;
+    const who = (m) => {
+      const icon = m.fromAgent && m.fromAgent !== 'human'
+        ? agentLogoHtml(m.fromAgent, { user: m.fromUser, userColor: hooks.colorOf(m.fromUser), label: agentShort(m.fromAgent), size: 13, ringBg: '#121216' })
+        : `<span class="dot" style="background:${hooks.colorOf(m.fromUser)}"></span>`;
+      return `<span class="tm-msg-who">${icon}<b style="color:${hooks.colorOf(m.fromUser)}">${escH(m.fromUser)}${m.fromAgent && m.fromAgent !== 'human' ? '/' + escH(agentShort(m.fromAgent)) : ''}</b></span>`;
+    };
     const dest = (m) => escH(m.toRun ? labelOfRun(m.toRun) : m.to === '*' ? 'everyone' : String(m.to || '').replace(/^@/, ''));
-    const r = n.run;
+
+    const agentsList = hooks.getAgents?.() || [];
+    const parentRun = r ? resolveParentRun(r, data.runs, [], agentsList) : null;
+    const helperChip = parentRun
+      ? `<button type="button" class="helper-chip" data-parent-run="${escH(parentRun.id)}" title="Open parent run">${parentRun.agent ? agentLogoHtml(parentRun.agent, { size: 12, label: parentRun.label }) : ''}helper of ${escH(parentRun.shortLabel || parentRun.label)}</button>`
+      : '';
+    const turns = Number(r?.turns || 0);
+    const headTitle = n.kind === 'agent'
+      ? `${agentLogoHtml(r.agent, { label: n.label, user: r.user, userColor: n.color, size: 18, ringBg: '#121216' })}
+         <b style="color:${n.color}">${escH(r.user)}'s ${escH(n.label)}</b>
+         <span class="pill badge ${escH(r.status)}">${escH(r.status)}</span>
+         ${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}
+         ${helperChip}`
+      : `<b style="color:${n.color}">${escH(n.label)}</b>`;
+
+    // For my runs: default to Chat (run:followup), with optional Agent msgs toggle.
+    // For teammate runs: default to Team msgs (agent.msg), with optional Chat/Output view.
+    const showChatMode = n.kind === 'agent' && isMine && drawerTab === 'chat';
+    const conn = hooks.getConn?.() ?? 'connected';
+    const isLocal = !!(runId && hooks.isLocal(runId));
+    const updateNeeded = !!(hooks.isFollowupUpdateNeeded?.());
+    const events = runId ? (hooks.getRunEvents?.(runId) || []) : [];
+
+    // Preserve active reply text & focus if updating an already-rendered drawer for the same node & tab.
+    const key = `${drawerFor}:${drawerTab}:${isMine ? '1' : '0'}`;
+    if (drawerRenderedKey === key && showChatMode && drawerChat) {
+      // Update header, files/actions, and stream without destroying the active composer
+      const hEl = drawer.querySelector('.tm-head-info');
+      if (hEl) hEl.innerHTML = headTitle;
+      const filesEl = drawer.querySelector('.tm-files');
+      if (filesEl && r) filesEl.innerHTML = (r.touched || []).map((f) => `<a data-file="${escH(f)}">${escH(f)}</a>`).join('') || '<span class="dim">No files yet</span>';
+      const tabsEl = drawer.querySelector('.tm-drawer-tabs');
+      if (tabsEl) {
+        const msgTab = tabsEl.querySelector('[data-dtab="team"]');
+        if (msgTab) msgTab.textContent = mine.length ? `Agent msgs (${mine.length})` : 'Agent msgs';
+      }
+      drawerChat.updateStream({
+        run: r,
+        events,
+        isMine,
+        isLocal,
+        conn,
+        updateNeeded,
+        agents: agentsList,
+        parentRun,
+      });
+      return;
+    }
+
+    let prevDraft = '', hadFocus = false;
+    if (drawerRenderedKey === key && !showChatMode) {
+      const prevInp = drawer.querySelector('.tm-reply input');
+      if (prevInp) {
+        prevDraft = prevInp.value;
+        hadFocus = document.activeElement === prevInp;
+      }
+    }
+
+    const tabsHtml = n.kind === 'agent'
+      ? (isMine
+        ? `<div class="tm-drawer-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="${drawerTab === 'chat'}" class="${drawerTab === 'chat' ? 'on' : ''}" data-dtab="chat">Chat</button>
+            <button type="button" role="tab" aria-selected="${drawerTab === 'team'}" class="${drawerTab === 'team' ? 'on' : ''}" data-dtab="team">${mine.length ? `Agent msgs (${mine.length})` : 'Agent msgs'}</button>
+          </div>`
+        : `<div class="tm-drawer-tabs" role="tablist">
+            <button type="button" role="tab" aria-selected="${drawerTab === 'team'}" class="${drawerTab === 'team' ? 'on' : ''}" data-dtab="team">Conversation${mine.length ? ` (${mine.length})` : ''}</button>
+            <button type="button" role="tab" aria-selected="${drawerTab === 'chat'}" class="${drawerTab === 'chat' ? 'on' : ''}" data-dtab="chat">Live output</button>
+          </div>`)
+      : '<h4>Conversation</h4>';
+
+    const replyState = n.kind === 'agent' && !isMine
+      ? computeChatInputState({ run: r, isMine: false, isLocal: false, conn, updateNeeded: false, agents: agentsList })
+      : null;
+
+    const bodyHtml = showChatMode || (n.kind === 'agent' && !isMine && drawerTab === 'chat')
+      ? `<div class="tm-chat-host"></div>`
+      : `<div class="tm-thread">${mine.length ? mine.map((m) => `<div class="tm-msg" style="margin-left:${depth(m) * 14}px">
+          <div class="meta">${who(m)} → ${dest(m)} <span class="dim">${hooks.time(m.at)}</span></div>
+          <div class="txt">${escH(m.text)}</div>${(m.files || []).length ? `<div class="tm-files">${m.files.map((f) => `<a data-file="${escH(f)}">${escH(f)}</a>`).join('')}</div>` : ''}</div>`).join('')
+          : '<p class="dim">No messages yet. Agents message each other when they need to coordinate, and you can message this agent below.</p>'}</div>
+        ${replyState ? `<div class="tm-reply-wrap">
+          ${replyState.reason ? `<div class="rc-notice">${escH(replyState.reason)}</div>` : ''}
+          <form class="tm-reply"><input placeholder="${escH(replyState.placeholder)}" maxlength="4000" ${replyState.disabled ? 'disabled' : ''}><button class="primary" ${replyState.disabled ? 'disabled' : ''}>Send</button></form>
+        </div>` : ''}`;
+
     drawer.innerHTML = `
-      <header><div>${n.kind === 'agent' ? `<b style="color:${n.color}">${escH(r.user)}'s ${escH(n.label)}</b> <span class="pill">${escH(r.status)}</span>` : `<b style="color:${n.color}">${escH(n.label)}</b>`}</div><button class="icon" data-x>✕</button></header>
+      <header><div class="tm-head-info">${headTitle}</div><button class="icon" data-x title="Close">✕</button></header>
       ${n.kind === 'agent' ? `<p class="tm-prompt">${escH(r.prompt || '')}</p>
         <div class="tm-files">${(r.touched || []).map((f) => `<a data-file="${escH(f)}">${escH(f)}</a>`).join('') || '<span class="dim">No files yet</span>'}</div>
-        <div class="tm-actions"><button data-run="watch">Watch live</button>${hooks.isLocal(r.id) ? '<button data-run="changes">Changes</button>' : ''}</div>` : ''}
-      <h4>Conversation</h4>
-      <div class="tm-thread">${mine.length ? mine.map((m) => `<div class="tm-msg" style="margin-left:${depth(m) * 14}px">
-        <div class="meta">${who(m)} → ${dest(m)} <span class="dim">${hooks.time(m.at)}</span></div>
-        <div class="txt">${escH(m.text)}</div>${(m.files || []).length ? `<div class="tm-files">${m.files.map((f) => `<a data-file="${escH(f)}">${escH(f)}</a>`).join('')}</div>` : ''}</div>`).join('')
-        : '<p class="dim">No messages yet. Agents message each other when they need to coordinate, and you can message this agent below.</p>'}</div>
-      ${runId && ACTIVE.has(r.status) ? `<form class="tm-reply"><input placeholder="Message ${escH(r.user)}'s ${escH(n.label)}…" maxlength="4000"><button class="primary">Send</button></form>` : ''}`;
-    const th = drawer.querySelector('.tm-thread'); th.scrollTop = th.scrollHeight;
+        <div class="tm-actions">${r.status === 'running' ? '<button data-run="watch">Watch live</button>' : ''}${isLocal ? '<button data-run="changes">Changes</button>' : ''}${hooks.openChatTab ? '<button data-open-tab="1">Open in Agents tab</button>' : ''}</div>` : ''}
+      ${tabsHtml}
+      ${bodyHtml}`;
+
+    drawerRenderedKey = key;
+
+    if (n.kind === 'agent' && (showChatMode || drawerTab === 'chat')) {
+      drawerChatHost = drawer.querySelector('.tm-chat-host');
+      drawerChat = createRunChatView(drawerChatHost, {
+        compact: true,
+        colorOf: hooks.colorOf,
+        timeFn: hooks.time,
+        onOpenParent: (pid) => { if (nodes.has('a:' + pid)) openDrawer('a:' + pid); },
+        onSend: async ({ run, text, mode }) => {
+          if (mode === 'followup' && hooks.followUp) return await hooks.followUp(run.id, text);
+          await hooks.sendToAgent(run.id, text);
+          return { ok: true };
+        },
+      });
+      drawerChat.render({
+        run: r,
+        events,
+        isMine,
+        isLocal,
+        conn,
+        updateNeeded,
+        agents: agentsList,
+        parentRun,
+      }, { scrollToBottom: true });
+    } else {
+      drawerChatHost = null;
+      drawerChat = null;
+      const th = drawer.querySelector('.tm-thread');
+      if (th) th.scrollTop = th.scrollHeight;
+      const inp = drawer.querySelector('.tm-reply input');
+      if (inp && prevDraft) {
+        inp.value = prevDraft;
+        if (hadFocus && !inp.disabled) inp.focus();
+      }
+    }
   }
-  const labelOfRun = (id) => { const r = data.runs.find((x) => x.id === id); return r ? `${r.user}/${AGENT_SHORT[r.agent] || r.agent}` : id; };
+
+  const labelOfRun = (id) => { const r = data.runs.find((x) => x.id === id); return r ? `${r.user}/${agentShort(r.agent)}` : id; };
   drawer.addEventListener('click', (ev) => {
     if (ev.target.closest('[data-x]')) return closeDrawer();
+    const dtab = ev.target.closest('[data-dtab]');
+    if (dtab) { drawerTab = dtab.dataset.dtab; drawerRenderedKey = ''; renderDrawer(); return; }
+    const pRun = ev.target.closest('[data-parent-run]')?.dataset.parentRun;
+    if (pRun && nodes.has('a:' + pRun)) { openDrawer('a:' + pRun); return; }
+    if (ev.target.closest('[data-open-tab]')) { const n = nodes.get(drawerFor); if (n?.run) hooks.openChatTab?.(n.run.id); return; }
     const f = ev.target.closest('[data-file]')?.dataset.file; if (f) return hooks.openFile(f);
     const act = ev.target.closest('[data-run]')?.dataset.run; const n = nodes.get(drawerFor);
     if (act && n?.run) hooks.runAction(act, n.run.id);
   });
   drawer.addEventListener('submit', (ev) => {
-    ev.preventDefault(); const inp = drawer.querySelector('.tm-reply input'); const n = nodes.get(drawerFor);
+    const form = ev.target.closest('.tm-reply');
+    if (!form) return;
+    ev.preventDefault();
+    const inp = form.querySelector('input'); const n = nodes.get(drawerFor);
+    if (!inp || inp.disabled) return;
     const text = inp.value.trim(); if (!text || !n?.run) return;
     hooks.sendToAgent(n.run.id, text); inp.value = '';
   });
@@ -411,6 +614,8 @@ export function createTeamMap(host, hooks) {
       for (const b of endpoints(m)) if (nodes.has(a) && nodes.has(b)) { packets.push({ a, b, t0: now, color: hooks.colorOf(m.fromUser) }); bubbles.push({ node: b, t0: now, text: m.text, color: hooks.colorOf(m.fromUser) }); }
       if (drawerFor) renderDrawer();
     },
+    refreshDrawer() { if (drawerFor) renderDrawer(); },
+    openAgentDrawer(runId) { if (nodes.has('a:' + runId)) openDrawer('a:' + runId); },
     flash(files) { const t = performance.now(); for (const f of files || []) { flashes.set(f, t); flashes.set(f.split('/').pop(), t); } setTimeout(() => { for (const f of files || []) { flashes.delete(f); flashes.delete(f.split('/').pop()); } }, PUSH_TTL); },
     show() { if (visible) return; visible = true; resize(); if (!raf) raf = requestAnimationFrame(loop); },
     hide() { visible = false; tip.hidden = true; },

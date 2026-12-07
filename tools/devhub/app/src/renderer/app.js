@@ -6,11 +6,13 @@ import '@fontsource/michroma/index.css';
 import {
   PALETTE, DEPLOY_STAGES, DEPLOY_STAGE_LABELS, SHIP_CONSEQUENCE,
   esc, parseTime, ago, agoVerbose, formatElapsed, shortSha,
-  agentDisplayName, resolveRepoAgent, computeRepoStripState,
+  agentDisplayName, agentShortName, resolveRepoAgent, resolveParentRun, computeRepoStripState,
   checkCanPull, extractConflictFiles,
   normalizeDeploy, deployKey, upsertDeploy, normalizeDeployList,
   deployActor, deployLinks, groupTeammates,
 } from './live-helpers.mjs';
+import { agentLogoHtml } from './agent-icons.js';
+import { createRunChatView } from './run-chat.js';
 import { createTeamMap } from './team-map.js';
 
 self.MonacoEnvironment = {
@@ -75,14 +77,77 @@ const S = {
   deploys: [], deployNotified: new Set(), seenKeys: new Set(),
   conflictFiles: new Map(), pulledSeen: new Set(),
   messages: [],
+  selectedAgentId: localStorage.getItem('agentId') || '',
+  chatRunId: null,
+  followupUpdateNeeded: false,
 };
 
 // ---------------------------------------------------------------- toasts, OS notifications, modals
-function toast(text, kind = '', ms = 4500) {
-  const t = el(`<div class="toast ${kind}"></div>`); t.textContent = text;
+function toast(text, kind = '', ms = 4500, { agent = '', user = '' } = {}) {
+  const t = el(`<div class="toast ${kind}"></div>`);
+  if (agent) {
+    const iconHtml = agentLogoHtml(agent, {
+      label: agentDisplayName(agent, S.agents),
+      user,
+      userColor: user ? colorOf(user) : '',
+      size: 16,
+      ringBg: '#17171b',
+    });
+    t.innerHTML = `<div class="toast-inner">${iconHtml}<span class="toast-msg"></span></div>`;
+    t.querySelector('.toast-msg').textContent = text;
+  } else {
+    t.textContent = text;
+  }
   $('toasts').append(t); setTimeout(() => t.remove(), ms);
 }
 const fail = (e) => toast(e.message || String(e), 'bad', 7000);
+
+function findRun(runId) {
+  if (!runId) return null;
+  const h = S.runs.find((x) => x.id === runId);
+  const l = S.localRuns.find((x) => x.id === runId);
+  if (!h && !l) return null;
+  const merged = { ...(h || {}), ...(l || {}) };
+  merged.user = h?.user || l?.user || S.me?.name || '';
+  merged.touched = [...new Set([...(h?.touched || []), ...(l?.touched || []), ...(runTouches.get(runId) || [])])];
+  return merged;
+}
+
+function getRunEvents(runId) {
+  const r = findRun(runId);
+  const sid = r?.sid || r?.session_id || S.sid;
+  const list = sid && Array.isArray(S.events[sid]) ? S.events[sid] : [];
+  if (list.some((ev) => ev.runId === runId)) return list;
+  // Fallback across all cached sessions if run moved or sid differs.
+  for (const evs of Object.values(S.events)) {
+    if (Array.isArray(evs) && evs.some((ev) => ev.runId === runId)) return evs;
+  }
+  return list;
+}
+
+function inferAgentFromDetail(detail, runId) {
+  const r = findRun(runId);
+  if (r?.agent) return r.agent;
+  const s = String(detail || '');
+  const branchMatch = s.match(/\bteamide\/[^/\s]+\/([a-z0-9._-]+)-[a-f0-9]+\b/i);
+  if (branchMatch) return branchMatch[1];
+  for (const a of S.agents || []) {
+    if (a.label && s.toLowerCase().includes(a.label.toLowerCase())) return a.id;
+  }
+  if (/\bClaude Code\b/i.test(s)) return 'claude';
+  if (/\bCodex\b/i.test(s)) return 'codex';
+  if (/\bAntigravity\b/i.test(s)) return 'agy';
+  return '';
+}
+
+function renderHelperChip(run, ringBg = '#17171b') {
+  const parent = resolveParentRun(run, S.runs, S.localRuns, S.agents);
+  if (!parent) return '';
+  const icon = parent.agent
+    ? agentLogoHtml(parent.agent, { label: parent.label, size: 12, ringBg })
+    : '';
+  return `<button type="button" class="helper-chip" data-chat-run="${esc(parent.id)}" title="Helper spawned by ${esc(parent.user)}'s ${esc(parent.label)}">${icon}helper of ${esc(parent.shortLabel || parent.label)}</button>`;
+}
 
 function notifyOS(title, body, url = '') {
   try {
@@ -125,6 +190,7 @@ async function boot() {
   renderDeploys();
   S.cfg = await call('config:get');
   S.agents = await call('agents:list');
+  renderAgentPicker();
   if (!S.cfg.signedIn) return showSignIn();
   showWelcome();
 }
@@ -182,9 +248,10 @@ api.on('hub:status', (s) => {
   if (s === 'unauthorized') showSignIn('The hub rejected your token. Ask an admin for a new invite or token.');
   renderRepoStrip();
   renderLiveNow();
+  refreshActiveChats();
 });
 api.on('hub:msg', onHub);
-api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); });
+api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); teamMap.refreshDrawer(); });
 api.on('run:file', onRunFile);
 onOptional('repo.local', onRepoLocal);
 onOptional('repo:local', onRepoLocal);
@@ -230,28 +297,31 @@ function onHub(m) {
         }
       }
       if (m.sid === S.sid) renderFeed();
-      renderRuns(); renderLiveNow();
+      renderRuns(); renderLiveNow(); teamMap.refreshDrawer();
       break;
     case 'event':
       (S.events[m.sid] ||= []).push(m.ev);
       if (m.ev?.type === 'run.status' && m.ev.status === 'conflict' && m.ev.runId) {
         if (Array.isArray(m.ev.files)) S.conflictFiles.set(m.ev.runId, m.ev.files);
-        if (m.ev.user === S.me?.name) toast(m.ev.summary || 'Merge conflict; resolve or retry', 'bad', 9000);
+        if (m.ev.user === S.me?.name) toast(m.ev.summary || 'Merge conflict; resolve or retry', 'bad', 9000, { agent: m.ev.agent, user: m.ev.user });
         renderRuns(); renderLiveNow();
+      }
+      if (m.ev?.runId && ['run.output', 'run.status', 'run.followup'].includes(m.ev.type)) {
+        refreshActiveChats(m.ev.runId);
       }
       if (m.sid === S.sid) appendEvent(m.ev, true);
       break;
     case 'runs':
       S.runs = m.runs || [];
       for (const r of S.runs) if (r.status === 'conflict' && Array.isArray(r.files)) S.conflictFiles.set(r.id, r.files);
-      renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap();
+      renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); teamMap.refreshDrawer();
       break;
     case 'approvals': S.approvals = m.approvals || []; renderApprovals(); renderLiveNow(); renderFeed(); break;
     case 'notes': S.notes = m.notes || []; renderNotes(); break;
     case 'approval.result': toast(`Your ${m.kind} request was ${m.status} by ${m.by}`, m.status === 'approved' ? 'ok' : 'warn'); break;
     case 'handoff': toast(`${m.from} handed off to you: ${m.title}`, 'ok', 9000); break;
     case 'collision':
-      for (const h of m.hits) toast(m.reason === 'agent' ? `${m.by}'s agent is editing ${h.file}, which ${h.by === S.me?.name + ' (editing)' ? 'you have open' : h.by + ' touches'}` : `Heads up: ${h.by} is touching ${h.file}`, 'warn', 9000);
+      for (const h of m.hits) toast(m.reason === 'agent' ? `${m.by}'s agent is editing ${h.file}, which ${h.by === S.me?.name + ' (editing)' ? 'you have open' : h.by + ' touches'}` : `Heads up: ${h.by} is touching ${h.file}`, 'warn', 9000, { agent: findRun(m.runId)?.agent, user: m.by });
       break;
     case 'repo.updated': onRepoUpdated(m, { live: true }); teamMap.flash(m.files); break;
     case 'agent.message': onAgentMessage(m); break;
@@ -424,8 +494,16 @@ function renderRepoStrip() {
   });
 
   $('repoPulse').className = `repo-pulse${vm.livePulse ? ' live' : ''}`;
+  const repoAgent = S.repo ? resolveRepoAgent(S.repo, S.runs, S.localRuns) : '';
+  const repoIconHtml = repoAgent ? agentLogoHtml(repoAgent, {
+    label: agentDisplayName(repoAgent, S.agents),
+    user: S.repo?.by || '',
+    userColor: S.repo?.by ? colorOf(S.repo.by) : '',
+    size: 13,
+    ringBg: '#101116',
+  }) : '';
   const metaText = vm.sharedMeta ? (vm.sharedSummary ? `${vm.sharedMeta}:` : vm.sharedMeta) : '';
-  const metaHtml = metaText ? `<span class="dim">·</span><span class="repo-meta">${esc(metaText)}</span>` : '';
+  const metaHtml = metaText ? `<span class="dim">·</span>${repoIconHtml}<span class="repo-meta">${esc(metaText)}</span>` : '';
   const summaryHtml = vm.sharedSummary ? `<span class="repo-summary" title="${esc(vm.sharedSummary)}">“${esc(vm.sharedSummary)}”</span>` : '';
   $('repoSharedText').innerHTML = `<span class="repo-head">${esc(vm.sharedHead)}</span>${metaHtml}${summaryHtml}`;
   $('repoShared').title = S.repo
@@ -508,7 +586,7 @@ $('repoShared').onclick = () => {
     ${r ? `<div class="card" style="margin:0">
       <h4><span class="repo-head">${esc(r.branch || 'dev')} @ ${esc(shortSha(r.sha) || '—')}</span>
       ${atMs != null ? `<span class="dim small" style="margin-left:auto">${esc(agoVerbose(atMs))} · ${esc(time(atMs))}</span>` : ''}</h4>
-      ${r.by ? `<div class="small">Pushed by <b>${esc(r.by)}</b>${agent ? ` (${esc(agent)})` : ''}</div>` : ''}
+      ${r.by ? `<div class="small agent-inline">Pushed by ${agent ? agentLogoHtml(agent, { label: agentDisplayName(agent, S.agents), user: r.by, userColor: colorOf(r.by), size: 14, ringBg: '#17171b' }) : `<span class="dot" style="background:${colorOf(r.by)}"></span>`}<b>${esc(r.by)}</b>${agent ? ` <span class="dim">(${esc(agentDisplayName(agent, S.agents))})</span>` : ''}</div>` : ''}
       ${r.sha ? `<div class="dim small" style="font-family:var(--mono);margin-top:3px">${esc(r.sha)}</div>` : ''}
       ${r.summary ? `<div style="margin-top:6px;white-space:pre-wrap">${esc(r.summary)}</div>` : ''}
       ${files.length ? `<div class="dim small" style="margin-top:8px">Files (${files.length}):</div>
@@ -660,7 +738,7 @@ function renderDeploys() {
         ${when ? `<span class="deploy-time" data-ago="${d.at}" title="${esc(new Date(d.at).toLocaleString())}">${esc(when)}</span>` : ''}
       </div>
       <div class="deploy-meta">
-        <span>${actor.by ? `triggered by <b style="color:var(--text)">${esc(actor.by)}</b>${actor.agent ? ` (${esc(actor.agent)})` : ''}` : `push to ${esc(d.branch)}`}</span>
+        <span class="agent-inline">${actor.by ? `triggered by ${actor.agent ? agentLogoHtml(actor.agent, { label: agentDisplayName(actor.agent, S.agents), user: actor.by, userColor: colorOf(actor.by), size: 15, ringBg: '#151519' }) : `<span class="dot" style="background:${colorOf(actor.by)}"></span>`}<b style="color:var(--text)">${esc(actor.by)}</b>${actor.agent ? ` <span class="dim">(${esc(agentDisplayName(actor.agent, S.agents))})</span>` : ''}` : `push to ${esc(d.branch)}`}</span>
         ${d.project ? `<span class="dim">· ${esc(d.project)}</span>` : ''}
       </div>
       <div class="deploy-steps">${deployStepsHtml(d)}</div>
@@ -717,11 +795,16 @@ function renderLiveNow() {
         acts.push(`<button class="danger" data-run="discard" data-id="${esc(r.id)}">Discard</button>`);
       }
       const conflicts = r.status === 'conflict' ? extractConflictFiles(r, S.conflictFiles) : [];
+      const turns = Number(r.turns || 0);
+      acts.push(`<button data-chat-run="${esc(r.id)}">Chat</button>`);
 
       return `<div class="mate-agent">
         <div class="mate-agent-top">
+          ${agentLogoHtml(r.agent, { label, user: m.name, userColor: col, size: 17, ringBg: '#101116' })}
           <span class="mate-agent-name">${esc(label)}</span>
           <span class="badge ${esc(r.status)}">${esc(r.status)}</span>
+          ${turns > 1 ? `<span class="turns-pill">${turns}t</span>` : ''}
+          ${r.parent ? renderHelperChip(r, '#101116') : ''}
           ${elapsed ? `<span class="mate-elapsed" data-elapsed="${r.started}">${esc(elapsed)}</span>` : ''}
         </div>
         ${promptShort ? `<div class="mate-prompt" title="${esc(r.prompt)}">${esc(promptShort)}</div>` : ''}
@@ -754,6 +837,8 @@ $('liveToggle').onclick = () => {
 };
 
 $('liveNow').onclick = async (e) => {
+  const chatBtn = e.target.closest('[data-chat-run]');
+  if (chatBtn) return openRunChat(chatBtn.dataset.chatRun);
   const gotoBtn = e.target.closest('[data-goto-tab]');
   if (gotoBtn) return selectTeamTab(gotoBtn.dataset.gotoTab);
   const fileBtn = e.target.closest('[data-open-file]');
@@ -788,7 +873,13 @@ function renderTreePresence() {
   for (const row of $('tree').children) {
     const p = row.dataset.path;
     const who = S.users.filter((u) => u.file === p && u.id !== S.me?.id).map((u) => `<span class="dot" title="${esc(u.name)}" style="background:${colorOf(u.name)}"></span>`);
-    const agents = S.runs.filter((r) => r.status === 'running' && (r.touched || []).includes(p)).map((r) => `<span title="${esc(r.user)}'s ${esc(r.agent)} agent" style="font-size:10px">🤖</span>`);
+    const agents = S.runs.filter((r) => r.status === 'running' && (r.touched || []).includes(p)).map((r) => agentLogoHtml(r.agent, {
+      label: agentDisplayName(r.agent, S.agents),
+      user: r.user,
+      userColor: colorOf(r.user),
+      size: 13,
+      ringBg: '#121215',
+    }));
     row.querySelector('.who').innerHTML = who.join('') + agents.join('');
   }
 }
@@ -899,16 +990,21 @@ async function openFile(path, line) {
   activate(t.id);
   if (line) { editor.revealLineInCenter(line); editor.setPosition({ lineNumber: line, column: 1 }); editor.focus(); }
 }
-function openDiff({ title, path, original, modified, id, live }) {
+function openDiff({ title, path, original, modified, id, live, agent = '', user = '' }) {
   id ||= 'd:' + title;
   let t = tabById(id);
   if (!t) {
     const lang = monaco.Uri.file('/' + (path || title));
-    t = { id, kind: 'diff', title, path, live,
+    t = { id, kind: 'diff', title, path, live, agent, user,
       original: monaco.editor.createModel(original, undefined, lang.with({ scheme: 'orig', query: id })),
       modified: monaco.editor.createModel(modified, undefined, lang.with({ scheme: 'mod', query: id })) };
     S.tabs.push(t);
-  } else { if (t.original.getValue() !== original) t.original.setValue(original); if (t.modified.getValue() !== modified) t.modified.setValue(modified); }
+  } else {
+    if (agent) t.agent = agent;
+    if (user) t.user = user;
+    if (t.original.getValue() !== original) t.original.setValue(original);
+    if (t.modified.getValue() !== modified) t.modified.setValue(modified);
+  }
   activate(t.id);
   return t;
 }
@@ -927,9 +1023,14 @@ function activate(id) {
   for (const row of $('tree').children) row.classList.toggle('active', t?.path === row.dataset.path && t?.kind === 'file');
 }
 function renderTabs() {
-  $('tabs').innerHTML = `<div class="tab maptab ${!tabById(S.active) ? 'active' : ''}" data-id="__map" title="Live map of your team (Ctrl+M)"><span class="mapdot"></span>Team Map</div>` + S.tabs.map((t) => `<div class="tab ${t.id === S.active ? 'active' : ''}" data-id="${esc(t.id)}" title="${esc(t.path || t.title)}">
-    ${t.kind === 'diff' ? '<span class="dim">⇄</span>' : ''}${esc(t.title)}${t.yd?.bound ? ' <span class="live" title="Live: shared with teammates who have this file open">●</span>' : ''}
-    ${t.dirty ? '<span class="dirty">●</span>' : ''}<span class="x" data-close="1">✕</span></div>`).join('');
+  $('tabs').innerHTML = `<div class="tab maptab ${!tabById(S.active) ? 'active' : ''}" data-id="__map" title="Live map of your team (Ctrl+M)"><span class="mapdot"></span>Team Map</div>` + S.tabs.map((t) => {
+    const prefix = t.kind === 'diff'
+      ? (t.agent ? agentLogoHtml(t.agent, { label: agentDisplayName(t.agent, S.agents), user: t.user, userColor: t.user ? colorOf(t.user) : '', size: 13, ringBg: '#121215' }) : '<span class="dim">⇄</span>')
+      : '';
+    return `<div class="tab ${t.id === S.active ? 'active' : ''}" data-id="${esc(t.id)}" title="${esc(t.path || t.title)}">
+    ${prefix}${esc(t.title)}${t.yd?.bound ? ' <span class="live" title="Live: shared with teammates who have this file open">●</span>' : ''}
+    ${t.dirty ? '<span class="dirty">●</span>' : ''}<span class="x" data-close="1">✕</span></div>`;
+  }).join('');
 }
 $('tabs').onclick = (e) => { const tab = e.target.closest('.tab'); if (!tab) return; if (tab.dataset.id === '__map') return activate(null); e.target.dataset.close ? closeTab(tab.dataset.id) : activate(tab.dataset.id); };
 $('tabs').onauxclick = (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.id); };
@@ -1040,7 +1141,7 @@ function onRemoteCursor(m) {
 // ---- watching agents edit, live
 function onRunFile(m) {
   const id = `w:${m.runId}:${m.path}`;
-  const r = S.runs.find((x) => x.id === m.runId);
+  const r = findRun(m.runId);
   const t = tabById(id);
   if (!S.watching.has(m.runId) && !t) return;
   if (t && S.active !== id) {
@@ -1048,7 +1149,16 @@ function onRunFile(m) {
     if (t.modified.getValue() !== m.content) t.modified.setValue(m.content);
     return;
   }
-  openDiff({ id, title: `🤖 ${m.path.split('/').pop()}`, path: m.path, original: m.base, modified: m.content, live: `${r?.user || ''}'s ${r?.agent || 'agent'} editing ${m.path}` });
+  openDiff({
+    id,
+    title: m.path.split('/').pop(),
+    path: m.path,
+    original: m.base,
+    modified: m.content,
+    live: `${r?.user || ''}'s ${r?.agent ? agentDisplayName(r.agent, S.agents) : 'agent'} editing ${m.path}`,
+    agent: r?.agent || '',
+    user: r?.user || '',
+  });
 }
 
 // ---------------------------------------------------------------- team map
@@ -1059,6 +1169,17 @@ const teamMap = createTeamMap($('teamMap'), {
   watchRun: async (runId) => { if (!S.watching.has(runId)) await handleRunAction({ dataset: { id: runId, run: 'watch' } }); },
   runAction: (act, runId) => handleRunAction({ dataset: { id: runId, run: act }, disabled: false }),
   sendToAgent: (runId, text) => call('hub:send', { type: 'agent.msg', to: runId, text }).catch(() => call('hub:send', { type: 'chat', sid: S.sid, text: `@${runId} ${text}` })),
+  followUp: (runId, text) => sendFollowUp(runId, text),
+  getRunEvents: (runId) => getRunEvents(runId),
+  getAgents: () => S.agents,
+  getConn: () => S.conn,
+  isFollowupUpdateNeeded: () => S.followupUpdateNeeded,
+  agentLabel: (id) => agentShortName(id, S.agents),
+  onOpenDrawer: (run) => {
+    const sid = run?.sid || run?.session_id || S.sid;
+    if (sid && !S.events[sid]) call('hub:send', { type: 'session.history', sid }).catch(() => {});
+  },
+  openChatTab: (runId) => openRunChat(runId),
 });
 const runTouches = new Map(); // runId -> Set(files) from live run.file events
 function touchRun(runId, path) {
@@ -1073,11 +1194,17 @@ function refreshMap() {
     mapQueued = false;
     const local = new Map(S.localRuns.map((r) => [r.id, r]));
     const ids = new Set();
-    const runs = [...S.runs, ...S.localRuns.filter((r) => !S.runs.some((x) => x.id === r.id))].filter((r) => r && !ids.has(r.id) && ids.add(r.id)).map((r) => ({
-      ...r, user: r.user || S.me?.name || '',
-      started: parseTime(r.started) ?? r.started, ended: parseTime(r.ended) ?? r.ended,
-      touched: [...new Set([...(r.touched || []), ...(local.get(r.id)?.touched || []), ...(runTouches.get(r.id) || [])])],
-    }));
+    const runs = [...S.runs, ...S.localRuns.filter((r) => !S.runs.some((x) => x.id === r.id))].filter((r) => r && !ids.has(r.id) && ids.add(r.id)).map((r) => {
+      const loc = local.get(r.id);
+      return {
+        ...r,
+        ...(loc || {}),
+        user: r.user || loc?.user || S.me?.name || '',
+        started: parseTime(r.started ?? loc?.started) ?? r.started,
+        ended: parseTime(loc?.ended ?? r.ended) ?? r.ended,
+        touched: [...new Set([...(r.touched || []), ...(loc?.touched || []), ...(runTouches.get(r.id) || [])])],
+      };
+    });
     teamMap.update({ me: S.me?.name, people: S.users.map((u) => ({ name: u.name, machine: u.machine, file: u.file, online: true })), runs, messages: S.messages });
   });
 }
@@ -1089,7 +1216,13 @@ function onAgentMessage(m) {
   if (S.messages.some((x) => x.id === msg.id)) return;
   S.messages = [...S.messages, msg].slice(-200);
   teamMap.message(msg);
-  if (msg.toUser === S.me?.name || String(msg.to || '').replace(/^@/, '').split('/')[0] === S.me?.name) toast(`${msg.fromUser}${msg.fromAgent ? "'s " + agentDisplayName(msg.fromAgent) : ''}: ${msg.text.slice(0, 120)}`, 'ok', 8000);
+  if (msg.toUser === S.me?.name || String(msg.to || '').replace(/^@/, '').split('/')[0] === S.me?.name) {
+    const label = msg.fromAgent && msg.fromAgent !== 'human' ? `'s ${agentDisplayName(msg.fromAgent, S.agents)}` : '';
+    toast(`${msg.fromUser}${label}: ${msg.text.slice(0, 120)}`, 'ok', 8000, {
+      agent: msg.fromAgent && msg.fromAgent !== 'human' ? msg.fromAgent : '',
+      user: msg.fromUser,
+    });
+  }
 }
 
 // ---------------------------------------------------------------- keyboard
@@ -1147,9 +1280,136 @@ function selectTeamTab(tab) {
 }
 document.querySelectorAll('#teamTabs button').forEach((b) => b.onclick = () => selectTeamTab(b.dataset.tab));
 
+// ---- accessible custom agent picker (logo + name + installed state)
+let pickerActiveId = '';
+const pickerBtn = $('agentPickerBtn');
+const pickerList = $('agentPickerList');
+
+Object.defineProperty($('agentSel'), 'value', {
+  get: () => S.selectedAgentId,
+  set: (v) => setSelectedAgent(v),
+});
+
+function setSelectedAgent(id) {
+  const found = (S.agents || []).find((a) => a.id === id);
+  if (!found || !found.installed) return;
+  S.selectedAgentId = found.id;
+  localStorage.setItem('agentId', found.id);
+  renderAgentPicker();
+}
+
+function setPickerActiveOption(id) {
+  pickerActiveId = id || '';
+  for (const li of pickerList.querySelectorAll('.agent-opt')) {
+    li.classList.toggle('is-active', li.dataset.agent === pickerActiveId);
+  }
+  if (pickerActiveId) pickerList.setAttribute('aria-activedescendant', `agent-opt-${pickerActiveId}`);
+  else pickerList.removeAttribute('aria-activedescendant');
+}
+
+function openAgentPicker(focusList = true) {
+  if (!S.agents.length) return;
+  renderAgentPicker();
+  pickerList.hidden = false;
+  pickerBtn.setAttribute('aria-expanded', 'true');
+  const initial = (S.agents.find((a) => a.id === S.selectedAgentId && a.installed)
+    || S.agents.find((a) => a.installed)
+    || S.agents[0])?.id || '';
+  setPickerActiveOption(initial);
+  if (focusList) pickerList.focus();
+}
+
+function closeAgentPicker(returnFocus = false) {
+  if (pickerList.hidden) return;
+  pickerList.hidden = true;
+  pickerBtn.setAttribute('aria-expanded', 'false');
+  setPickerActiveOption('');
+  if (returnFocus) pickerBtn.focus();
+}
+
+function renderAgentPicker() {
+  const agents = S.agents || [];
+  let selected = agents.find((a) => a.id === S.selectedAgentId && a.installed)
+    || agents.find((a) => a.installed)
+    || agents.find((a) => a.id === S.selectedAgentId)
+    || agents[0]
+    || null;
+  if (selected && selected.id !== S.selectedAgentId) {
+    S.selectedAgentId = selected.id;
+  }
+
+  if (selected) {
+    pickerBtn.innerHTML = `${agentLogoHtml(selected.id, { label: selected.label, size: 16 })}
+      <span class="agent-picker-label">${esc(selected.label)}</span>
+      <span class="agent-picker-state ${selected.installed ? 'is-ok' : 'is-missing'}">${selected.installed ? 'installed' : 'not installed'}</span>
+      <span class="agent-picker-caret" aria-hidden="true">▾</span>`;
+    pickerBtn.title = `${selected.label} (${selected.command})${selected.installed ? ' — installed' : ' — not installed'}`;
+  } else {
+    pickerBtn.innerHTML = '<span class="agent-picker-label dim">No agents available</span><span class="agent-picker-caret" aria-hidden="true">▾</span>';
+  }
+
+  pickerList.innerHTML = agents.map((a) => {
+    const isSel = selected?.id === a.id;
+    const isAct = pickerActiveId === a.id;
+    return `<li role="option" id="agent-opt-${esc(a.id)}" class="agent-opt${isSel ? ' is-selected' : ''}${isAct ? ' is-active' : ''}${a.installed ? '' : ' is-disabled'}" data-agent="${esc(a.id)}" aria-selected="${isSel ? 'true' : 'false'}" aria-disabled="${a.installed ? 'false' : 'true'}">
+      ${agentLogoHtml(a.id, { label: a.label, size: 17 })}
+      <span class="agent-opt-main">
+        <span class="agent-opt-name">${esc(a.label)}</span>
+        <span class="agent-opt-cmd dim small">${esc(a.command)}</span>
+      </span>
+      <span class="agent-opt-state ${a.installed ? 'is-ok' : 'is-missing'}">${a.installed ? 'installed' : 'not installed'}</span>
+    </li>`;
+  }).join('');
+}
+
+pickerBtn.addEventListener('click', (e) => {
+  e.stopPropagation();
+  pickerList.hidden ? openAgentPicker(true) : closeAgentPicker(false);
+});
+pickerBtn.addEventListener('keydown', (e) => {
+  if (['Enter', ' ', 'ArrowDown', 'ArrowUp'].includes(e.key)) {
+    e.preventDefault();
+    openAgentPicker(true);
+  }
+});
+pickerList.addEventListener('click', (e) => {
+  const opt = e.target.closest('.agent-opt');
+  if (!opt || opt.classList.contains('is-disabled')) return;
+  setSelectedAgent(opt.dataset.agent);
+  closeAgentPicker(true);
+});
+pickerList.addEventListener('keydown', (e) => {
+  const enabled = (S.agents || []).filter((a) => a.installed);
+  if (e.key === 'Escape') { e.preventDefault(); closeAgentPicker(true); return; }
+  if (e.key === 'Tab') { closeAgentPicker(false); return; }
+  if (!enabled.length) return;
+  const idx = Math.max(0, enabled.findIndex((a) => a.id === pickerActiveId));
+  if (e.key === 'ArrowDown') {
+    e.preventDefault();
+    setPickerActiveOption(enabled[(idx + 1) % enabled.length].id);
+  } else if (e.key === 'ArrowUp') {
+    e.preventDefault();
+    setPickerActiveOption(enabled[(idx - 1 + enabled.length) % enabled.length].id);
+  } else if (e.key === 'Home') {
+    e.preventDefault();
+    setPickerActiveOption(enabled[0].id);
+  } else if (e.key === 'End') {
+    e.preventDefault();
+    setPickerActiveOption(enabled[enabled.length - 1].id);
+  } else if (e.key === 'Enter' || e.key === ' ') {
+    e.preventDefault();
+    const hit = enabled.find((a) => a.id === pickerActiveId) || enabled[idx];
+    if (hit) setSelectedAgent(hit.id);
+    closeAgentPicker(true);
+  }
+});
+document.addEventListener('pointerdown', (e) => {
+  if (!pickerList.hidden && !$('agentSel').contains(e.target)) closeAgentPicker(false);
+});
+
 function renderSessions() {
   $('sessionSel').innerHTML = S.sessions.map((s) => `<option value="${s.id}" ${s.id === S.sid ? 'selected' : ''}># ${esc(s.name)}</option>`).join('');
-  $('agentSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.id)}" ${a.installed ? '' : 'disabled'}>${esc(a.label)}${a.installed ? '' : ` (${esc(a.command)} not installed)`}</option>`).join('');
+  renderAgentPicker();
   const s = S.sessions.find((x) => x.id === S.sid);
   $('runHint').textContent = s ? [s.policy.approveStart && 'start needs approval', s.policy.approveMerge && 'shipping to production needs approval', s.policy.sandbox && 'sandboxed'].filter(Boolean).join(' · ') : '';
 }
@@ -1211,39 +1471,79 @@ function appendEvent(ev, live) {
   let node = null;
   if (ev.type === 'run.output') {
     if (!lastOut || lastOut.dataset.run !== ev.runId) { lastOut = el(`<div class="out" data-run="${esc(ev.runId)}"></div>`); f.append(lastOut); }
-    const line = document.createElement('div'); line.className = 'k-' + ev.kind; line.textContent = (ev.kind === 'tool' ? '› ' : '') + ev.text; lastOut.append(line);
+    const line = document.createElement('div'); line.className = 'k-' + ev.kind; line.textContent = (ev.kind === 'tool' ? '› ' : ev.kind === 'user' ? 'you › ' : '') + ev.text; lastOut.append(line);
     if (lastOut.childNodes.length > 400) lastOut.firstChild.remove();
     lastOut.scrollTop = lastOut.scrollHeight;
   } else {
     lastOut = null;
     switch (ev.type) {
       case 'chat': node = el(`<div class="ev"><div class="meta">${who(ev.user)}<span>${time(ev.t)}</span></div><div></div></div>`); node.lastChild.textContent = ev.text; break;
-      case 'run.start': node = el(`<div class="ev sys">▶ ${who(ev.user)} started <b>${esc(ev.agent)}</b>${ev.machine ? ` on ${esc(ev.machine)}` : ''}: <span style="color:var(--text)"></span></div>`); node.lastChild.textContent = (ev.prompt || '').split('\n')[0].slice(0, 300); break;
+      case 'run.start': {
+        const icon = agentLogoHtml(ev.agent, { label: agentDisplayName(ev.agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 15, ringBg: '#0c0c0e' });
+        const helper = ev.parent ? ` ${renderHelperChip({ parent: ev.parent, user: ev.user }, '#0c0c0e')}` : '';
+        node = el(`<div class="ev sys">▶ ${icon} <b>${esc(ev.user)}</b> started <b>${esc(agentDisplayName(ev.agent, S.agents))}</b>${ev.machine ? ` on ${esc(ev.machine)}` : ''}${helper}: <span style="color:var(--text)"></span></div>`);
+        node.lastChild.textContent = (ev.prompt || '').split('\n')[0].slice(0, 300);
+        break;
+      }
       case 'run.status': {
+        const icon = agentLogoHtml(ev.agent, { label: agentDisplayName(ev.agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 15, ringBg: '#0c0c0e' });
         const filesNote = Array.isArray(ev.files) && ev.files.length ? ` (${ev.files.map(esc).join(', ')})` : '';
-        node = el(`<div class="ev sys">■ ${esc(ev.user)}'s ${esc(ev.agent)} <span class="badge ${esc(ev.status)}">${esc(ev.status)}</span> ${ev.diffstat ? esc(ev.diffstat) : ''}${ev.status === 'conflict' && ev.summary ? ` ${esc(ev.summary)}` : ''}${filesNote}</div>`);
+        node = el(`<div class="ev sys">■ ${icon} <b>${esc(ev.user)}</b>'s ${esc(agentDisplayName(ev.agent, S.agents))} <span class="badge ${esc(ev.status)}">${esc(ev.status)}</span> ${ev.diffstat ? esc(ev.diffstat) : ''}${ev.status === 'conflict' && ev.summary ? ` ${esc(ev.summary)}` : ''}${filesNote}</div>`);
+        break;
+      }
+      case 'run.followup': {
+        const icon = agentLogoHtml(ev.agent, { label: agentDisplayName(ev.agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 15, ringBg: '#0c0c0e' });
+        node = el(`<div class="ev sys">↪ ${icon} <b>${esc(ev.user)}</b> → <b>${esc(agentDisplayName(ev.agent, S.agents))}</b>: <span style="color:var(--text)"></span></div>`);
+        node.lastChild.textContent = String(ev.text || '').split('\n')[0].slice(0, 300);
         break;
       }
       case 'approval.request': {
         const pending = S.approvals.some((a) => a.id === ev.approvalId);
         const isShip = ev.kind === 'merge';
-        node = el(`<div class="card warn"><h4>Approval: ${isShip ? 'Ship to production (merge)' : esc(ev.kind)}</h4>
+        const agent = ev.agent || inferAgentFromDetail(ev.detail, ev.runId);
+        const icon = agent ? agentLogoHtml(agent, { label: agentDisplayName(agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 16, ringBg: '#1a1211' }) : '';
+        node = el(`<div class="card warn"><h4>${icon}Approval: ${isShip ? 'Ship to production (merge)' : esc(ev.kind)}</h4>
           ${isShip ? `<div class="ship-conseq">${esc(SHIP_CONSEQUENCE)}</div>` : ''}
           <div class="small"></div><div class="dim small">requested by ${esc(ev.user)}</div>
           ${pending ? `<div class="acts"><button class="primary" data-appr="${ev.approvalId}" data-ok="1">${isShip ? 'Approve &amp; ship' : 'Approve'}</button><button data-appr="${ev.approvalId}" data-ok="">Deny</button></div>` : ''}</div>`);
         node.querySelector('.small').textContent = ev.detail; break;
       }
-      case 'approval.resolved': node = el(`<div class="ev sys">${ev.status === 'approved' ? '✔' : '✖'} ${esc(ev.kind)} ${esc(ev.status)} by ${esc(ev.user)}</div>`); break;
-      case 'collision': node = el(`<div class="card warn small">⚠ ${esc(ev.user)}'s ${esc(ev.agent)} touched ${(ev.hits || []).map((h) => `${esc(h.file)} (also ${esc(h.by)})`).join(', ')}</div>`); break;
+      case 'approval.resolved': {
+        const run = findRun(ev.runId);
+        const icon = run?.agent ? agentLogoHtml(run.agent, { label: agentDisplayName(run.agent, S.agents), user: run.user || ev.user, userColor: colorOf(run.user || ev.user), size: 14, ringBg: '#0c0c0e' }) : '';
+        node = el(`<div class="ev sys">${ev.status === 'approved' ? '✔' : '✖'} ${icon} ${esc(ev.kind)} ${esc(ev.status)} by ${esc(ev.user)}</div>`);
+        break;
+      }
+      case 'collision': {
+        const icon = agentLogoHtml(ev.agent, { label: agentDisplayName(ev.agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 14, ringBg: '#1a1211' });
+        node = el(`<div class="card warn small">⚠ ${icon} <b>${esc(ev.user)}</b>'s ${esc(agentDisplayName(ev.agent, S.agents))} touched ${(ev.hits || []).map((h) => `${esc(h.file)} (also ${esc(h.by)})`).join(', ')}</div>`);
+        break;
+      }
+      case 'agent.message': {
+        const icon = ev.fromAgent && ev.fromAgent !== 'human'
+          ? agentLogoHtml(ev.fromAgent, { label: agentDisplayName(ev.fromAgent, S.agents), user: ev.fromUser, userColor: colorOf(ev.fromUser), size: 14, ringBg: '#0c0c0e' })
+          : `<span class="dot" style="background:${colorOf(ev.fromUser)}"></span>`;
+        const targetRun = ev.toRun ? findRun(ev.toRun) : null;
+        const targetLabel = targetRun ? `${targetRun.user}/${agentShortName(targetRun.agent, S.agents)}` : (ev.to === '*' ? 'everyone' : String(ev.to || '').replace(/^@/, ''));
+        node = el(`<div class="ev sys">⇄ ${icon} <b>${esc(ev.fromUser)}</b> → <b>${esc(targetLabel)}</b>: <span style="color:var(--text)"></span></div>`);
+        node.lastChild.textContent = String(ev.text || '').slice(0, 260);
+        break;
+      }
       case 'handoff': node = el(`<div class="ev sys">⇢ ${who(ev.user)} handed off to <b>${esc(ev.to)}</b>: ${esc(ev.title)}</div>`); break;
       case 'note': node = el(`<div class="ev sys">✎ ${who(ev.user)} added memory: ${esc(ev.title)}</div>`); break;
       case 'policy': node = el(`<div class="ev sys">⛨ ${esc(ev.user)} changed the session rules</div>`); break;
-      case 'run.stop.requested': node = el(`<div class="ev sys">${esc(ev.user)} asked to stop a ${esc(ev.agent)} run</div>`); break;
+      case 'run.stop.requested': {
+        const icon = agentLogoHtml(ev.agent, { label: agentDisplayName(ev.agent, S.agents), user: ev.user, userColor: colorOf(ev.user), size: 14, ringBg: '#0c0c0e' });
+        node = el(`<div class="ev sys">${esc(ev.user)} asked to stop ${icon} ${esc(agentDisplayName(ev.agent, S.agents))}</div>`);
+        break;
+      }
       case 'repo.updated': {
         const r = ev.repo || ev;
         const sha7 = shortSha(r.sha) || '—';
         const agent = resolveRepoAgent(r, S.runs, S.localRuns);
-        const byHtml = r.by ? `${who(r.by)}${agent ? ` <span class="dim">(${esc(agent)})</span>` : ''}` : '<b>repo</b>';
+        const byHtml = r.by
+          ? (agent ? `${agentLogoHtml(agent, { label: agentDisplayName(agent, S.agents), user: r.by, userColor: colorOf(r.by), size: 14, ringBg: '#14151a' })} <b>${esc(r.by)}</b> <span class="dim">(${esc(agentDisplayName(agent, S.agents))})</span>` : who(r.by))
+          : '<b>repo</b>';
         const files = Array.isArray(r.files) ? r.files : [];
         node = el(`<div class="ev-timeline ev-repo" data-tl-key="${esc(tlKey)}">
           <div class="ev-tl-top"><span>↑</span>${byHtml}<span>pushed <b>${esc(r.branch || 'dev')}</b> @ <code>${esc(sha7)}</code></span>${ev.t ? `<span class="ev-tl-time">${esc(time(ev.t))}</span>` : ''}</div>
@@ -1258,9 +1558,12 @@ function appendEvent(ev, live) {
         const actor = deployActor(d, S.repo, S.repoHistory);
         const links = deployLinks(d);
         const icon = d.status === 'failed' ? '✕' : d.status === 'passed' ? '✓' : '●';
+        const byIcon = actor.by && actor.agent
+          ? `${agentLogoHtml(actor.agent, { label: agentDisplayName(actor.agent, S.agents), user: actor.by, userColor: colorOf(actor.by), size: 13, ringBg: '#14151a' })} `
+          : '';
         node = el(`<div class="ev-timeline ev-deploy is-${esc(d.status)}" data-tl-key="${esc(tlKey)}">
           <div class="ev-tl-top"><span>${icon}</span><b>Deploy ${esc(d.branch)} @ <code>${esc(sha7)}</code></b><span>· ${esc(d.stage)} ${esc(d.status)}</span>${ev.t ? `<span class="ev-tl-time">${esc(time(ev.t))}</span>` : ''}</div>
-          ${actor.by || d.message ? `<div class="dim small">${actor.by ? `triggered by ${esc(actor.by)}${d.message ? ' · ' : ''}` : ''}${d.message ? esc(d.message) : ''}</div>` : ''}
+          ${actor.by || d.message ? `<div class="dim small agent-inline">${actor.by ? `triggered by ${byIcon}<b>${esc(actor.by)}</b>${actor.agent ? ` (${esc(agentDisplayName(actor.agent, S.agents))})` : ''}${d.message ? ' · ' : ''}` : ''}${d.message ? esc(d.message) : ''}</div>` : ''}
           <div class="ev-tl-links">
             ${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join('')}
             <a href="#" data-goto-deploys="1">Pipeline →</a>
@@ -1275,6 +1578,8 @@ function appendEvent(ev, live) {
 }
 
 $('feed').addEventListener('click', (e) => {
+  const chatBtn = e.target.closest('[data-chat-run]');
+  if (chatBtn) return openRunChat(chatBtn.dataset.chatRun);
   const link = e.target.closest('[data-goto-deploys]');
   if (link) { e.preventDefault(); selectTeamTab('deploys'); }
 });
@@ -1288,8 +1593,10 @@ document.addEventListener('click', (e) => {
 async function runAgent() {
   const prompt = $('prompt').value.trim(); if (!prompt) return;
   if (S.conn !== 'connected') return toast('Not connected to the hub', 'bad');
+  const agentId = $('agentSel').value;
+  if (!agentId) return toast('No agent selected', 'warn');
   $('runBtn').disabled = true;
-  try { await call('run:start', { sid: S.sid, agentId: $('agentSel').value, prompt }); $('prompt').value = ''; }
+  try { await call('run:start', { sid: S.sid, agentId, prompt }); $('prompt').value = ''; }
   catch (e) { fail(e); } finally { $('runBtn').disabled = false; }
 }
 $('runBtn').onclick = runAgent;
@@ -1324,7 +1631,62 @@ function confirmShipDialog(r, local, files, approveMerge) {
   });
 }
 
-// ---- runs & shared run actions
+// ---- runs, run chat & shared run actions
+let tabRunChat = null;
+let runChatHost = null;
+
+async function sendFollowUp(runId, text) {
+  const clean = String(text || '').trim();
+  if (!clean) return { ok: false, error: 'Message cannot be empty.' };
+  if (clean.length > 8000) return { ok: false, error: 'Message must be 8000 characters or fewer.' };
+  const r = findRun(runId);
+  try {
+    await call('run:followup', { runId, text: clean });
+    return { ok: true };
+  } catch (e) {
+    const msg = e?.message || String(e);
+    if (/no handler registered|unknown|not implemented|not supported/i.test(msg)) {
+      S.followupUpdateNeeded = true;
+      toast('Update needed — restart or update the app to send follow-ups', 'warn', 6000, {
+        agent: r?.agent || '',
+        user: r?.user || '',
+      });
+      refreshActiveChats(runId);
+      return { ok: false, updateNeeded: true, error: 'Update needed' };
+    }
+    toast(msg, 'bad', 6000, { agent: r?.agent || '', user: r?.user || '' });
+    return { ok: false, error: msg };
+  }
+}
+
+function refreshActiveChats(runId = null) {
+  if (S.chatRunId && (!runId || S.chatRunId === runId)) {
+    renderRuns();
+  }
+  teamMap.refreshDrawer();
+}
+
+function openRunChat(runId) {
+  const r = findRun(runId);
+  if (!r) return;
+  S.chatRunId = runId;
+  const sid = r.sid || r.session_id || S.sid;
+  if (sid && !S.events[sid]) {
+    call('hub:send', { type: 'session.history', sid }).catch(() => {});
+  }
+  selectTeamTab('runs');
+  renderRuns();
+  tabRunChat?.focusInput();
+}
+
+function closeRunChat() {
+  if (!S.chatRunId) return;
+  S.chatRunId = null;
+  tabRunChat = null;
+  runChatHost = null;
+  renderRuns();
+}
+
 async function handleRunAction(b) {
   const id = b.dataset.id;
   try {
@@ -1337,14 +1699,15 @@ async function handleRunAction(b) {
     }
     if (b.dataset.run === 'changes') {
       const files = await call('run:changes', id);
+      const r = findRun(id);
       modal(`<h3>Changes from this run</h3>${files.map((f) => `<div class="qo" data-f="${esc(f.path)}"><span class="st st-${esc(f.status[0])}">${esc(f.status[0])}</span> ${esc(f.path)}</div>`).join('')}`, (box, close) => {
-        box.onclick = async (ev) => { const p = ev.target.closest('.qo')?.dataset.f; if (!p) return; close(); const { base, head } = await call('run:fileAt', { runId: id, path: p }); openDiff({ title: `${p.split('/').pop()} (agent)`, path: p, original: base, modified: head }); };
+        box.onclick = async (ev) => { const p = ev.target.closest('.qo')?.dataset.f; if (!p) return; close(); const { base, head } = await call('run:fileAt', { runId: id, path: p }); openDiff({ title: p.split('/').pop(), path: p, original: base, modified: head, agent: r?.agent || '', user: r?.user || '' }); };
       });
     }
     if (b.dataset.run === 'merge') {
       const r = S.runs.find((x) => x.id === id) || S.localRuns.find((x) => x.id === id);
       const local = S.localRuns.find((x) => x.id === id);
-      const sess = S.sessions.find((s) => s.id === r?.sid);
+      const sess = S.sessions.find((s) => s.id === (r?.sid || r?.session_id));
       const approveMerge = sess ? !!sess.policy?.approveMerge : true;
       let files = local?.changed || [];
       try { const ch = await call('run:changes', id); if (Array.isArray(ch) && ch.length) files = ch; } catch {}
@@ -1358,7 +1721,7 @@ async function handleRunAction(b) {
       } else {
         const after = S.localRuns.find((x) => x.id === id) || S.runs.find((x) => x.id === id);
         if (after?.status === 'conflict' || /conflict|failed|unavailable/i.test(after?.summary || '')) {
-          toast(after.summary || 'Ship failed due to conflict or git error', 'bad', 9000);
+          toast(after.summary || 'Ship failed due to conflict or git error', 'bad', 9000, { agent: after?.agent || '', user: after?.user || '' });
         }
         renderRuns(); renderLiveNow();
       }
@@ -1371,20 +1734,72 @@ function renderRuns() {
   const mine = new Map(S.localRuns.map((r) => [r.id, r]));
   const active = S.runs.filter((r) => ['pending', 'running', 'awaiting-merge', 'conflict'].includes(r.status)).length;
   $('cntRuns').textContent = active || '';
-  $('tab-runs').innerHTML = S.runs.map((r) => {
+  const tabRuns = $('tab-runs');
+
+  if (S.chatRunId) {
+    const r = findRun(S.chatRunId);
+    if (r) {
+      tabRuns.classList.remove('scroll');
+      tabRuns.style.overflow = 'hidden';
+      if (!runChatHost || !tabRuns.contains(runChatHost)) {
+        tabRuns.innerHTML = '<div id="runChatHost"></div>';
+        runChatHost = tabRuns.querySelector('#runChatHost');
+        tabRunChat = createRunChatView(runChatHost, {
+          compact: false,
+          colorOf,
+          timeFn: time,
+          onBack: closeRunChat,
+          onAction: (b) => handleRunAction(b),
+          onOpenParent: (pid) => openRunChat(pid),
+          onSend: async ({ run, text, mode }) => {
+            if (mode === 'followup') return await sendFollowUp(run.id, text);
+            await call('hub:send', { type: 'agent.msg', to: run.id, text }).catch(() => call('hub:send', { type: 'chat', sid: S.sid, text: `@${run.id} ${text}` }));
+            return { ok: true };
+          },
+        });
+      }
+      const local = mine.get(r.id);
+      const isMine = r.user === S.me?.name;
+      const ctx = {
+        run: r,
+        events: getRunEvents(r.id),
+        isMine,
+        isLocal: !!local,
+        conn: S.conn,
+        updateNeeded: S.followupUpdateNeeded,
+        agents: S.agents,
+        parentRun: resolveParentRun(r, S.runs, S.localRuns, S.agents),
+        watching: S.watching.has(r.id),
+        hasChanges: !!(local?.changed?.length),
+      };
+      if (tabRunChat.runId !== r.id) tabRunChat.render(ctx, { scrollToBottom: true });
+      else tabRunChat.updateStream(ctx);
+      renderTreePresence();
+      return;
+    }
+    S.chatRunId = null;
+    tabRunChat = null;
+    runChatHost = null;
+  }
+
+  tabRuns.classList.add('scroll');
+  tabRuns.style.overflow = '';
+  tabRuns.innerHTML = S.runs.map((r) => {
     const local = mine.get(r.id);
     const isMine = r.user === S.me?.name && local;
-    const sess = S.sessions.find((s) => s.id === r.sid);
+    const sess = S.sessions.find((s) => s.id === (r.sid || r.session_id));
     const approveMerge = sess ? !!sess.policy?.approveMerge : true;
     const touched = r.touched || [];
     const conflicts = r.status === 'conflict' ? extractConflictFiles(r, S.conflictFiles) : [];
-    const acts = [];
+    const label = agentDisplayName(r.agent, S.agents);
+    const turns = Number(r.turns || 0);
+    const acts = [`<button data-chat-run="${esc(r.id)}">Chat</button>`];
     if (['pending', 'running'].includes(r.status)) acts.push(`<button data-run="stop" data-id="${r.id}">Stop</button>`);
     if (r.status === 'running') acts.push(`<button data-run="watch" data-id="${r.id}">${S.watching.has(r.id) ? 'Stop watching' : 'Watch live'}</button>`);
     if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
     if (isMine && ['done', 'stopped', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">${r.status === 'conflict' ? 'Retry ship…' : (approveMerge ? 'Request approval to ship…' : 'Ship to production…')}</button>`);
     if (isMine && ['done', 'stopped', 'failed', 'conflict'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
-    return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4><span class="dot" style="background:${colorOf(r.user)}"></span>${esc(r.user)} · ${esc(agentDisplayName(r.agent, S.agents))} <span class="badge ${esc(r.status)}">${esc(r.status)}</span><span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
+    return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4>${agentLogoHtml(r.agent, { label, user: r.user, userColor: colorOf(r.user), size: 18, ringBg: '#17171b' })}<span>${esc(r.user)} · ${esc(label)}</span><span class="badge ${esc(r.status)}">${esc(r.status)}</span>${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}${r.parent ? renderHelperChip(r, '#17171b') : ''}<span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
       <div>${esc((r.prompt || '').split('\n')[0].slice(0, 240))}</div>
       ${r.branch ? `<div class="dim small">branch ${esc(r.branch)}</div>` : ''}
       ${touched.length ? `<div class="dim small">touched: ${touched.slice(0, 12).map(esc).join(', ')}${touched.length > 12 ? '…' : ''}</div>` : ''}
@@ -1395,6 +1810,8 @@ function renderRuns() {
   renderTreePresence();
 }
 $('tab-runs').onclick = (e) => {
+  const chatBtn = e.target.closest('[data-chat-run]');
+  if (chatBtn) return openRunChat(chatBtn.dataset.chatRun);
   const b = e.target.closest('[data-run]');
   if (b) handleRunAction(b);
 };
@@ -1404,7 +1821,9 @@ function renderApprovals() {
   $('cntAppr').textContent = S.approvals.length || '';
   $('tab-approvals').innerHTML = S.approvals.map((a) => {
     const isShip = a.kind === 'merge';
-    return `<div class="card warn"><h4>${isShip ? 'Ship to production <span class="badge awaiting-merge">merge</span>' : esc(a.kind)} <span class="dim small" style="margin-left:auto">${ago(a.created)}</span></h4>
+    const agent = a.agent || inferAgentFromDetail(a.detail, a.run_id || a.runId);
+    const icon = agent ? agentLogoHtml(agent, { label: agentDisplayName(agent, S.agents), user: a.requested_by, userColor: colorOf(a.requested_by), size: 16, ringBg: '#1a1211' }) : '';
+    return `<div class="card warn"><h4>${icon}${isShip ? 'Ship to production <span class="badge awaiting-merge">merge</span>' : esc(a.kind)} <span class="dim small" style="margin-left:auto">${ago(a.created)}</span></h4>
     ${isShip ? `<div class="ship-conseq">${esc(SHIP_CONSEQUENCE)}</div>` : ''}
     <div class="small" style="white-space:pre-wrap">${esc(a.detail)}</div><div class="dim small">requested by ${esc(a.requested_by)}</div>
     <div class="acts"><button class="primary" data-appr="${a.id}" data-ok="1">${isShip ? 'Approve &amp; ship' : 'Approve'}</button><button data-appr="${a.id}" data-ok="">Deny</button></div></div>`;
@@ -1469,7 +1888,7 @@ $('tbSettings').onclick = async () => {
     <div>Signed in to <b>${esc(S.cfg.hubUrl)}</b>${S.me ? ` as <b>${esc(S.me.name)}</b> (${esc(S.me.role)})` : ''}</div>
     <label class="chk"><input type="checkbox" id="stAuto" ${S.cfg.autosave ? 'checked' : ''}> Autosave (keeps your disk in sync with live edits)</label>
     <h3>Agents on this laptop</h3>
-    ${S.agents.map((a) => `<div class="small">${a.installed ? '✔' : '✖'} ${esc(a.label)} <span class="dim">(${esc(a.command)})</span></div>`).join('')}
+    ${S.agents.map((a) => `<div class="small agent-inline" style="margin:2px 0">${agentLogoHtml(a.id, { label: a.label, size: 15 })}<span>${a.installed ? '✔' : '✖'} ${esc(a.label)} <span class="dim">(${esc(a.command)})</span></span></div>`).join('')}
     <p class="dim small">Sign in to each CLI once in a normal terminal (claude, codex, agy) with your own plan. Add other CLI agents below as JSON, e.g. [{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]</p>
     <textarea id="stAgents" rows="4">${esc(JSON.stringify(S.cfg.customAgents || [], null, 1))}</textarea>
     ${isAdmin ? '<h3>Team</h3><div class="row"><button id="stInvite">Create invite code</button><button id="stUsers">Manage people</button></div><div id="stOut"></div>' : ''}
@@ -1512,5 +1931,5 @@ setInterval(() => {
   }
 }, 1000);
 
-window.__tide = { S, openFile, editor, activate, tabById, monaco, canPull: (files) => checkCanPull(S.tabs, files) }; // inspection handle for the e2e test
+window.__tide = { S, openFile, editor, activate, tabById, monaco, canPull: (files) => checkCanPull(S.tabs, files), openRunChat, teamMap }; // inspection handle for the e2e test
 boot().catch(fail);

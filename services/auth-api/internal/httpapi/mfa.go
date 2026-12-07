@@ -67,6 +67,9 @@ var errCooldown = errors.New("cooldown")
 
 // sendEmailCode emails a fresh 6-digit code for the challenge (replacing any earlier code).
 func (s *Server) sendEmailCode(ctx context.Context, u *store.User, c *store.MFAChallenge, tok string) error {
+	if !auth.HasDelivery(s.Mail) {
+		return errMailUnavailable
+	}
 	if c.EmailSends >= mfaEmailMaxSends {
 		return errCooldown
 	}
@@ -86,7 +89,10 @@ func (s *Server) sendEmailCode(ctx context.Context, u *store.User, c *store.MFAC
 		subject = pretty + " is your ZENRES sign-in code"
 		body = fmt.Sprintf("Hello %s,\n\nSomeone (hopefully you) signed in to ZENRES with your password. Your one-time sign-in code is:\n\n    %s\n\nIt expires in 10 minutes. If this wasn't you, change your password now — your account is still protected because the code is required.\n— ZENRES", u.FullName, pretty)
 	}
-	return s.Mail.Send(ctx, u.Email, subject, body, nil)
+	if err := s.Mail.Send(ctx, u.Email, subject, body, nil); err != nil {
+		return fmt.Errorf("%w: %v", errMailSend, err)
+	}
+	return nil
 }
 
 // beginSecondFactor is called once the first factor (password, OAuth, magic link) succeeded.
@@ -262,7 +268,7 @@ func (s *Server) mfaResendEmail(w http.ResponseWriter, r *http.Request) {
 			platform.Error(w, 429, "resend_cooldown")
 			return
 		}
-		s.fail(w, err)
+		s.mailError(w, err)
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"status": "sent", "email_hint": maskEmail(u.Email), "cooldown_seconds": int(mfaEmailCooldown.Seconds())})
@@ -430,8 +436,7 @@ func (s *Server) backupRegenerate(w http.ResponseWriter, r *http.Request) {
 
 // providers tells the sign-in page which buttons can actually work, so unconfigured ones are hidden.
 func (s *Server) providersInfo(w http.ResponseWriter, _ *http.Request) {
-	_, logOnly := s.Mail.(auth.LogMailer)
-	out := map[string]any{"google": false, "apple": false, "proton": true, "passkeys": s.WebAuthn != nil, "totp": s.Sealer != nil, "email_delivery": !logOnly, "billing": s.Pay != nil}
+	out := map[string]any{"google": false, "apple": false, "proton": true, "passkeys": s.WebAuthn != nil, "totp": s.Sealer != nil, "email_delivery": auth.HasDelivery(s.Mail), "billing": s.Pay != nil, "bank_transfer": s.bankTransferAvailable()}
 	for name := range s.Providers {
 		out[name] = true
 	}

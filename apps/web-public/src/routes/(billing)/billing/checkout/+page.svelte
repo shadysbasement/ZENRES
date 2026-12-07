@@ -5,6 +5,7 @@
 	import { page } from '$app/state';
 	import { billing, APP_URL } from '$lib/auth';
 	import { TIERS } from '$lib/content';
+	import { SUPPORT_EMAIL } from '$lib/support/contact';
 
 	type Plan = 'starter' | 'growth' | 'importer_hub';
 	type Cycle = 'monthly' | 'annual';
@@ -26,7 +27,7 @@
 	let phase = $state<'form' | 'paying' | 'sandbox' | 'success' | 'invoice'>('form');
 	let error = $state('');
 	let result = $state<{ tier_label?: string; current_period_end?: string; redirect?: string }>({});
-	let invoice = $state<{ invoice: string; amount_minor: number; currency: Ccy; bank_details: string } | null>(null);
+	let invoice = $state<{ invoice: string; amount_minor: number; currency: Ccy; bank_details: string; email_sent: boolean } | null>(null);
 	let pending = $state<{ ref: string; kind: 'order' | 'subscription' } | null>(null);
 
 	type PlanRow = Record<string, { subtotal: number; tax: number; total: number }> & { label: string };
@@ -45,11 +46,15 @@
 	const SYMBOL: Record<Ccy, string> = { INR: '₹', USD: '$', EUR: '€' };
 	const LOCALE: Record<Ccy, string> = { INR: 'en-IN', USD: 'en-US', EUR: 'de-DE' };
 	const FX: Record<Ccy, number> = { INR: 88, USD: 1, EUR: 0.86 };
+	const onlineAvailable = page.data.providers?.billing === true;
+	const bankTransferAvailable = page.data.providers?.bank_transfer === true;
+	const methodEnabled = (m: Method) => m === 'bank_transfer' ? bankTransferAvailable : onlineAvailable;
 
 	const visibleMethods = $derived(METHODS.filter((m) => m.ccy.includes(currency)));
 	const current = $derived(METHODS.find((m) => m.id === method)!);
-	const canAutopay = $derived(!!current?.autopay && method !== 'bank_transfer');
+	const canAutopay = $derived(methodEnabled(method) && !!current?.autopay && method !== 'bank_transfer');
 	const tier = $derived(TIERS.find((t) => t.id === plan)!);
+	const subscribeHref = $derived(`mailto:${SUPPORT_EMAIL}?subject=${encodeURIComponent(`Subscribe to ${tier.name}`)}`);
 
 	// Server catalogue is the source of truth; local maths only fills the gap while it loads.
 	const price = $derived.by(() => {
@@ -66,7 +71,7 @@
 
 	// Keep the method valid when the currency changes (UPI is INR-only, international is USD/EUR).
 	$effect(() => {
-		if (!current?.ccy.includes(currency)) method = currency === 'INR' ? 'upi' : 'international';
+		if (!current?.ccy.includes(currency) || !methodEnabled(method)) method = visibleMethods.find((m) => methodEnabled(m.id))?.id ?? (currency === 'INR' ? 'upi' : 'international');
 	});
 	$effect(() => {
 		if (!canAutopay) autopay = false;
@@ -89,7 +94,8 @@
 	}
 
 	const ERR: Record<string, string> = {
-		billing_unavailable: 'Online payments are not switched on yet. Choose bank transfer, or try again shortly.',
+		billing_unavailable: "Online payment isn't available yet. Email support to subscribe.",
+		bank_transfer_unavailable: "Bank transfer isn't available yet. Email support to subscribe.",
 		method_currency_mismatch: 'That payment method is not available in this currency.',
 		invalid_gstin: 'That GSTIN doesn’t look right — it should be 15 characters, e.g. 27AAACD1234F1Z5.',
 		provider_error: 'The payment provider did not respond. Please try again.',
@@ -112,6 +118,7 @@
 
 	async function pay() {
 		error = '';
+		if (!methodEnabled(method)) return void (error = method === 'bank_transfer' ? ERR.bank_transfer_unavailable : ERR.billing_unavailable);
 		if (!gstOk) return void (error = ERR.invalid_gstin);
 		phase = 'paying';
 		const r = await billing<{
@@ -128,6 +135,7 @@
 			notes: Record<string, string>;
 			invoice?: string;
 			bank_details?: string;
+			email_sent?: boolean;
 		}>('checkout', { plan, cycle, currency, method, autopay, gstin: gstin.toUpperCase(), billing_name: billingName });
 		if (!r.ok) {
 			phase = 'form';
@@ -136,7 +144,7 @@
 		}
 		const d = r.data;
 		if (d.provider === 'bank_transfer') {
-			invoice = { invoice: d.invoice!, amount_minor: d.amount_minor, currency: d.currency, bank_details: d.bank_details ?? '' };
+			invoice = { invoice: d.invoice!, amount_minor: d.amount_minor, currency: d.currency, bank_details: d.bank_details ?? '', email_sent: d.email_sent === true };
 			phase = 'invoice';
 			return;
 		}
@@ -197,8 +205,7 @@
 		<span class="eyebrow">Payment received</span>
 		<h1>{result.tier_label ?? tier.name} is <span class="serif">active.</span></h1>
 		<p>
-			Paid until <strong>{result.current_period_end ? new Date(result.current_period_end).toLocaleDateString(LOCALE[currency], { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</strong>. A receipt is on its way to
-			{page.data.user?.email}{gstin ? ' with your GSTIN for input tax credit' : ''}.
+			Paid until <strong>{result.current_period_end ? new Date(result.current_period_end).toLocaleDateString(LOCALE[currency], { day: 'numeric', month: 'long', year: 'numeric' }) : '—'}</strong>. View payment details in billing history. Need a receipt? Contact <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.
 		</p>
 		<div class="row">
 			<a class="btn btn-primary btn-lg" href={result.redirect ?? `${APP_URL}/dashboard`}>Open my workspace <span class="arrow">→</span></a>
@@ -209,7 +216,7 @@
 	<section class="done" in:fly={{ y: 12, duration: 450 }}>
 		<span class="eyebrow">Invoice {invoice.invoice}</span>
 		<h1>Pay by <span class="serif">bank transfer.</span></h1>
-		<p>Transfer <strong>{fmt(invoice.amount_minor)}</strong> using <strong class="mono">{invoice.invoice}</strong> as the payment reference. We've emailed the invoice too.</p>
+		<p>Transfer <strong>{fmt(invoice.amount_minor)}</strong> using <strong class="mono">{invoice.invoice}</strong> as the payment reference. {#if invoice.email_sent}We also emailed the invoice.{:else}We could not email the invoice. Save this reference and contact <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a> if you need help.{/if}</p>
 		<pre class="bank mono">{invoice.bank_details}</pre>
 		<p class="muted">Your workspace keeps its current access and switches to {tier.name} as soon as the transfer is reconciled — usually within one business day.</p>
 		<div class="row"><a class="btn btn-lg" href="/billing">View billing</a></div>
@@ -254,7 +261,7 @@
 				<div class="block-head"><span class="num mono">02</span><h2>Payment method</h2></div>
 				<div class="methods" role="radiogroup" aria-label="Payment method">
 					{#each visibleMethods as m (m.id)}
-						<button type="button" role="radio" aria-checked={method === m.id} class="method" class:sel={method === m.id} onclick={() => (method = m.id)} in:fly={{ y: 8, duration: 300 }}>
+						<button type="button" role="radio" aria-checked={method === m.id && methodEnabled(m.id)} class="method" class:sel={method === m.id && methodEnabled(m.id)} disabled={!methodEnabled(m.id)} onclick={() => (method = m.id)} in:fly={{ y: 8, duration: 300 }}>
 							<span class="micon" aria-hidden="true">
 								{#if m.icon === 'upi'}<svg viewBox="0 0 24 24"><path d="M7 3l6 9-6 9M12 3l6 9-6 9" /></svg>
 								{:else if m.icon === 'card'}<svg viewBox="0 0 24 24"><rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 9.5h19M6 15h4" /></svg>
@@ -265,7 +272,7 @@
 								{:else if m.icon === 'globe'}<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c3 3.2 3 14.8 0 18M12 3c-3 3.2-3 14.8 0 18" /></svg>
 								{:else}<svg viewBox="0 0 24 24"><path d="M6 3h9l4 4v14H6z" /><path d="M14 3v5h5M9 12h7M9 16h7" /></svg>{/if}
 							</span>
-							<span class="mtext"><span class="mtitle">{m.title}</span><span class="msub">{m.sub}</span></span>
+							<span class="mtext"><span class="mtitle">{m.title}</span><span class="msub">{methodEnabled(m.id) ? m.sub : 'Not available yet'}</span></span>
 							<span class="radio" aria-hidden="true"></span>
 						</button>
 					{/each}
@@ -308,23 +315,23 @@
 				<dl class="lines">
 					<div><dt>Subtotal</dt><dd class="mono">{fmt(price.subtotal)}</dd></div>
 					{#if currency === 'INR'}<div><dt>GST 18%</dt><dd class="mono">{fmt(price.tax)}</dd></div>{:else}<div><dt>Tax</dt><dd class="mono muted">Export of services · 0%</dd></div>{/if}
-					<div class="total"><dt>Total today</dt><dd class="mono">{#key price.total}<span in:fly={{ y: -8, duration: 260 }}>{fmt(price.total)}</span>{/key}</dd></div>
+					<div class="total"><dt>{methodEnabled(method) ? 'Total today' : 'Estimated total'}</dt><dd class="mono">{#key price.total}<span in:fly={{ y: -8, duration: 260 }}>{fmt(price.total)}</span>{/key}</dd></div>
 				</dl>
 				{#if perMonth}<p class="per mono">≈ {perMonth} / month</p>{/if}
-				<button class="btn btn-primary btn-lg pay" onclick={pay} disabled={phase === 'paying' || !gstOk}>
+				<button class="btn btn-primary btn-lg pay" onclick={pay} disabled={phase === 'paying' || !gstOk || !methodEnabled(method)}>
 					{#if phase === 'paying'}<span class="spin" aria-hidden="true"></span> Opening secure checkout…
+					{:else if !methodEnabled(method)}Not available yet
 					{:else if method === 'bank_transfer'}Get invoice · {fmt(price.total)}
 					{:else}Pay {fmt(price.total)} with {current.title.split(' /')[0]}{/if}
 				</button>
 				{#if error}<p class="err" role="alert" transition:fade>{error}</p>{/if}
-				<ul class="trust" role="list">
+				{#if methodEnabled(method)}<ul class="trust" role="list">
 					<li>256-bit TLS · PCI-DSS checkout</li>
 					<li>{autopay ? 'Auto-renews · cancel anytime' : 'One-time payment · no auto-renewal'}</li>
-					<li>GST invoice emailed instantly</li>
-				</ul>
-				{#if page.data.providers && !page.data.providers.billing}
-					<p class="note">Card & UPI checkout is not switched on for this environment yet. Bank transfer still works.</p>
-				{/if}
+					<li>Payment details in billing history</li>
+				</ul>{/if}
+				{#if !onlineAvailable}<p class="note">Online payment isn't available yet. Email <a href={subscribeHref}>{SUPPORT_EMAIL}</a> to subscribe.</p>{/if}
+				{#if !bankTransferAvailable}<p class="note">Bank transfer isn't available yet. Email <a href={subscribeHref}>{SUPPORT_EMAIL}</a> to subscribe.</p>{/if}
 			</div>
 		</aside>
 	</div>
@@ -513,6 +520,7 @@
 		gap: 12px;
 		padding: 13px 14px;
 	}
+	.method:disabled { opacity: .55; cursor: not-allowed; }
 	.micon {
 		width: 38px;
 		height: 38px;

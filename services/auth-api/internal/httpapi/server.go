@@ -68,6 +68,11 @@ const (
 	CSRFCookie    = "zv_csrf"
 )
 
+var (
+	errMailUnavailable = errors.New("mail delivery unavailable")
+	errMailSend        = errors.New("mail send failed")
+)
+
 var emailRe = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$`)
 
 func (s *Server) Routes() http.Handler {
@@ -263,6 +268,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "invalid_input")
 		return
 	}
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	if s.Cfg.LegalApproved && (!in.TermsAccepted || in.TermsVersion != s.Cfg.TermsVersion || in.PrivacyVersion != s.Cfg.PrivacyVersion || s.Cfg.TermsVersion == "" || s.Cfg.PrivacyVersion == "") {
 		platform.Error(w, 400, "legal_terms_required")
 		return
@@ -293,7 +302,7 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 	}
 	out, err := s.startEmailVerification(r.Context(), u)
 	if err != nil {
-		s.fail(w, err)
+		s.mailError(w, err)
 		return
 	}
 	platform.JSON(w, 201, out)
@@ -315,6 +324,9 @@ func (s *Server) startEmailVerification(ctx context.Context, u *store.User) (map
 }
 
 func (s *Server) sendToken(ctx context.Context, u *store.User, purpose string, ttl time.Duration, subject string, key any) error {
+	if !auth.HasDelivery(s.Mail) {
+		return errMailUnavailable
+	}
 	tok := platform.RandomToken(32)
 	uid := u.ID
 	if err := s.Users.CreateToken(ctx, &store.AuthToken{UserID: &uid, Email: u.Email, TokenHash: platform.SHA256(tok), Purpose: purpose, ExpiresAt: s.Now().Add(ttl)}); err != nil {
@@ -322,7 +334,10 @@ func (s *Server) sendToken(ctx context.Context, u *store.User, purpose string, t
 	}
 	path := "/auth/verify-email?purpose=" + purpose + "&token=" + url.QueryEscape(tok)
 	body := fmt.Sprintf("Hello %s,\n\nUse this single-use link within %s:\n%s%s\n\nIf you did not request this, ignore this email.\n— ZENRES", u.FullName, ttl, s.Cfg.PublicURL, path)
-	return s.Mail.Send(ctx, u.Email, subject, body, nil)
+	if err := s.Mail.Send(ctx, u.Email, subject, body, nil); err != nil {
+		return fmt.Errorf("%w: %v", errMailSend, err)
+	}
+	return nil
 }
 
 func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
@@ -391,7 +406,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if !u.EmailVerified {
 		out, err := s.startEmailVerification(r.Context(), u)
 		if err != nil {
-			s.fail(w, err)
+			s.mailError(w, err)
 			return
 		}
 		out["error"] = "email_unverified"
@@ -401,7 +416,7 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 	if s.mfaReady() {
 		out, err := s.beginSecondFactor(r.Context(), u, false)
 		if err != nil {
-			s.fail(w, err)
+			s.mailError(w, err)
 			return
 		}
 		platform.JSON(w, 200, out)
@@ -495,12 +510,18 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 	}
 	_ = platform.DecodeLoose(r, &in)
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	if s.Limiter.Allow("forgot:"+platform.ClientIP(r), 5, time.Hour) {
 		if u, err := s.Users.UserByEmail(r.Context(), strings.ToLower(in.Email)); err == nil && u.PasswordHash != "" {
-			_ = s.sendToken(r.Context(), u, "password_reset", time.Hour, "Reset your ZENRES password", nil)
+			if err := s.sendToken(r.Context(), u, "password_reset", time.Hour, "Reset your ZENRES password", nil); err != nil {
+				slog.Error("password reset email failed", "err", err)
+			}
 		}
 	}
-	platform.JSON(w, 200, map[string]string{"status": "if_exists_sent"}) // identical response either way
+	platform.JSON(w, 200, map[string]string{"status": "if_exists_sent"}) // identical response for known and unknown accounts, even if a send fails
 }
 
 func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
@@ -568,6 +589,10 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "invalid_input")
 		return
 	}
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if !s.Limiter.Allow("magic:"+email, 5, 15*time.Minute) || !s.Limiter.Allow("magic-ip:"+platform.ClientIP(r), 20, 15*time.Minute) {
 		platform.Error(w, 429, "rate_limited")
@@ -593,7 +618,7 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if err := s.Mail.Send(r.Context(), email, "Your ZENRES sign-in link", body, key); err != nil {
-		s.fail(w, err)
+		s.mailError(w, fmt.Errorf("%w: %v", errMailSend, err))
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"status": "sent", "encrypted": key != nil})
@@ -1116,4 +1141,17 @@ func (s *Server) vaultLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	slog.Error("auth-api", "err", err)
 	platform.Error(w, 500, "internal_error")
+}
+
+func (s *Server) mailError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errMailUnavailable) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
+	if errors.Is(err, errMailSend) {
+		slog.Error("mail delivery failed", "err", err)
+		platform.Error(w, 503, "email_send_failed")
+		return
+	}
+	s.fail(w, err)
 }

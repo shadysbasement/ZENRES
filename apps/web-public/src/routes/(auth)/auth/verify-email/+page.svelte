@@ -3,6 +3,7 @@
 	import { page } from '$app/state';
 	import { goto } from '$app/navigation';
 	import { api, DEMO, APP_URL, enrollPasskey, passwordScore } from '$lib/auth';
+	import { SUPPORT_EMAIL } from '$lib/support/contact';
 
 	const qp = page.url.searchParams;
 	const purpose = qp.get('purpose') ?? 'email_verify';
@@ -21,6 +22,8 @@
 	let passkeyState = $state<'idle' | 'busy' | 'done' | 'skipped' | 'error'>('idle');
 	let resetEmail = $state('');
 	let resetSent = $state(false);
+	let resetError = $state('');
+	const emailAvailable = page.data.providers?.email_delivery === true;
 	let onboarded = false;
 
 	onMount(async () => {
@@ -86,8 +89,11 @@
 
 	async function requestReset(e: SubmitEvent) {
 		e.preventDefault();
-		await api('password/forgot', { email: resetEmail });
-		resetSent = true; // identical response whether or not the account exists
+		resetError = '';
+		if (!emailAvailable) return void (resetError = 'Email sign-in codes are temporarily unavailable.');
+		const r = await api('password/forgot', { email: resetEmail });
+		if (r.ok) resetSent = true; // identical response whether or not the account exists
+		else resetError = r.error === 'email_send_failed' ? 'We could not send the reset link. Please try again later.' : r.error === 'email_delivery_unavailable' ? 'Email sign-in codes are temporarily unavailable.' : 'Could not request a reset link. Please try again later.';
 	}
 </script>
 
@@ -139,14 +145,16 @@
 		<a class="btn btn-primary btn-lg" href="/login">Sign in <span class="arrow">→</span></a>
 	{:else if phase === 'reset'}
 		<h1>Reset your <span class="serif">password.</span></h1>
+		{#if !emailAvailable}<p role="status">Email sign-in codes are temporarily unavailable. Passkey sign-in still works if you have one. Need help? <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>{/if}
 		{#if resetSent}
-			<p>If an account exists for <strong>{resetEmail}</strong>, a reset link is on its way. It expires in 1 hour.</p>
+			<p>If an account exists for <strong>{resetEmail}</strong>, check your inbox for a reset link. If it does not arrive, contact <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
 		{:else}
 			<form class="reset" onsubmit={requestReset}>
 				<label class="field"><span class="label">Email</span><input class="input" type="email" bind:value={resetEmail} required /></label>
-				<button class="btn btn-dark btn-lg">Send reset link</button>
+				<button class="btn btn-dark btn-lg" disabled={!emailAvailable}>Send reset link</button>
 			</form>
 		{/if}
+		{#if resetError}<p class="text-crimson" role="alert">{resetError}</p>{/if}
 	{:else}
 		<span class="pill pill-crimson">Link problem</span>
 		<h1>{message}</h1>

@@ -1,0 +1,1 @@
+{"name":"teamide-hub","version":"0.1.0","private":true,"type":"module","bin":{"teamide-hub":"src/cli.js"},"scripts":{"start":"node src/cli.js serve","test":"node --test test/"},"dependencies":{"ws":"^8.23.1","yjs":"^13.6.33"}}

@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; font-src 'self' data:; img-src 'self' data:; worker-src 'self' blob:; connect-src 'self'">
+<title>ZENRES Development Hub</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="app.css">
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<div id="titlebar">
+  <span class="brand" aria-label="ZENRES Development Hub"><svg class="mark" viewBox="-2 -2 104 104" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="#9BBDF1"/></svg><span class="word">ZENRES</span><span class="tag">Dev Hub</span></span>
+  <span id="tbProject" class="pill"></span>
+  <span id="tbBranch" class="pill"></span>
+  <span id="tbConn" class="conn">offline</span>
+  <div id="tbUsers"></div>
+  <button id="tbSettings" class="icon" title="Settings">⚙</button>
+</div>
+
+<div id="body">
+  <nav id="activity">
+    <button data-view="files" class="active" title="Explorer">☰</button>
+    <button data-view="search" title="Search">⌕</button>
+    <button data-view="git" title="Source control">⑂</button>
+  </nav>
+  <aside id="sidebar">
+    <section id="view-files" class="view">
+      <header>Explorer <span class="actions"><button id="newFile" class="icon" title="New file">＋</button><button id="newDir" class="icon" title="New folder">▣</button><button id="refreshTree" class="icon" title="Refresh">↻</button></span></header>
+      <div id="tree" class="scroll"></div>
+    </section>
+    <section id="view-search" class="view" hidden>
+      <header>Search</header>
+      <div class="pad"><input id="searchQ" placeholder="Search in files (Enter)"><label class="chk"><input type="checkbox" id="searchCase"> Match case</label><label class="chk"><input type="checkbox" id="searchRe"> Regex</label></div>
+      <div id="searchResults" class="scroll"></div>
+    </section>
+    <section id="view-git" class="view" hidden>
+      <header>Source control <span class="actions"><button id="gitPull" class="icon" title="Pull">⤓</button><button id="gitPush" class="icon" title="Push">⤒</button><button id="gitRefresh" class="icon" title="Refresh">↻</button></span></header>
+      <div class="pad"><select id="gitBranch"></select><textarea id="commitMsg" rows="3" placeholder="Commit message"></textarea><button id="commitBtn" class="primary wide">Commit staged</button></div>
+      <div id="gitFiles" class="scroll"></div>
+      <header>History</header>
+      <div id="gitLog" class="scroll small"></div>
+    </section>
+  </aside>
+
+  <main id="center">
+    <div id="tabs"></div>
+    <div id="banner" hidden></div>
+    <div id="editorArea">
+      <div id="editorHost"></div>
+      <div id="diffHost" hidden></div>
+      <div id="emptyEditor"><div><div class="bigmark"><svg class="mark" viewBox="-2 -2 104 104" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="#9BBDF1"/></svg></div><h2>ZENRES Development Hub</h2><p>Open a file from the explorer. Files you open are edited live with teammates who have them open too.</p><p class="dim">Ctrl+S save · Ctrl+P quick open · Ctrl+` terminal</p></div></div>
+    </div>
+    <div id="bottom">
+      <div class="bar"><span>Terminal</span><span class="dim small">runs commands in the project folder (non-interactive)</span><button id="termKill" class="icon" title="Stop (Ctrl+C)">■</button><button id="termClear" class="icon" title="Clear">⌫</button><button id="termToggle" class="icon" title="Hide">▾</button></div>
+      <pre id="termOut"></pre>
+      <div class="termIn"><span>$</span><input id="termCmd" placeholder="command"></div>
+    </div>
+  </main>
+
+  <aside id="team">
+    <div id="teamTabs">
+      <button data-tab="session" class="active">Session</button>
+      <button data-tab="runs">Agents <b id="cntRuns"></b></button>
+      <button data-tab="approvals">Approvals <b id="cntAppr"></b></button>
+      <button data-tab="memory">Memory <b id="cntNotes"></b></button>
+    </div>
+    <section id="tab-session" class="tpane">
+      <div class="row pad"><select id="sessionSel"></select><button id="sessionNew" class="icon" title="New session">＋</button><button id="sessionPolicy" class="icon" title="Session rules">⛨</button></div>
+      <div id="feed" class="scroll"></div>
+      <div id="composer">
+        <div class="row"><select id="agentSel"></select><button id="ctxPreview" class="icon" title="Preview the team context agents get">ⓘ</button></div>
+        <textarea id="prompt" rows="3" placeholder="Ask your agent… (Ctrl+Enter to run)"></textarea>
+        <div class="row"><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
+        <div class="row"><input id="chatIn" placeholder="Message the team (agents see this too)"><button id="chatBtn">Send</button></div>
+      </div>
+    </section>
+    <section id="tab-runs" class="tpane scroll" hidden></section>
+    <section id="tab-approvals" class="tpane scroll" hidden></section>
+    <section id="tab-memory" class="tpane" hidden>
+      <div class="pad"><button id="noteNew" class="primary wide">New note or handoff</button></div>
+      <div id="notes" class="scroll"></div>
+    </section>
+  </aside>
+</div>
+<div id="statusbar"><span id="sbLeft"></span><span id="sbRight"></span></div>
+
+<div id="screen" hidden></div>
+<div id="modal" hidden></div>
+<div id="toasts"></div>
+<script src="app.js"></script>
+</body>
+</html>

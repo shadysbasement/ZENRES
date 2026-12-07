@@ -1,0 +1,27 @@
+@import '@fontsource-variable/inter';
+@import '@fontsource-variable/jetbrains-mono';
+@import '@fontsource/michroma';
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Inter Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, monospace;
+  --font-mark: 'Michroma', 'Inter Variable', sans-serif;
+  --color-phosphor: #9bbdf1;
+  --color-ink: #f5f5f6;
+  --color-steel: #8a8f98;
+}
+
+:root {
+  color-scheme: dark;
+  background: #07070a;
+}
+html { scroll-behavior: smooth; }
+body { margin: 0; background: #07070a; color: #e7e7ea; -webkit-font-smoothing: antialiased; }
+::selection { background: rgba(155, 189, 241, 0.35); }
+kbd {
+  font-family: var(--font-mono); font-size: 12px; padding: 2px 7px; border-radius: 6px;
+  border: 1px solid rgba(255,255,255,.12); border-bottom-width: 2px; background: rgba(255,255,255,.04); color: #e4e4e7;
+}
+details > summary { list-style: none; } details > summary::-webkit-details-marker { display: none; }
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } }

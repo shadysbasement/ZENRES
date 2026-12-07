@@ -1,0 +1,107 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import WebSocket from 'ws';
+import * as Y from 'yjs';
+import { createHub } from '../src/server.js';
+import { createUser, issueToken, createInvite } from '../src/db.js';
+
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tide-'));
+
+function client(port, token, project = 'zenres') {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`ws://127.0.0.1:${port}/ws?project=${project}&machine=test`, { headers: { authorization: `Bearer ${token}` } });
+    const c = { ws, msgs: [], waiters: [] };
+    c.send = (m) => ws.send(JSON.stringify(m));
+    c.next = (pred, ms = 2000) => new Promise((res, rej) => {
+      const hit = c.msgs.find(pred); if (hit) { c.msgs.splice(c.msgs.indexOf(hit), 1); return res(hit); }
+      const w = { pred, res }; c.waiters.push(w);
+      setTimeout(() => rej(new Error('timeout waiting')), ms);
+    });
+    ws.on('message', (d) => {
+      const m = JSON.parse(d);
+      const w = c.waiters.find((w) => w.pred(m));
+      if (w) { c.waiters.splice(c.waiters.indexOf(w), 1); w.res(m); } else c.msgs.push(m);
+    });
+    ws.on('open', () => resolve(c));
+    ws.on('unexpected-response', () => reject(new Error('rejected')));
+  });
+}
+
+test('hub end to end', async () => {
+  const { server, db } = createHub({ dbFile: path.join(tmp, 'hub.db') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const port = server.address().port;
+  const admin = createUser(db, 'ana', 'admin');
+  const tA = issueToken(db, admin.id);
+
+  // join by invite
+  const code = createInvite(db);
+  const res = await fetch(`http://127.0.0.1:${port}/api/join`, { method: 'POST', body: JSON.stringify({ code, name: 'bo' }) });
+  const { token: tB } = await res.json();
+  assert.ok(tB.startsWith('tide_'));
+  const reuse = await fetch(`http://127.0.0.1:${port}/api/join`, { method: 'POST', body: JSON.stringify({ code, name: 'cy' }) });
+  assert.equal(reuse.status, 400);
+
+  await assert.rejects(client(port, 'bad'));
+  const a = await client(port, tA), b = await client(port, tB);
+  const sa = await a.next((m) => m.type === 'state');
+  const sid = sa.sessions[0].id;
+  await b.next((m) => m.type === 'state');
+
+  // run + collision: bo has a file open that ana's agent touches
+  b.send({ type: 'presence', file: 'src/app.js' });
+  await a.next((m) => m.type === 'presence' && m.users.some((u) => u.file === 'src/app.js'));
+  a.send({ type: 'run.start', sid, agent: 'claude', prompt: 'refactor', reqId: 1 });
+  const { runId } = await a.next((m) => m.type === 'run.started');
+  a.send({ type: 'run.touch', runId, files: ['src/app.js'] });
+  const col = await b.next((m) => m.type === 'collision');
+  assert.equal(col.hits[0].file, 'src/app.js');
+
+  // context includes the active run for others
+  b.send({ type: 'context', reqId: 9 });
+  const ctx = await b.next((m) => m.type === 'context');
+  assert.equal(ctx.active[0].id, runId);
+
+  // approvals: requester cannot self-approve; teammate can
+  a.send({ type: 'approval.request', sid, runId, kind: 'merge', detail: 'merge branch', reqId: 2 });
+  const { approvalId } = await a.next((m) => m.type === 'approval.created');
+  a.send({ type: 'approval.resolve', approvalId, approved: true, reqId: 3 });
+  const err = await a.next((m) => m.type === 'error' && m.reqId === 3);
+  assert.match(err.message, /teammate/);
+  b.send({ type: 'approval.resolve', approvalId, approved: true });
+  const result = await a.next((m) => m.type === 'approval.result');
+  assert.equal(result.status, 'approved');
+
+  // notes + handoff
+  a.send({ type: 'note.create', title: 'Auth uses JWT', body: 'see auth.js', files: { 'auth.js': 'abc' }, to: 'bo', sid });
+  await b.next((m) => m.type === 'handoff');
+
+  // Yjs: first subscriber seeds, second receives the merged state, edits merge
+  a.send({ type: 'y.sub', path: 'README.md' });
+  const s1 = await a.next((m) => m.type === 'y.state');
+  assert.equal(s1.seed, true);
+  const da = new Y.Doc(); Y.applyUpdate(da, Buffer.from(s1.update, 'base64'));
+  da.on('update', (u) => a.send({ type: 'y.update', path: 'README.md', update: Buffer.from(u).toString('base64') }));
+  da.getText('t').insert(0, 'hello');
+  b.send({ type: 'y.sub', path: 'README.md' });
+  const s2 = await b.next((m) => m.type === 'y.state');
+  assert.equal(s2.seed, false);
+  const dbDoc = new Y.Doc(); Y.applyUpdate(dbDoc, Buffer.from(s2.update, 'base64'));
+  assert.equal(dbDoc.getText('t').toString(), 'hello');
+  dbDoc.on('update', (u) => b.send({ type: 'y.update', path: 'README.md', update: Buffer.from(u).toString('base64') }));
+  dbDoc.getText('t').insert(5, ' world');
+  const up = await a.next((m) => m.type === 'y.update');
+  Y.applyUpdate(da, Buffer.from(up.update, 'base64'));
+  assert.equal(da.getText('t').toString(), 'hello world');
+
+  // projects are isolated
+  const other = await client(port, tA, 'other');
+  const so = await other.next((m) => m.type === 'state');
+  assert.equal(so.runs.length, 0);
+
+  for (const c of [a, b, other]) c.ws.close();
+  server.close();
+});

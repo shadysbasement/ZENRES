@@ -1,0 +1,11 @@
+node_modules/
+app/dist/
+app/release/
+*.db
+*.db-wal
+*.db-shm
+test/.escape-attempt.txt
+.env*
+.vercel/
+site/dist/
+*.log

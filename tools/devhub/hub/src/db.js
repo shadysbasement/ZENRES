@@ -1,0 +1,84 @@
+// SQLite storage for the hub (node:sqlite, no native build needed).
+import { DatabaseSync } from 'node:sqlite';
+import crypto from 'node:crypto';
+import fs from 'node:fs';
+import path from 'node:path';
+
+export const sha256 = (s) => crypto.createHash('sha256').update(String(s)).digest('hex');
+export const newId = (n = 6) => crypto.randomBytes(n).toString('hex');
+
+export function openDb(file) {
+  fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
+  const db = new DatabaseSync(file);
+  db.exec(`
+    PRAGMA journal_mode = WAL;
+    PRAGMA foreign_keys = ON;
+    CREATE TABLE IF NOT EXISTS users (
+      id TEXT PRIMARY KEY, name TEXT UNIQUE NOT NULL COLLATE NOCASE,
+      role TEXT NOT NULL DEFAULT 'member', created INTEGER NOT NULL, disabled INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS tokens (
+      hash TEXT PRIMARY KEY, user_id TEXT NOT NULL REFERENCES users(id), label TEXT,
+      created INTEGER NOT NULL, last_used INTEGER, revoked INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS invites (
+      hash TEXT PRIMARY KEY, role TEXT NOT NULL DEFAULT 'member', created_by TEXT,
+      created INTEGER NOT NULL, expires INTEGER NOT NULL, used_by TEXT);
+    CREATE TABLE IF NOT EXISTS sessions (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL, name TEXT NOT NULL, created_by TEXT,
+      created INTEGER NOT NULL, policy TEXT NOT NULL, archived INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, t INTEGER NOT NULL,
+      type TEXT NOT NULL, user TEXT, data TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS events_session ON events(session_id, id);
+    CREATE TABLE IF NOT EXISTS runs (
+      id TEXT PRIMARY KEY, session_id TEXT NOT NULL, project TEXT NOT NULL, user TEXT NOT NULL,
+      agent TEXT NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, branch TEXT,
+      started INTEGER NOT NULL, ended INTEGER, touched TEXT NOT NULL DEFAULT '[]', summary TEXT);
+    CREATE TABLE IF NOT EXISTS approvals (
+      id TEXT PRIMARY KEY, session_id TEXT NOT NULL, run_id TEXT, requested_by TEXT NOT NULL,
+      kind TEXT NOT NULL, detail TEXT, status TEXT NOT NULL DEFAULT 'pending',
+      resolved_by TEXT, created INTEGER NOT NULL, resolved INTEGER);
+    CREATE TABLE IF NOT EXISTS notes (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL, author TEXT NOT NULL, title TEXT NOT NULL,
+      body TEXT NOT NULL, files TEXT NOT NULL DEFAULT '{}', to_user TEXT, kind TEXT NOT NULL DEFAULT 'memory',
+      created INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0);
+  `);
+  return db;
+}
+
+// Thin helpers so callers stay readable.
+export const one = (db, sql, ...a) => db.prepare(sql).get(...a);
+export const all = (db, sql, ...a) => db.prepare(sql).all(...a);
+export const run = (db, sql, ...a) => db.prepare(sql).run(...a);
+
+export function createUser(db, name, role = 'member') {
+  const id = newId();
+  run(db, 'INSERT INTO users (id,name,role,created) VALUES (?,?,?,?)', id, name, role, Date.now());
+  return { id, name, role };
+}
+export function issueToken(db, userId, label = '') {
+  const token = 'tide_' + crypto.randomBytes(24).toString('base64url');
+  run(db, 'INSERT INTO tokens (hash,user_id,label,created) VALUES (?,?,?,?)', sha256(token), userId, label, Date.now());
+  return token;
+}
+export function userForToken(db, token) {
+  if (!token) return null;
+  const row = one(db, `SELECT u.* FROM tokens t JOIN users u ON u.id = t.user_id
+                       WHERE t.hash = ? AND t.revoked = 0 AND u.disabled = 0`, sha256(token));
+  if (row) run(db, 'UPDATE tokens SET last_used = ? WHERE hash = ?', Date.now(), sha256(token));
+  return row || null;
+}
+export function createInvite(db, { role = 'member', createdBy = null, hours = 72 } = {}) {
+  const code = crypto.randomBytes(9).toString('base64url');
+  run(db, 'INSERT INTO invites (hash,role,created_by,created,expires) VALUES (?,?,?,?,?)',
+    sha256(code), role, createdBy, Date.now(), Date.now() + hours * 3600e3);
+  return code;
+}
+export function redeemInvite(db, code, name) {
+  const inv = one(db, 'SELECT * FROM invites WHERE hash = ?', sha256(code || ''));
+  if (!inv || inv.used_by || inv.expires < Date.now()) throw new Error('Invite is invalid, used or expired');
+  if (!/^[\w.-]{2,32}$/.test(name || '')) throw new Error('Name must be 2-32 letters, digits, dot, dash or underscore');
+  if (one(db, 'SELECT 1 FROM users WHERE name = ?', name)) throw new Error('That name is taken');
+  const user = createUser(db, name, inv.role);
+  run(db, 'UPDATE invites SET used_by = ? WHERE hash = ?', user.id, inv.hash);
+  return { user, token: issueToken(db, user.id, 'invite') };
+}

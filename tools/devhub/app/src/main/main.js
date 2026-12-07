@@ -1,0 +1,136 @@
+// Electron main process: window, IPC surface, and wiring of hub client, workspace and engine.
+const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const path = require('node:path');
+const fs = require('node:fs');
+const config = require('./config');
+const { HubClient, join } = require('./hub');
+const { Workspace, Terminal } = require('./workspace');
+const { Engine } = require('./engine');
+const { listAgents } = require('./agents');
+
+// Separate profiles let two teammates run side by side on one machine (used by the e2e test).
+if (process.env.TEAMIDE_USERDATA) app.setPath('userData', process.env.TEAMIDE_USERDATA);
+
+let win = null, ws = null, term = null;
+const hub = new HubClient();
+const engine = new Engine({ hub, getWorkspace: () => ws, getConfig: () => config.load() });
+const toUI = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
+
+hub.on('message', (m) => toUI('hub:msg', m));
+hub.on('status', (s) => toUI('hub:status', s));
+engine.on('changed', (runs) => toUI('runs:changed', runs));
+engine.on('file', (f) => toUI('run:file', f));
+
+function createWindow() {
+  win = new BrowserWindow({
+    width: 1500, height: 920, minWidth: 900, minHeight: 600, backgroundColor: '#0c0c0e', title: 'ZENRES Development Hub', icon: path.join(__dirname, 'icon.png'),
+    webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
+  });
+  Menu.setApplicationMenu(null);
+  win.loadFile(path.join(__dirname, '..', '..', 'dist', 'index.html'));
+  win.webContents.setWindowOpenHandler(({ url }) => { if (/^https?:/.test(url)) shell.openExternal(url); return { action: 'deny' }; });
+  win.webContents.on('will-navigate', (e) => e.preventDefault());
+}
+
+async function openFolder(dir) {
+  ws?.close();
+  ws = new Workspace(dir);
+  term = new Terminal(ws.root, (d) => toUI('term:data', d));
+  ws.watch((rel) => toUI('fs:changed', rel));
+  const project = await ws.project();
+  const cfg = config.load();
+  config.save({ recent: [ws.root, ...cfg.recent.filter((r) => r !== ws.root)].slice(0, 10) });
+  if (cfg.token && cfg.hubUrl) hub.connect({ hubUrl: cfg.hubUrl, token: cfg.token, project });
+  return { root: ws.root, name: ws.name, project, repo: await ws.isRepo() };
+}
+
+const need = () => { if (!ws) throw new Error('Open a folder first'); return ws; };
+const handlers = {
+  'config:get': () => config.publicView(),
+  'config:set': (p) => config.publicView(config.save({
+    ...(p.autosave != null && { autosave: !!p.autosave }),
+    ...(Array.isArray(p.customAgents) && { customAgents: p.customAgents }),
+  })),
+  'auth:join': async ({ hubUrl, code, name }) => {
+    const url = normalizeUrl(hubUrl);
+    const { token, user } = await join(url, code.trim(), name.trim());
+    config.save({ hubUrl: url, token, name: user.name });
+    if (ws) hub.connect({ hubUrl: url, token, project: await ws.project() });
+    return config.publicView();
+  },
+  'auth:token': async ({ hubUrl, token }) => {
+    config.save({ hubUrl: normalizeUrl(hubUrl), token: token.trim() });
+    if (ws) hub.connect({ hubUrl: normalizeUrl(hubUrl), token: token.trim(), project: await ws.project() });
+    return config.publicView();
+  },
+  'auth:signout': () => { hub.disconnect(); return config.publicView(config.save({ token: '' })); },
+
+  'ws:pick': async () => {
+    const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
+    return r.canceled ? null : openFolder(r.filePaths[0]);
+  },
+  'ws:open': (dir) => openFolder(dir),
+  'ws:reconnect': async () => { const c = config.load(); if (ws && c.token) hub.connect({ hubUrl: c.hubUrl, token: c.token, project: await ws.project() }); },
+
+  'fs:list': (rel) => need().list(rel),
+  'fs:read': (rel) => need().read(rel),
+  'fs:write': ({ path: p, content }) => need().write(p, content),
+  'fs:create': ({ path: p, dir }) => need().create(p, dir),
+  'fs:rename': ({ from, to }) => need().rename(from, to),
+  'fs:remove': (rel) => need().remove(rel),
+  'fs:search': ({ q, opts }) => need().search(q, opts),
+  'fs:hash': (paths) => Object.fromEntries(paths.map((p) => [p, need().hash(p)])),
+
+  'git:status': () => need().gitStatus(),
+  'git:show': ({ ref, path: p }) => need().gitShow(ref, p),
+  'git:stage': (paths) => need().gitStage(paths),
+  'git:unstage': (paths) => need().gitUnstage(paths),
+  'git:discard': (paths) => need().gitDiscard(paths),
+  'git:commit': (msg) => need().gitCommit(msg),
+  'git:log': () => need().gitLog(),
+  'git:branches': () => need().gitBranches(),
+  'git:checkout': ({ branch, create }) => need().gitCheckout(branch, create),
+  'git:pull': () => need().gitPull(),
+  'git:push': () => need().gitPush(),
+
+  'term:run': (cmd) => { if (!term) throw new Error('Open a folder first'); term.run(cmd); },
+  'term:kill': () => term?.kill(),
+
+  'hub:send': (m) => hub.send(m),
+  'hub:request': (m) => hub.request(m),
+  'hub:state': () => hub.state,
+
+  'agents:list': () => listAgents(config.load().customAgents),
+  'run:start': (o) => engine.start(o),
+  'run:stop': (id) => engine.stop(id),
+  'run:list': () => engine.list(),
+  'run:changes': (id) => engine.changes(id),
+  'run:fileAt': ({ runId, path: p }) => engine.fileAt(runId, p),
+  'run:merge': (id) => engine.merge(id),
+  'run:discard': (id) => engine.discard(id),
+  'run:context': async () => engine.buildContext(null),
+};
+for (const [ch, fn] of Object.entries(handlers)) {
+  ipcMain.handle(ch, async (_e, arg) => {
+    try { return { ok: true, value: await fn(arg) }; } catch (e) { return { ok: false, error: e.message }; }
+  });
+}
+
+function normalizeUrl(u) {
+  u = String(u || '').trim();
+  if (!/^https?:\/\//.test(u)) u = 'https://' + u;
+  const url = new URL(u);
+  if (url.protocol === 'http:' && !['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)) {
+    throw new Error('Use https:// for a remote hub (plain http is only allowed for localhost)');
+  }
+  return url.origin;
+}
+
+app.whenReady().then(() => {
+  createWindow();
+  // CLI: teamide /path/to/repo
+  const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-') && fs.existsSync(a));
+  if (arg) win.webContents.once('did-finish-load', () => openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {}));
+});
+app.on('before-quit', () => engine.stopAll());
+app.on('window-all-closed', () => app.quit());

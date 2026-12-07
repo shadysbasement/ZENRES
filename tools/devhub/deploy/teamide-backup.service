@@ -1,0 +1,8 @@
+[Unit]
+Description=ZENRES Development Hub hub database backup
+
+[Service]
+Type=oneshot
+User=teamide
+Environment=TEAMIDE_DB=/var/lib/teamide/hub.db
+ExecStart=/bin/sh -c 'node /opt/teamide-hub/src/cli.js backup /var/backups/teamide/hub-$(date +%%F).db && find /var/backups/teamide -name "hub-*.db" -mtime +14 -delete'

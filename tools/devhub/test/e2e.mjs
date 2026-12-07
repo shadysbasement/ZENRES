@@ -1,0 +1,163 @@
+// End-to-end: a real hub, two ZENRES Development Hub apps (two teammates, two clones), driven over Chrome DevTools.
+// Usage: node test/e2e.mjs [workdir]   (runs Electron headless)
+import fs from 'node:fs';
+import path from 'node:path';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const require = createRequire(path.join(ROOT, 'app', 'package.json'));
+const WebSocket = require('ws');
+const E = path.resolve(process.argv[2] || '/tmp/tide-e2e');
+const PORT = 7421;
+// Names of the two teammates (A runs the agent, B watches). Override for screenshots: E2E_A=maya E2E_B=juned
+const NAME_A = process.env.E2E_A || 'ana', NAME_B = process.env.E2E_B || 'bo';
+fs.rmSync(E, { recursive: true, force: true }); fs.mkdirSync(E, { recursive: true });
+
+const procs = [];
+const sh = (cmd, args, cwd) => execFileSync(cmd, args, { cwd, stdio: ['ignore', 'pipe', 'pipe'] }).toString();
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+let failures = 0;
+const check = (ok, label) => { console.log(`${ok ? '✔' : '✖'} ${label}`); if (!ok) failures++; };
+async function until(fn, label, ms = 15000) {
+  const end = Date.now() + ms; let last;
+  while (Date.now() < end) { try { last = await fn(); if (last) return last; } catch (e) { last = e.message; } await sleep(250); }
+  check(false, `${label} (timed out; last: ${JSON.stringify(last)?.slice(0, 200)})`); return null;
+}
+
+// ---- hub
+const hubCli = path.join(ROOT, 'hub', 'src', 'cli.js');
+const db = path.join(E, 'hub.db');
+const tokA = sh('node', [hubCli, 'init', NAME_A, '--db', db]).match(/tide_\S+/)[0];
+const code = sh('node', [hubCli, 'invite', '--db', db]).trim().split('\n').pop().trim();
+const hub = spawn('node', [hubCli, 'serve', '--port', String(PORT), '--db', db], { stdio: 'inherit' }); procs.push(hub);
+await until(() => fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.ok), 'hub up');
+const joined = await (await fetch(`http://127.0.0.1:${PORT}/api/join`, { method: 'POST', body: JSON.stringify({ code, name: NAME_B }) })).json();
+const tokB = joined.token;
+check(!!tokB, 'bo joined with an invite');
+
+// ---- repos: one origin, two clones (same project for both)
+const origin = path.join(E, 'zenres.git');
+sh('git', ['init', '-q', '--bare', '-b', 'main', origin]);
+const seed = path.join(E, 'seed');
+sh('git', ['clone', '-q', origin, seed]);
+fs.mkdirSync(path.join(seed, 'src'));
+fs.writeFileSync(path.join(seed, 'README.md'), '# ZENRES\n');
+fs.writeFileSync(path.join(seed, 'src', 'app.js'), 'console.log("zenres");\n');
+for (const [k, v] of [['user.name', 'seed'], ['user.email', 'seed@example.com']]) sh('git', ['config', k, v], seed);
+sh('git', ['add', '-A'], seed); sh('git', ['commit', '-q', '-m', 'init'], seed); sh('git', ['push', '-q', 'origin', 'main'], seed);
+const repo = {};
+for (const who of ['a', 'b']) {
+  repo[who] = path.join(E, `zen-${who}`);
+  sh('git', ['clone', '-q', origin, repo[who]]);
+  sh('git', ['config', 'user.name', who], repo[who]); sh('git', ['config', 'user.email', `${who}@example.com`], repo[who]);
+}
+
+// ---- two apps
+const electron = path.join(ROOT, 'app', 'node_modules', '.bin', 'electron');
+const mock = { id: 'mock', label: 'Mock agent', command: process.execPath, args: [path.join(ROOT, 'test', 'mock-agent.js'), '{prompt}'] };
+// Outside /tmp (the sandbox gives agents a private /tmp), in a read-only location for the agent.
+const escapeTarget = path.join(ROOT, 'test', '.escape-attempt.txt');
+fs.rmSync(escapeTarget, { force: true });
+function launch(who, token, name, port) {
+  const home = path.join(E, who, 'home'); fs.mkdirSync(home, { recursive: true });
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ hubUrl: `http://127.0.0.1:${PORT}`, token, name, autosave: true, customAgents: [mock], recent: [] }));
+  const p = spawn(electron, [path.join(ROOT, 'app'), '--ozone-platform=headless', `--remote-debugging-port=${port}`, '--no-sandbox', repo[who]], {
+    env: { ...process.env, TEAMIDE_HOME: home, TEAMIDE_DATA: path.join(E, who, 'data'), TEAMIDE_USERDATA: path.join(E, who, 'ud'), ESCAPE_TARGET: escapeTarget },
+    stdio: ['ignore', 'ignore', 'pipe'] });
+  p.stderr.on('data', (d) => { const s = d.toString(); if (/error/i.test(s) && !/gpu|dbus|viz|ozone|Fontconfig|GLES|sandbox/i.test(s)) process.stderr.write(`[${who}] ${s}`); });
+  procs.push(p);
+  return port;
+}
+async function cdp(port) {
+  const list = await until(() => fetch(`http://127.0.0.1:${port}/json/list`).then((r) => r.json()).then((l) => l.find((t) => t.type === 'page' && t.url.includes('index.html'))), `devtools ${port}`);
+  const ws = new WebSocket(list.webSocketDebuggerUrl);
+  await new Promise((r) => ws.on('open', r));
+  let id = 0; const pend = new Map();
+  ws.on('message', (d) => { const m = JSON.parse(d); pend.get(m.id)?.(m); pend.delete(m.id); });
+  const send = (method, params = {}) => new Promise((res) => { const i = ++id; pend.set(i, res); ws.send(JSON.stringify({ id: i, method, params })); });
+  const ev = async (expr) => {
+    const r = await send('Runtime.evaluate', { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
+    if (r.result?.exceptionDetails) throw new Error(r.result.exceptionDetails.exception?.description || 'eval error');
+    return r.result?.result?.value;
+  };
+  const shot = async (file) => { const r = await send('Page.captureScreenshot', { format: 'png' }); fs.writeFileSync(file, Buffer.from(r.result.data, 'base64')); };
+  await send('Emulation.setDeviceMetricsOverride', { width: 1500, height: 920, deviceScaleFactor: 1, mobile: false });
+  return { ev, shot, ws };
+}
+
+try {
+  launch('a', tokA, NAME_A, 9301); launch('b', tokB, NAME_B, 9302);
+  const A = await cdp(9301), B = await cdp(9302);
+  await until(async () => (await A.ev('return __tide.S.conn')) === 'connected' && (await B.ev('return __tide.S.conn')) === 'connected', 'both apps connected');
+  await until(async () => (await A.ev('return __tide.S.users.length')) === 2, 'ana sees 2 people online');
+  check((await A.ev('return __tide.S.info.project')) === 'zenres', 'project derived from git remote: zenres');
+
+  // live co-editing
+  await A.ev(`await __tide.openFile('README.md')`);
+  await sleep(300);
+  await B.ev(`await __tide.openFile('README.md')`);
+  await until(() => B.ev(`return !!__tide.tabById('f:README.md')?.yd?.bound`), 'bo joined live editing of README.md');
+  await A.ev(`const m = __tide.tabById('f:README.md').model; m.applyEdits([{ range: m.getFullModelRange().collapseToEnd(), text: 'Line from ana\\n' }]);`);
+  await until(async () => (await B.ev(`return __tide.tabById('f:README.md').model.getValue()`)).includes('Line from ana'), 'ana\'s edit appears in bo\'s editor');
+  await B.ev(`const m = __tide.tabById('f:README.md').model; m.applyEdits([{ range: { startLineNumber: 1, startColumn: 1, endLineNumber: 1, endColumn: 1 }, text: 'Line from bo\\n' }]);`);
+  await until(async () => { const v = await A.ev(`return __tide.tabById('f:README.md').model.getValue()`); return v.startsWith('Line from bo') && v.includes('Line from ana'); }, 'concurrent edits merge in both editors');
+  await until(() => fs.readFileSync(path.join(repo.b, 'README.md'), 'utf8').includes('Line from ana'), 'autosave writes the shared text to bo\'s disk');
+
+  // agent run on ana's laptop, bo has the file open (collision) and watches live
+  await B.ev(`await __tide.openFile('src/app.js')`);
+  await sleep(500);
+  await B.ev(`window.__probe = __tide.monaco.editor.createModel('const x = ;', 'javascript', __tide.monaco.Uri.parse('inmemory://probe.js')); return true`);
+  const markers = await until(() => B.ev(`return __tide.monaco.editor.getModelMarkers({ resource: window.__probe.uri }).length`), 'JavaScript language worker reports a syntax error', 20000);
+  check(markers > 0, 'live co-editing, autosave and the editor\'s language workers work');
+  await B.ev(`window.__probe.dispose(); return true`);
+  const sid = await A.ev('return __tide.S.sid');
+  const runId = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'Add marker lines to src/app.js' })`);
+  check(!!runId, 'ana started an agent run');
+  await until(() => B.ev(`return __tide.S.runs.some((r) => r.id === '${runId}' && r.status === 'running')`), 'bo sees ana\'s run as running');
+  await B.ev(`__tide.S.watching.add('${runId}'); await window.tide.call('hub:send', { type: 'run.watch', runId: '${runId}', on: true });`);
+  await until(() => B.ev(`return !!__tide.tabById('w:${runId}:src/app.js')`), 'bo watches the agent type into src/app.js live');
+  await until(() => B.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'collision')`), 'collision recorded: agent touched a file bo has open');
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${runId}')?.status === 'done'`), 'run finished', 30000);
+  const run = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${runId}')`);
+  check(run.changed?.includes('src/app.js'), `agent's change committed on its own branch (${run.branch})`);
+  const out = await B.ev(`return (__tide.S.events[__tide.S.sid] || []).filter((e) => e.type === 'run.output').map((e) => e.text).join('\\n')`);
+  check(out.includes('Team context present: true'), 'agent received the team context');
+  check(out.includes('escape write blocked') && !fs.existsSync(escapeTarget), 'sandbox blocked a write outside the worktree');
+  check(!fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line'), 'ana\'s checkout untouched until merge');
+  await until(() => B.ev(`return __tide.S.notes.some((n) => n.title === 'app.js has agent lines')`), 'agent\'s memory note published to the team');
+
+  // merge needs bo's approval
+  await A.ev(`window.__merge = window.tide.call('run:merge', '${runId}'); return true`);
+  await until(() => B.ev('return __tide.S.approvals.length === 1'), 'bo gets the merge approval request');
+  const selfErr = await A.ev(`try { await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: __tide.S.approvals[0].id, approved: true }); return 'allowed'; } catch (e) { return e.message; }`);
+  check(/teammate/.test(selfErr), 'ana cannot approve her own merge');
+  await B.ev(`await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: __tide.S.approvals[0].id, approved: true })`);
+  const merged = await A.ev('return await window.__merge');
+  check(merged === true, 'merge completed after bo approved');
+  check(fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'agent\'s work is in ana\'s branch');
+  check(sh('git', ['log', '--oneline', '-3'], repo.a).includes('Merge branch'), 'merge commit recorded');
+
+  // stale memory: pinned file changed after merge? note pinned to agent's version, which now matches ana's disk
+  const stale = await A.ev(`const n = __tide.S.notes.find((n) => n.title === 'app.js has agent lines'); const h = await window.tide.call('fs:hash', Object.keys(n.files)); return Object.entries(n.files).some(([f, x]) => h[f] !== x)`);
+  check(stale === false, 'note is fresh on ana\'s machine after the merge');
+  const staleB = await B.ev(`const n = __tide.S.notes.find((n) => n.title === 'app.js has agent lines'); const h = await window.tide.call('fs:hash', Object.keys(n.files)); return Object.entries(n.files).some(([f, x]) => h[f] !== x)`);
+  check(staleB === true, 'same note is flagged stale on bo\'s machine (his app.js differs)');
+
+  // context preview shows teammates' work
+  const ctx = await B.ev(`return await window.tide.call('run:context')`);
+  check(ctx.includes('app.js has agent lines'), 'context for bo\'s next agent includes the team memory');
+
+  await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
+  await B.ev(`__tide.activate('w:${runId}:src/app.js')`);
+  await sleep(800);
+  await A.shot(path.join(E, 'ana.png')); await B.shot(path.join(E, 'bo.png'));
+  console.log(`screenshots: ${E}/ana.png ${E}/bo.png`);
+} catch (e) { console.error(e); failures++; }
+finally {
+  for (const p of procs) try { p.kill('SIGTERM'); } catch {}
+  fs.rmSync(escapeTarget, { force: true });
+  console.log(failures ? `\n${failures} check(s) failed` : '\nAll checks passed');
+  setTimeout(() => process.exit(failures ? 1 : 0), 500);
+}

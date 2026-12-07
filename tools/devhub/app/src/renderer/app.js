@@ -1,8 +1,15 @@
-// ZENRES Development Hub renderer: editor, side views, terminal and the team panel.
+// ZENRES Development Hub renderer: editor, side views, terminal, live repo/deploy sync and team panel.
 import * as monaco from 'monaco-editor';
 import * as Y from 'yjs';
 import { MonacoBinding } from 'y-monaco';
 import '@fontsource/michroma/index.css';
+import {
+  PALETTE, DEPLOY_STAGES, DEPLOY_STAGE_LABELS,
+  esc, parseTime, ago, agoVerbose, formatElapsed, shortSha,
+  agentDisplayName, resolveRepoAgent, computeRepoStripState,
+  normalizeDeploy, deployKey, upsertDeploy, normalizeDeployList,
+  deployActor, deployLinks, groupTeammates,
+} from './live-helpers.mjs';
 
 self.MonacoEnvironment = {
   getWorkerUrl(_id, label) {
@@ -17,17 +24,18 @@ self.MonacoEnvironment = {
 const api = window.tide;
 const call = (ch, arg) => api.call(ch, arg);
 const $ = (id) => document.getElementById(id);
-const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const b64 = { enc: (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); },
-              dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)) };
-const PALETTE = ['#ff8a8a', '#7fd99a', '#8aa4ff', '#f5c86a', '#c79bff', '#6fd6d6', '#ffad6b', '#ff8ccf', '#a3e635', '#f472b6', '#60a5fa', '#e2b07a'];
+const b64 = {
+  enc: (u8) => { let s = ''; for (let i = 0; i < u8.length; i += 0x8000) s += String.fromCharCode(...u8.subarray(i, i + 0x8000)); return btoa(s); },
+  dec: (s) => Uint8Array.from(atob(s), (c) => c.charCodeAt(0)),
+};
+
 // Each person has a usual colour (from their name); among the people online, no two share one.
 const hashIdx = (name) => { let h = 0x811c9dc5; for (const c of String(name)) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h % PALETTE.length; };
 let colorMap = new Map();
 function recolor(names) { // returns true when someone's colour changed
   const before = JSON.stringify([...colorMap]);
   colorMap = new Map(); const used = new Set();
-  for (const n of [...new Set(names)].sort()) {
+  for (const n of [...new Set(names.filter(Boolean))].sort()) {
     let i = hashIdx(n);
     while (used.has(i) && used.size < PALETTE.length) i = (i + 1) % PALETTE.length;
     used.add(i); colorMap.set(n, PALETTE[i]);
@@ -35,24 +43,57 @@ function recolor(names) { // returns true when someone's colour changed
   return JSON.stringify([...colorMap]) !== before;
 }
 const colorOf = (name) => colorMap.get(name) || PALETTE[hashIdx(name)];
-const ago = (t) => { const s = (Date.now() - t) / 1000; return s < 60 ? 'now' : s < 3600 ? `${Math.floor(s / 60)}m` : s < 86400 ? `${Math.floor(s / 3600)}h` : `${Math.floor(s / 86400)}d`; };
 const time = (t) => new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 function el(html) { const t = document.createElement('template'); t.innerHTML = html.trim(); return t.content.firstElementChild; }
+
+function onOptional(event, cb) {
+  try { return api.on(event, cb); } catch { return () => {}; }
+}
+
+async function callRepo(method, arg) {
+  try {
+    return await call(`repo.${method}`, arg);
+  } catch (e) {
+    if (/no handler registered|unknown/i.test(e?.message || '')) {
+      return await call(`repo:${method}`, arg);
+    }
+    throw e;
+  }
+}
 
 // ---------------------------------------------------------------- state
 const S = {
   cfg: null, info: null, conn: 'offline', hub: null, me: null,
   users: [], sessions: [], sid: localStorage.getItem('sid'), runs: [], localRuns: [], notes: [], approvals: [],
-  events: {}, agents: [], tabs: [], active: null, expanded: new Set(JSON.parse(localStorage.getItem('expanded') || '[]')),
+  events: {}, projectEvents: [], agents: [], tabs: [], active: null,
+  expanded: new Set(JSON.parse(localStorage.getItem('expanded') || '[]')),
   watching: new Set(), view: 'files', teamTab: 'session',
+  repo: null, repoHistory: new Map(), repoLocal: null, gitStatus: null, repoUnsupported: false,
+  autoPulledAt: 0, autoPulledSha: '', pullingNow: false,
+  deploys: [], deployNotified: new Set(), seenKeys: new Set(),
 };
 
-// ---------------------------------------------------------------- toasts, modals
+// ---------------------------------------------------------------- toasts, OS notifications, modals
 function toast(text, kind = '', ms = 4500) {
   const t = el(`<div class="toast ${kind}"></div>`); t.textContent = text;
   $('toasts').append(t); setTimeout(() => t.remove(), ms);
 }
 const fail = (e) => toast(e.message || String(e), 'bad', 7000);
+
+function notifyOS(title, body, url = '') {
+  try {
+    if (typeof Notification === 'undefined') return;
+    const show = () => {
+      const n = new Notification(title, { body });
+      n.onclick = () => { if (url) try { window.open(url, '_blank'); } catch {} else selectTeamTab('deploys'); };
+    };
+    if (Notification.permission === 'granted') show();
+    else if (Notification.permission === 'default' && Notification.requestPermission) {
+      Notification.requestPermission().then((p) => { if (p === 'granted') show(); }).catch(() => {});
+    }
+  } catch {}
+}
+
 function modal(html, onMount) {
   const m = $('modal'); m.innerHTML = `<div class="box">${html}</div>`; m.hidden = false;
   const close = () => { m.hidden = true; m.innerHTML = ''; };
@@ -75,6 +116,9 @@ function ask(title, value = '', { multiline = false, placeholder = '' } = {}) {
 
 // ---------------------------------------------------------------- screens: sign in, open folder
 async function boot() {
+  renderRepoStrip();
+  renderLiveNow();
+  renderDeploys();
   S.cfg = await call('config:get');
   S.agents = await call('agents:list');
   if (!S.cfg.signedIn) return showSignIn();
@@ -114,10 +158,15 @@ function showWelcome() {
 }
 async function opened(info) {
   S.info = info; $('screen').hidden = true;
+  S.repoLocal = null; S.gitStatus = null; S.repoUnsupported = false;
+  S.autoPulledAt = 0; S.autoPulledSha = '';
   $('tbProject').textContent = info.project;
   document.title = `${info.name} — ZENRES Development Hub`;
   if (!info.repo) toast('This folder is not a git repository. Editing works, but agents need git.', 'warn', 8000);
-  await renderTree(); refreshGit();
+  renderRepoStrip();
+  await renderTree();
+  refreshGit();
+  refreshRepoStatus();
   $('sbLeft').textContent = info.root;
 }
 api.on('ws:opened', opened);
@@ -127,24 +176,37 @@ api.on('hub:status', (s) => {
   S.conn = s;
   const c = $('tbConn'); c.textContent = s; c.className = 'conn ' + (s === 'connected' ? 'on' : /unauth|error/.test(s) ? 'bad' : '');
   if (s === 'unauthorized') showSignIn('The hub rejected your token. Ask an admin for a new invite or token.');
+  renderRepoStrip();
+  renderLiveNow();
 });
 api.on('hub:msg', onHub);
-api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); });
+api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); });
 api.on('run:file', onRunFile);
+onOptional('repo.local', onRepoLocal);
+onOptional('repo:local', onRepoLocal);
+onOptional('repo.updated', (m) => onRepoUpdated(m, { live: true }));
+onOptional('deploy.status', (m) => onDeployStatus(m, { live: true }));
 
 function onHub(m) {
   switch (m.type) {
     case 'state':
-      S.me = m.you; S.users = m.users; recolor([...m.users.map((u) => u.name), ...m.runs.map((r) => r.user)]); S.sessions = m.sessions; S.runs = m.runs; S.notes = m.notes; S.approvals = m.approvals;
+      S.me = m.you; S.users = m.users || []; S.sessions = m.sessions || []; S.runs = m.runs || [];
+      S.notes = m.notes || []; S.approvals = m.approvals || [];
+      S.projectEvents = []; S.seenKeys = new Set();
+      recolor([...S.users.map((u) => u.name), ...S.runs.map((r) => r.user), ...(m.repo?.by ? [m.repo.by] : [])]);
       if (!S.sessions.some((s) => s.id === S.sid)) S.sid = S.sessions[0]?.id;
-      renderUsers(); renderSessions(); renderRuns(); renderApprovals(); renderNotes(); openSession(S.sid);
+      if (m.repo !== undefined) onRepoUpdated(m.repo, { live: false });
+      else { S.repo = null; renderRepoStrip(); }
+      if (Array.isArray(m.deploys)) seedDeploysFromState(m.deploys);
+      else { S.deploys = []; renderDeploys(); }
+      renderUsers(); renderLiveNow(); renderSessions(); renderRuns(); renderApprovals(); renderNotes(); openSession(S.sid);
       for (const t of S.tabs) if (t.kind === 'file') coeditStart(t); // (re)join live editing after (re)connect
       sendPresence();
       break;
     case 'presence': {
-      S.users = m.users;
-      const changed = recolor([...m.users.map((u) => u.name), ...S.runs.map((r) => r.user)]);
-      renderUsers(); renderTreePresence();
+      S.users = m.users || [];
+      const changed = recolor([...S.users.map((u) => u.name), ...S.runs.map((r) => r.user), ...(S.repo?.by ? [S.repo.by] : [])]);
+      renderUsers(); renderLiveNow(); renderTreePresence();
       if (changed) { renderRuns(); if (S.sid) renderFeed(); }
       break;
     }
@@ -152,14 +214,17 @@ function onHub(m) {
     case 'session.created': S.sid = m.sid; renderSessions(); openSession(m.sid); break;
     case 'session.history': S.events[m.sid] = m.events; if (m.sid === S.sid) renderFeed(); break;
     case 'event': (S.events[m.sid] ||= []).push(m.ev); if (m.sid === S.sid) appendEvent(m.ev, true); break;
-    case 'runs': S.runs = m.runs; renderRuns(); break;
-    case 'approvals': S.approvals = m.approvals; renderApprovals(); renderFeed(); break;
-    case 'notes': S.notes = m.notes; renderNotes(); break;
+    case 'runs': S.runs = m.runs || []; renderRuns(); renderLiveNow(); renderRepoStrip(); break;
+    case 'approvals': S.approvals = m.approvals || []; renderApprovals(); renderLiveNow(); renderFeed(); break;
+    case 'notes': S.notes = m.notes || []; renderNotes(); break;
     case 'approval.result': toast(`Your ${m.kind} request was ${m.status} by ${m.by}`, m.status === 'approved' ? 'ok' : 'warn'); break;
     case 'handoff': toast(`${m.from} handed off to you: ${m.title}`, 'ok', 9000); break;
     case 'collision':
       for (const h of m.hits) toast(m.reason === 'agent' ? `${m.by}'s agent is editing ${h.file}, which ${h.by === S.me?.name + ' (editing)' ? 'you have open' : h.by + ' touches'}` : `Heads up: ${h.by} is touching ${h.file}`, 'warn', 9000);
       break;
+    case 'repo.updated': onRepoUpdated(m, { live: true }); break;
+    case 'repo.local': onRepoLocal(m); break;
+    case 'deploy.status': onDeployStatus(m, { live: true }); break;
     case 'run.stop': break; // handled by the engine
     case 'run.file': onRunFile(m); break;
     case 'cursor': onRemoteCursor(m); break;
@@ -172,6 +237,401 @@ function onHub(m) {
 function renderUsers() {
   $('tbUsers').innerHTML = S.users.map((u) => `<span class="avatar" style="background:${colorOf(u.name)}" title="${esc(u.name)} on ${esc(u.machine)}${u.file ? ' · ' + esc(u.file) : ''}">${esc(u.name)}${u.file ? ' · ' + esc(u.file.split('/').pop()) : ''}</span>`).join('');
 }
+
+// ---------------------------------------------------------------- live repo strip
+async function refreshRepoStatus() {
+  if (!S.info?.repo) return;
+  try {
+    const st = await callRepo('status');
+    if (st) onRepoLocal(st);
+  } catch (e) {
+    if (/no handler registered|unknown/i.test(e?.message || '')) {
+      S.repoUnsupported = true;
+      renderRepoStrip();
+    }
+  }
+}
+
+function onRepoLocal(m) {
+  if (!m || typeof m !== 'object') return;
+  S.repoLocal = m;
+  S.repoUnsupported = false;
+  if (m.autoPulled && (m.sha || '__pulled__') !== S.autoPulledSha) {
+    S.autoPulledAt = Date.now();
+    S.autoPulledSha = m.sha || '__pulled__';
+    toast(`Auto-pulled ${m.branch || 'dev'}${m.sha ? ' @ ' + shortSha(m.sha) : ''}`, 'ok', 4000);
+    refreshGit();
+    renderTree();
+  }
+  renderRepoStrip();
+}
+
+function onRepoUpdated(m, { live }) {
+  if (!m) {
+    S.repo = null;
+    renderRepoStrip();
+    return;
+  }
+  const at = parseTime(m.at);
+  const key = `repo:${m.sha || ''}:${at ?? ''}`;
+  if (live && S.seenKeys.has(key)) return;
+  if (key !== 'repo::') S.seenKeys.add(key);
+
+  const enriched = { ...m, agent: resolveRepoAgent(m, S.runs, S.localRuns) || m.agent || '' };
+  S.repo = enriched;
+  if (enriched.sha) S.repoHistory.set(enriched.sha, enriched);
+  if (enriched.by) recolor([...S.users.map((u) => u.name), ...S.runs.map((r) => r.user), enriched.by]);
+
+  const tlTime = at ?? (live ? Date.now() : null);
+  if (tlTime != null) {
+    const ev = { _key: key, id: key, t: tlTime, type: 'repo.updated', user: enriched.by || '', repo: enriched };
+    if (!S.projectEvents.some((x) => x._key === key)) {
+      S.projectEvents.push(ev);
+      if (live && S.sid) appendEvent(ev, true);
+    }
+  }
+
+  renderRepoStrip();
+  renderDeploys();
+  renderLiveNow();
+}
+
+function renderRepoStrip() {
+  const vm = computeRepoStripState({
+    conn: S.conn,
+    info: S.info,
+    repo: S.repo,
+    repoLocal: S.repoLocal,
+    gitStatus: S.gitStatus,
+    repoUnsupported: S.repoUnsupported,
+    autoPulledAt: S.autoPulledAt,
+    runs: S.runs,
+    localRuns: S.localRuns,
+    now: Date.now(),
+  });
+
+  $('repoPulse').className = `repo-pulse${vm.livePulse ? ' live' : ''}`;
+  const metaText = vm.sharedMeta ? (vm.sharedSummary ? `${vm.sharedMeta}:` : vm.sharedMeta) : '';
+  const metaHtml = metaText ? `<span class="dim">·</span><span class="repo-meta">${esc(metaText)}</span>` : '';
+  const summaryHtml = vm.sharedSummary ? `<span class="repo-summary" title="${esc(vm.sharedSummary)}">“${esc(vm.sharedSummary)}”</span>` : '';
+  $('repoSharedText').innerHTML = `<span class="repo-head">${esc(vm.sharedHead)}</span>${metaHtml}${summaryHtml}`;
+  $('repoShared').title = S.repo
+    ? `${vm.sharedHead}${vm.sharedMeta ? ' · ' + vm.sharedMeta : ''}${vm.sharedSummary ? '\n' + vm.sharedSummary : ''}\nClick for details`
+    : 'Shared repository status';
+
+  const branchNote = $('repoLocalBranch');
+  if (vm.localBranchNote) {
+    branchNote.hidden = false;
+    branchNote.textContent = vm.localBranchNote;
+    branchNote.title = `Your local checkout is on ${vm.localBranchNote.replace(/^on /, '')}`;
+  } else {
+    branchNote.hidden = true;
+  }
+
+  const chip = $('repoLocalChip');
+  chip.textContent = vm.chip.label;
+  chip.className = `repo-chip ${vm.chip.tone}`;
+  chip.title = S.repoLocal?.message || vm.pullReason || vm.chip.label;
+
+  const reason = $('repoPullReason');
+  if (vm.pullDisabled && vm.pullReason && !vm.pullHidden) {
+    reason.hidden = false;
+    reason.textContent = vm.pullReason;
+    reason.title = vm.pullReason;
+  } else {
+    reason.hidden = true;
+  }
+
+  const btn = $('repoPullBtn');
+  btn.hidden = vm.pullHidden;
+  btn.disabled = S.pullingNow || vm.pullDisabled;
+  btn.textContent = S.pullingNow ? 'Pulling…' : 'Pull now';
+  btn.title = vm.pullDisabled ? (vm.pullReason || 'Pull disabled') : 'Fetch and fast-forward local branch';
+}
+
+$('repoPullBtn').onclick = async () => {
+  if (S.pullingNow) return;
+  S.pullingNow = true;
+  renderRepoStrip();
+  try {
+    const res = await callRepo('pullNow');
+    if (res && typeof res === 'object' && ('branch' in res || 'sha' in res || 'behind' in res || 'dirty' in res)) {
+      onRepoLocal(res);
+      if (!res.autoPulled) toast(res.message || 'Repository is up to date', 'ok');
+    } else {
+      toast(res?.message || 'Pulled latest changes', 'ok');
+    }
+    refreshGit();
+    renderTree();
+  } catch (e) {
+    fail(e);
+  } finally {
+    S.pullingNow = false;
+    renderRepoStrip();
+  }
+};
+
+$('repoShared').onclick = () => {
+  const r = S.repo;
+  if (!r && !S.repoLocal) return toast('No shared repository update received yet', '');
+  const agent = r ? resolveRepoAgent(r, S.runs, S.localRuns) : '';
+  const files = Array.isArray(r?.files) ? r.files : [];
+  const atMs = parseTime(r?.at);
+  modal(`<h3>Repository status</h3>
+    ${r ? `<div class="card" style="margin:0">
+      <h4><span class="repo-head">${esc(r.branch || 'dev')} @ ${esc(shortSha(r.sha) || '—')}</span>
+      ${atMs != null ? `<span class="dim small" style="margin-left:auto">${esc(agoVerbose(atMs))} · ${esc(time(atMs))}</span>` : ''}</h4>
+      ${r.by ? `<div class="small">Pushed by <b>${esc(r.by)}</b>${agent ? ` (${esc(agent)})` : ''}</div>` : ''}
+      ${r.sha ? `<div class="dim small" style="font-family:var(--mono);margin-top:3px">${esc(r.sha)}</div>` : ''}
+      ${r.summary ? `<div style="margin-top:6px;white-space:pre-wrap">${esc(r.summary)}</div>` : ''}
+      ${files.length ? `<div class="dim small" style="margin-top:8px">Files (${files.length}):</div>
+        <div class="mate-files" style="margin-top:4px">${files.map((f) => `<button class="mate-chip" data-open-file="${esc(f)}">${esc(f)}</button>`).join('')}</div>` : ''}
+    </div>` : '<div class="dim small">No shared pushes recorded yet.</div>'}
+    ${S.repoLocal ? `<div class="card" style="margin:0">
+      <h4>Local checkout <span class="badge">${esc(S.repoLocal.branch || '?')}</span></h4>
+      <div class="dim small" style="font-family:var(--mono)">HEAD ${esc(shortSha(S.repoLocal.sha) || '—')}${S.repoLocal.upstreamSha ? ` · upstream ${esc(shortSha(S.repoLocal.upstreamSha))}` : ''}</div>
+      <div class="small" style="margin-top:4px">ahead ${Number(S.repoLocal.ahead || 0)} · behind ${Number(S.repoLocal.behind || 0)} · ${S.repoLocal.dirty ? 'local changes present' : 'clean worktree'}</div>
+      ${S.repoLocal.message ? `<div class="dim small" style="margin-top:4px">${esc(S.repoLocal.message)}</div>` : ''}
+    </div>` : ''}`, (box, close) => {
+    box.onclick = (e) => {
+      const f = e.target.closest('[data-open-file]')?.dataset.openFile;
+      if (f) { close(); openFile(f); }
+    };
+  });
+};
+
+// ---------------------------------------------------------------- deploys
+function seedDeploysFromState(rawList) {
+  S.deploys = normalizeDeployList(rawList);
+  for (const d of S.deploys) {
+    const k = deployKey(d);
+    if (d.status === 'failed') S.deployNotified.add(`${k}:failed:${d.stage}`);
+    if ((d.stage === 'deploy' || d.stage === 'promote') && d.status === 'passed') S.deployNotified.add(`${k}:success`);
+  }
+  const latestWithTime = S.deploys.filter((d) => d.at != null).slice(0, 10);
+  for (const d of [...latestWithTime].reverse()) {
+    const tlKey = `deploy:${deployKey(d)}:${d.stage}:${d.status}`;
+    if (!S.projectEvents.some((x) => x._key === tlKey)) {
+      S.projectEvents.push({ _key: tlKey, id: tlKey, t: d.at, type: 'deploy.status', deploy: d });
+    }
+  }
+  renderDeploys();
+}
+
+function onDeployStatus(raw, { live }) {
+  const d = normalizeDeploy(raw, live ? Date.now() : null);
+  if (!d) return;
+  const k = deployKey(d);
+  const eventKey = `deploy:${k}:${d.stage}:${d.status}:${d.at ?? ''}`;
+  if (live && S.seenKeys.has(eventKey)) return;
+  S.seenKeys.add(eventKey);
+
+  S.deploys = upsertDeploy(S.deploys, d, { fallbackNow: live ? Date.now() : null });
+
+  const tlKey = `deploy:${k}:${d.stage}:${d.status}`;
+  if (!S.projectEvents.some((x) => x._key === tlKey)) {
+    const ev = { _key: tlKey, id: tlKey, t: d.at ?? Date.now(), type: 'deploy.status', deploy: d };
+    S.projectEvents.push(ev);
+    if (live && S.sid) appendEvent(ev, true);
+  }
+
+  if (live) {
+    const sha7 = shortSha(d.sha) || 'unknown';
+    if (d.status === 'failed') {
+      const nk = `${k}:failed:${d.stage}`;
+      if (!S.deployNotified.has(nk)) {
+        S.deployNotified.add(nk);
+        const msg = `Deploy failed at ${d.stage} (${d.branch} @ ${sha7})${d.message ? ': ' + d.message : ''}`;
+        toast(msg, 'bad', 9000);
+        notifyOS('ZENRES Deploy Failed', msg, d.runUrl);
+      }
+    } else if ((d.stage === 'deploy' || d.stage === 'promote') && d.status === 'passed') {
+      const nk = `${k}:success`;
+      if (!S.deployNotified.has(nk)) {
+        S.deployNotified.add(nk);
+        const msg = `Production deploy live (${d.branch} @ ${sha7})`;
+        toast(msg, 'ok', 7000);
+        notifyOS('ZENRES Production Deploy Live', msg, d.urls?.public || d.urls?.app || d.runUrl);
+      }
+    }
+  }
+
+  renderDeploys();
+}
+
+function deployStepsHtml(d) {
+  const activeIdx = Math.max(0, DEPLOY_STAGES.indexOf(d.stage));
+  const parts = [];
+  DEPLOY_STAGES.forEach((st, i) => {
+    let cls = 'pending';
+    let icon = '○';
+    if (i < activeIdx) { cls = 'passed'; icon = '✓'; }
+    else if (i === activeIdx) {
+      cls = d.status;
+      icon = d.status === 'passed' ? '✓' : d.status === 'failed' ? '✕' : '<span class="dep-dot"></span>';
+    }
+    parts.push(`<div class="dep-step ${cls}">${icon}<span>${DEPLOY_STAGE_LABELS[st]}</span></div>`);
+    if (i < DEPLOY_STAGES.length - 1) {
+      const connCls = i < activeIdx ? 'lit' : (i === activeIdx && d.status === 'failed' ? 'failed' : '');
+      parts.push(`<span class="dep-conn ${connCls}" aria-hidden="true"></span>`);
+    }
+  });
+  return parts.join('');
+}
+
+function renderDeploys() {
+  const cnt = $('cntDeploys');
+  const running = S.deploys.filter((d) => d.status === 'running').length;
+  const latest = S.deploys[0] || null;
+  if (running) {
+    cnt.textContent = running;
+    cnt.className = '';
+  } else if (latest?.status === 'failed') {
+    cnt.textContent = '!';
+    cnt.className = 'bad';
+  } else {
+    cnt.textContent = '';
+    cnt.className = '';
+  }
+
+  const mini = $('deployMini');
+  if (latest) {
+    mini.hidden = false;
+    const sha7 = shortSha(latest.sha) || '—';
+    const statusText = latest.status === 'failed'
+      ? `failed at ${latest.stage}`
+      : latest.stage === 'promote' && latest.status === 'passed'
+        ? 'live in production'
+        : `${latest.stage} ${latest.status}`;
+    const activeIdx = Math.max(0, DEPLOY_STAGES.indexOf(latest.stage));
+    const pips = DEPLOY_STAGES.map((st, i) => {
+      const sym = i < activeIdx ? '✓' : i > activeIdx ? '○' : latest.status === 'passed' ? '✓' : latest.status === 'failed' ? '✕' : '●';
+      return `<span title="${DEPLOY_STAGE_LABELS[st]}">${sym} ${DEPLOY_STAGE_LABELS[st]}</span>`;
+    }).join('<span class="dim">→</span>');
+    mini.className = `deploy-mini is-${latest.status}`;
+    mini.innerHTML = `<span>▲</span><b>${esc(latest.branch)} @ ${esc(sha7)}</b><span>${esc(statusText)}</span><span class="deploy-mini-steps">${pips}</span>`;
+  } else {
+    mini.hidden = true;
+  }
+
+  $('deploysSummary').textContent = S.deploys.length
+    ? `${running ? `${running} running · ` : ''}${S.deploys.length} recent`
+    : 'No deploys yet';
+
+  $('deployFeed').innerHTML = S.deploys.map((d) => {
+    const sha7 = shortSha(d.sha) || '—';
+    const actor = deployActor(d, S.repo, S.repoHistory);
+    const links = deployLinks(d);
+    const when = d.at != null ? agoVerbose(d.at) : '';
+    const statusLabel = d.stage === 'promote' && d.status === 'passed'
+      ? 'Production live'
+      : `${DEPLOY_STAGE_LABELS[d.stage] || d.stage} ${d.status}`;
+    return `<div class="deploy-card is-${esc(d.status)}">
+      <div class="deploy-top">
+        <span class="deploy-badge">${esc(statusLabel)}</span>
+        <span class="deploy-sha">${esc(d.branch)} @ ${esc(sha7)}</span>
+        ${when ? `<span class="deploy-time" data-ago="${d.at}" title="${esc(new Date(d.at).toLocaleString())}">${esc(when)}</span>` : ''}
+      </div>
+      <div class="deploy-meta">
+        <span>${actor.by ? `triggered by <b style="color:var(--text)">${esc(actor.by)}</b>${actor.agent ? ` (${esc(actor.agent)})` : ''}` : `push to ${esc(d.branch)}`}</span>
+        ${d.project ? `<span class="dim">· ${esc(d.project)}</span>` : ''}
+      </div>
+      <div class="deploy-steps">${deployStepsHtml(d)}</div>
+      ${d.message ? `<div class="deploy-msg">${esc(d.message)}</div>` : ''}
+      ${links.length ? `<div class="deploy-links">${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join('')}</div>` : ''}
+    </div>`;
+  }).join('') || '<div class="pad dim">No deploys yet. Approved merges pushed to dev will show checks, production deploy, and branch promotion live here.</div>';
+}
+
+$('deployMini').onclick = () => selectTeamTab('deploys');
+
+// ---------------------------------------------------------------- Live now panel
+function renderLiveNow() {
+  const teammates = groupTeammates(S.users, S.runs, S.localRuns, S.me?.name);
+  const onlineCount = teammates.filter((m) => m.online).length;
+  const activeAgents = teammates.reduce((n, m) => n + m.activeRuns.length, 0);
+
+  $('livePulse').className = `live-dot${S.conn === 'connected' && (onlineCount > 0 || activeAgents > 0) ? ' active' : ''}`;
+  if (S.conn !== 'connected' && !teammates.length) {
+    $('liveSummary').textContent = 'offline';
+  } else {
+    const parts = [`${onlineCount} online`];
+    if (activeAgents) parts.push(`${activeAgents} agent${activeAgents === 1 ? '' : 's'} running`);
+    $('liveSummary').textContent = parts.join(' · ');
+  }
+
+  $('liveNow').innerHTML = teammates.map((m) => {
+    const col = colorOf(m.name);
+    const machineText = m.machines.length ? `<span class="mate-tag">${esc(m.machines.join(', '))}</span>` : '';
+    const fileHtml = m.openFiles.length
+      ? m.openFiles.map((f) => `<button class="mate-file" data-open-file="${esc(f.file)}" ${f.line ? `data-line="${f.line}"` : ''} title="Open ${esc(f.file)}">📄 ${esc(f.file)}${f.line ? `<span class="dim">:${f.line}</span>` : ''}</button>`).join('')
+      : '<span class="mate-file-idle">No file open</span>';
+
+    const agentsHtml = m.activeRuns.map((r) => {
+      const label = agentDisplayName(r.agent, S.agents);
+      const promptShort = String(r.prompt || '').split('\n')[0].trim().slice(0, 140);
+      const touched = r.touched || [];
+      const shownFiles = touched.slice(0, 6);
+      const watching = S.watching.has(r.id);
+      const elapsed = r.started ? formatElapsed(r.started) : '';
+      const acts = [];
+      if (r.status === 'running') {
+        acts.push(`<button class="${watching ? 'watching' : ''}" data-run="watch" data-id="${esc(r.id)}">${watching ? '● Watching live' : 'Watch live'}</button>`);
+      }
+      if (['pending', 'running'].includes(r.status)) {
+        acts.push(`<button data-run="stop" data-id="${esc(r.id)}">Stop</button>`);
+      }
+      if (r.status === 'awaiting-merge') {
+        acts.push(`<button data-goto-tab="approvals">Awaiting approval →</button>`);
+      }
+
+      return `<div class="mate-agent">
+        <div class="mate-agent-top">
+          <span class="mate-agent-name">${esc(label)}</span>
+          <span class="badge ${esc(r.status)}">${esc(r.status)}</span>
+          ${elapsed ? `<span class="mate-elapsed" data-elapsed="${r.started}">${esc(elapsed)}</span>` : ''}
+        </div>
+        ${promptShort ? `<div class="mate-prompt" title="${esc(r.prompt)}">${esc(promptShort)}</div>` : ''}
+        ${shownFiles.length
+          ? `<div class="mate-files">${shownFiles.map((f) => { const segs = f.split('/'); const lbl = segs.length > 2 ? segs.slice(-2).join('/') : f; return `<button class="mate-chip" data-open-file="${esc(f)}" data-run-id="${esc(r.id)}" title="${esc(f)}">${esc(lbl)}</button>`; }).join('')}${touched.length > 6 ? `<span class="mate-chip dim" title="${esc(touched.join('\n'))}">+${touched.length - 6}</span>` : ''}</div>`
+          : `<div class="dim small">${r.status === 'pending' ? 'Waiting to start…' : 'No files touched yet'}</div>`}
+        ${acts.length ? `<div class="mate-acts">${acts.join('')}</div>` : ''}
+      </div>`;
+    }).join('');
+
+    return `<div class="mate-card" style="border-left-color:${col}">
+      <div class="mate-head">
+        <span class="dot" style="background:${col}"></span>
+        <span class="mate-name">${esc(m.name)}</span>
+        ${m.isMe ? '<span class="mate-tag">you</span>' : ''}
+        ${machineText}
+        <span class="mate-presence ${m.online ? 'on' : ''}">${m.online ? '● online' : 'away'}</span>
+      </div>
+      ${fileHtml}
+      ${agentsHtml}
+    </div>`;
+  }).join('') || `<div class="dim small">${S.conn === 'connected' ? 'No teammates connected yet.' : 'Connect to the hub to see teammates and running agents live.'}</div>`;
+}
+
+$('liveToggle').onclick = () => {
+  const sec = $('liveNowSection');
+  const collapsed = sec.classList.toggle('collapsed');
+  $('liveToggle').textContent = collapsed ? '▸' : '▾';
+};
+
+$('liveNow').onclick = async (e) => {
+  const gotoBtn = e.target.closest('[data-goto-tab]');
+  if (gotoBtn) return selectTeamTab(gotoBtn.dataset.gotoTab);
+  const fileBtn = e.target.closest('[data-open-file]');
+  if (fileBtn) {
+    const p = fileBtn.dataset.openFile;
+    const rid = fileBtn.dataset.runId;
+    if (rid && tabById(`w:${rid}:${p}`)) return activate(`w:${rid}:${p}`);
+    return openFile(p, fileBtn.dataset.line ? +fileBtn.dataset.line : undefined);
+  }
+  const runBtn = e.target.closest('[data-run]');
+  if (runBtn) return handleRunAction(runBtn);
+};
 
 // ---------------------------------------------------------------- explorer
 async function renderTree() {
@@ -194,7 +654,7 @@ function renderTreePresence() {
   for (const row of $('tree').children) {
     const p = row.dataset.path;
     const who = S.users.filter((u) => u.file === p && u.id !== S.me?.id).map((u) => `<span class="dot" title="${esc(u.name)}" style="background:${colorOf(u.name)}"></span>`);
-    const agents = S.runs.filter((r) => r.status === 'running' && r.touched.includes(p)).map((r) => `<span title="${esc(r.user)}'s ${esc(r.agent)} agent" style="font-size:10px">🤖</span>`);
+    const agents = S.runs.filter((r) => r.status === 'running' && (r.touched || []).includes(p)).map((r) => `<span title="${esc(r.user)}'s ${esc(r.agent)} agent" style="font-size:10px">🤖</span>`);
     row.querySelector('.who').innerHTML = who.join('') + agents.join('');
   }
 }
@@ -250,6 +710,8 @@ async function refreshGit() {
   if (!S.info) return;
   try {
     const st = await call('git:status');
+    S.gitStatus = st;
+    renderRepoStrip();
     if (!st.repo) { $('gitFiles').innerHTML = '<div class="pad dim">Not a git repository</div>'; $('tbBranch').textContent = ''; return; }
     $('tbBranch').textContent = `⑂ ${st.branch}${st.ahead ? ` ↑${st.ahead}` : ''}${st.behind ? ` ↓${st.behind}` : ''}`;
     const branches = await call('git:branches');
@@ -278,11 +740,11 @@ $('commitBtn').onclick = () => { const m = $('commitMsg').value.trim(); if (!m) 
 $('gitBranch').onchange = async (e) => {
   let b = e.target.value, create = false;
   if (b === '__new') { b = await ask('New branch name'); create = true; if (!b) return refreshGit(); }
-  call('git:checkout', { branch: b, create }).then(() => { refreshGit(); renderTree(); }).catch((err) => { fail(err); refreshGit(); });
+  call('git:checkout', { branch: b, create }).then(() => { refreshGit(); renderTree(); refreshRepoStatus(); }).catch((err) => { fail(err); refreshGit(); });
 };
-$('gitPull').onclick = () => call('git:pull').then(() => { toast('Pulled', 'ok'); refreshGit(); }).catch(fail);
-$('gitPush').onclick = () => call('git:push').then(() => { toast('Pushed', 'ok'); refreshGit(); }).catch(fail);
-$('gitRefresh').onclick = refreshGit;
+$('gitPull').onclick = () => call('git:pull').then(() => { toast('Pulled', 'ok'); refreshGit(); refreshRepoStatus(); }).catch(fail);
+$('gitPush').onclick = () => call('git:push').then(() => { toast('Pushed', 'ok'); refreshGit(); refreshRepoStatus(); }).catch(fail);
+$('gitRefresh').onclick = () => { refreshGit(); refreshRepoStatus(); };
 
 // ---------------------------------------------------------------- editor + tabs
 monaco.editor.defineTheme('tide', { base: 'vs-dark', inherit: true, rules: [], colors: { 'editor.background': '#0c0c0e', 'editorGutter.background': '#0c0c0e' } });
@@ -296,7 +758,7 @@ async function openFile(path, line) {
     let text; try { text = await call('fs:read', path); } catch (e) { return fail(e); }
     const model = monaco.editor.createModel(text, undefined, monaco.Uri.file('/' + path));
     t = { id: 'f:' + path, kind: 'file', path, title: path.split('/').pop(), model, saved: text, dirty: false, viewState: null, decos: new Map() };
-    model.onDidChangeContent(() => { const d = model.getValue() !== t.saved; if (d !== t.dirty) { t.dirty = d; renderTabs(); } if (S.cfg.autosave) scheduleSave(t); });
+    model.onDidChangeContent(() => { const d = model.getValue() !== t.saved; if (d !== t.dirty) { t.dirty = d; renderTabs(); } if (S.cfg?.autosave) scheduleSave(t); });
     S.tabs.push(t);
     coeditStart(t);
   }
@@ -338,8 +800,8 @@ $('tabs').onclick = (e) => { const tab = e.target.closest('.tab'); if (!tab) ret
 $('tabs').onauxclick = (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.id); };
 async function closeTab(id) {
   const t = tabById(id); if (!t) return;
-  if (t.kind === 'file' && t.dirty && !S.cfg.autosave && !confirm(`${t.path} has unsaved changes. Close anyway?`)) return;
-  if (t.kind === 'file') { if (t.dirty && S.cfg.autosave) await save(t); coeditStop(t); t.model.dispose(); }
+  if (t.kind === 'file' && t.dirty && !S.cfg?.autosave && !confirm(`${t.path} has unsaved changes. Close anyway?`)) return;
+  if (t.kind === 'file') { if (t.dirty && S.cfg?.autosave) await save(t); coeditStop(t); t.model.dispose(); }
   if (t.kind === 'diff') { if (S.active === id) diffEditor.setModel(null); t.original.dispose(); t.modified.dispose(); }
   const i = S.tabs.indexOf(t); S.tabs.splice(i, 1);
   if (S.active === id) { S.active = null; const n = S.tabs[i] || S.tabs[i - 1]; n ? activate(n.id) : activate(null); }
@@ -416,7 +878,7 @@ editor.onDidChangeCursorSelection((e) => {
 const cursorStyles = new Set();
 function onRemoteCursor(m) {
   const t = S.tabs.find((x) => x.kind === 'file' && x.path === m.file); if (!t) return;
-  const cls = 'rc-' + m.from.replace(/[^a-z0-9]/gi, '') + colorOf(m.name).slice(1); // colour in the name: restyles if it changes
+  const cls = 'rc-' + m.from.replace(/[^a-z0-9]/gi, '') + colorOf(m.name).slice(1);
   if (!cursorStyles.has(cls)) {
     cursorStyles.add(cls);
     const c = colorOf(m.name);
@@ -434,8 +896,8 @@ function onRunFile(m) {
   const id = `w:${m.runId}:${m.path}`;
   const r = S.runs.find((x) => x.id === m.runId);
   const t = tabById(id);
-  if (!S.watching.has(m.runId) && !t) return; // only runs you chose to watch open new tabs
-  if (t && S.active !== id) { // update in the background, keep focus where it is
+  if (!S.watching.has(m.runId) && !t) return;
+  if (t && S.active !== id) {
     if (t.original.getValue() !== m.base) t.original.setValue(m.base);
     if (t.modified.getValue() !== m.content) t.modified.setValue(m.content);
     return;
@@ -490,11 +952,13 @@ $('termClear').onclick = () => { $('termOut').innerHTML = ''; };
 $('termToggle').onclick = () => $('bottom').classList.toggle('min');
 
 // ---------------------------------------------------------------- team panel
-document.querySelectorAll('#teamTabs button').forEach((b) => b.onclick = () => {
-  S.teamTab = b.dataset.tab;
-  document.querySelectorAll('#teamTabs button').forEach((x) => x.classList.toggle('active', x === b));
-  for (const p of ['session', 'runs', 'approvals', 'memory']) $(`tab-${p}`).hidden = p !== S.teamTab;
-});
+function selectTeamTab(tab) {
+  S.teamTab = tab;
+  document.querySelectorAll('#teamTabs button').forEach((x) => x.classList.toggle('active', x.dataset.tab === tab));
+  for (const p of ['session', 'deploys', 'runs', 'approvals', 'memory']) $(`tab-${p}`).hidden = p !== S.teamTab;
+}
+document.querySelectorAll('#teamTabs button').forEach((b) => b.onclick = () => selectTeamTab(b.dataset.tab));
+
 function renderSessions() {
   $('sessionSel').innerHTML = S.sessions.map((s) => `<option value="${s.id}" ${s.id === S.sid ? 'selected' : ''}># ${esc(s.name)}</option>`).join('');
   $('agentSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.id)}" ${a.installed ? '' : 'disabled'}>${esc(a.label)}${a.installed ? '' : ` (${esc(a.command)} not installed)`}</option>`).join('');
@@ -522,11 +986,39 @@ function openSession(sid) {
   renderFeed();
 }
 
-// ---- feed
+// ---- feed (activity timeline including repo pushes and deploys)
 let lastOut = null;
-function renderFeed() { $('feed').innerHTML = ''; lastOut = null; for (const ev of S.events[S.sid] || []) appendEvent(ev, false); $('feed').scrollTop = $('feed').scrollHeight; }
+function timelineKey(ev) {
+  if (ev._key) return ev._key;
+  if (ev.type === 'repo.updated') {
+    const r = ev.repo || ev;
+    return `repo:${r.sha || ''}:${parseTime(r.at) ?? ev.t ?? ''}`;
+  }
+  if (ev.type === 'deploy.status') {
+    const d = ev.deploy || ev;
+    return `deploy:${deployKey(d)}:${d.stage || ''}:${d.status || ''}`;
+  }
+  return '';
+}
+
+function renderFeed() {
+  const f = $('feed');
+  f.innerHTML = '';
+  lastOut = null;
+  const sessionList = S.events[S.sid] || [];
+  const seen = new Set(sessionList.map(timelineKey).filter(Boolean));
+  const combined = [
+    ...sessionList,
+    ...S.projectEvents.filter((pe) => !seen.has(pe._key)),
+  ].sort((a, b) => (parseTime(a.t) ?? 0) - (parseTime(b.t) ?? 0));
+  for (const ev of combined) appendEvent(ev, false);
+  f.scrollTop = f.scrollHeight;
+}
+
 function appendEvent(ev, live) {
   const f = $('feed'); const stick = f.scrollHeight - f.scrollTop - f.clientHeight < 60;
+  const tlKey = timelineKey(ev);
+  if (tlKey && f.querySelector(`[data-tl-key="${CSS.escape(tlKey)}"]`)) return;
   const who = (n) => `<span class="dot" style="background:${colorOf(n)}"></span><b>${esc(n)}</b>`;
   let node = null;
   if (ev.type === 'run.output') {
@@ -538,7 +1030,7 @@ function appendEvent(ev, live) {
     lastOut = null;
     switch (ev.type) {
       case 'chat': node = el(`<div class="ev"><div class="meta">${who(ev.user)}<span>${time(ev.t)}</span></div><div></div></div>`); node.lastChild.textContent = ev.text; break;
-      case 'run.start': node = el(`<div class="ev sys">▶ ${who(ev.user)} started <b>${esc(ev.agent)}</b>${ev.machine ? ` on ${esc(ev.machine)}` : ''}: <span style="color:var(--text)"></span></div>`); node.lastChild.textContent = ev.prompt.split('\n')[0].slice(0, 300); break;
+      case 'run.start': node = el(`<div class="ev sys">▶ ${who(ev.user)} started <b>${esc(ev.agent)}</b>${ev.machine ? ` on ${esc(ev.machine)}` : ''}: <span style="color:var(--text)"></span></div>`); node.lastChild.textContent = (ev.prompt || '').split('\n')[0].slice(0, 300); break;
       case 'run.status': node = el(`<div class="ev sys">■ ${esc(ev.user)}'s ${esc(ev.agent)} <span class="badge ${esc(ev.status)}">${esc(ev.status)}</span> ${ev.diffstat ? esc(ev.diffstat) : ''}</div>`); break;
       case 'approval.request': {
         const pending = S.approvals.some((a) => a.id === ev.approvalId);
@@ -546,16 +1038,51 @@ function appendEvent(ev, live) {
         node.querySelector('.small').textContent = ev.detail; break;
       }
       case 'approval.resolved': node = el(`<div class="ev sys">${ev.status === 'approved' ? '✔' : '✖'} ${esc(ev.kind)} ${esc(ev.status)} by ${esc(ev.user)}</div>`); break;
-      case 'collision': node = el(`<div class="card warn small">⚠ ${esc(ev.user)}'s ${esc(ev.agent)} touched ${ev.hits.map((h) => `${esc(h.file)} (also ${esc(h.by)})`).join(', ')}</div>`); break;
+      case 'collision': node = el(`<div class="card warn small">⚠ ${esc(ev.user)}'s ${esc(ev.agent)} touched ${(ev.hits || []).map((h) => `${esc(h.file)} (also ${esc(h.by)})`).join(', ')}</div>`); break;
       case 'handoff': node = el(`<div class="ev sys">⇢ ${who(ev.user)} handed off to <b>${esc(ev.to)}</b>: ${esc(ev.title)}</div>`); break;
       case 'note': node = el(`<div class="ev sys">✎ ${who(ev.user)} added memory: ${esc(ev.title)}</div>`); break;
       case 'policy': node = el(`<div class="ev sys">⛨ ${esc(ev.user)} changed the session rules</div>`); break;
       case 'run.stop.requested': node = el(`<div class="ev sys">${esc(ev.user)} asked to stop a ${esc(ev.agent)} run</div>`); break;
+      case 'repo.updated': {
+        const r = ev.repo || ev;
+        const sha7 = shortSha(r.sha) || '—';
+        const agent = resolveRepoAgent(r, S.runs, S.localRuns);
+        const byHtml = r.by ? `${who(r.by)}${agent ? ` <span class="dim">(${esc(agent)})</span>` : ''}` : '<b>repo</b>';
+        const files = Array.isArray(r.files) ? r.files : [];
+        node = el(`<div class="ev-timeline ev-repo" data-tl-key="${esc(tlKey)}">
+          <div class="ev-tl-top"><span>↑</span>${byHtml}<span>pushed <b>${esc(r.branch || 'dev')}</b> @ <code>${esc(sha7)}</code></span>${ev.t ? `<span class="ev-tl-time">${esc(time(ev.t))}</span>` : ''}</div>
+          ${r.summary ? `<div style="color:var(--text)">“${esc(r.summary)}”</div>` : ''}
+          ${files.length ? `<div class="dim small">${files.length} file${files.length === 1 ? '' : 's'}: ${files.slice(0, 4).map(esc).join(', ')}${files.length > 4 ? ` +${files.length - 4}` : ''}</div>` : ''}
+        </div>`);
+        break;
+      }
+      case 'deploy.status': {
+        const d = normalizeDeploy(ev.deploy || ev, ev.t) || {};
+        const sha7 = shortSha(d.sha) || '—';
+        const actor = deployActor(d, S.repo, S.repoHistory);
+        const links = deployLinks(d);
+        const icon = d.status === 'failed' ? '✕' : d.status === 'passed' ? '✓' : '●';
+        node = el(`<div class="ev-timeline ev-deploy is-${esc(d.status)}" data-tl-key="${esc(tlKey)}">
+          <div class="ev-tl-top"><span>${icon}</span><b>Deploy ${esc(d.branch)} @ <code>${esc(sha7)}</code></b><span>· ${esc(d.stage)} ${esc(d.status)}</span>${ev.t ? `<span class="ev-tl-time">${esc(time(ev.t))}</span>` : ''}</div>
+          ${actor.by || d.message ? `<div class="dim small">${actor.by ? `triggered by ${esc(actor.by)}${d.message ? ' · ' : ''}` : ''}${d.message ? esc(d.message) : ''}</div>` : ''}
+          <div class="ev-tl-links">
+            ${links.map((l) => `<a href="${esc(l.url)}" target="_blank" rel="noopener noreferrer">${esc(l.label)} ↗</a>`).join('')}
+            <a href="#" data-goto-deploys="1">Pipeline →</a>
+          </div>
+        </div>`);
+        break;
+      }
     }
     if (node) f.append(node);
   }
   if (stick || !live) f.scrollTop = f.scrollHeight;
 }
+
+$('feed').addEventListener('click', (e) => {
+  const link = e.target.closest('[data-goto-deploys]');
+  if (link) { e.preventDefault(); selectTeamTab('deploys'); }
+});
+
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-appr]'); if (!b) return;
   call('hub:request', { type: 'approval.resolve', approvalId: b.dataset.appr, approved: !!b.dataset.ok }).catch(fail);
@@ -578,37 +1105,15 @@ $('ctxPreview').onclick = async () => {
   try { const ctx = await call('run:context'); modal(`<h3>Context your agent will receive</h3><pre></pre>`, (box) => { box.querySelector('pre').textContent = ctx; }); } catch (e) { fail(e); }
 };
 
-// ---- runs
-function renderRuns() {
-  const mine = new Map(S.localRuns.map((r) => [r.id, r]));
-  const active = S.runs.filter((r) => ['pending', 'running', 'awaiting-merge'].includes(r.status)).length;
-  $('cntRuns').textContent = active || '';
-  $('tab-runs').innerHTML = S.runs.map((r) => {
-    const local = mine.get(r.id);
-    const isMine = r.user === S.me?.name && local;
-    const acts = [];
-    if (['pending', 'running'].includes(r.status)) acts.push(`<button data-run="stop" data-id="${r.id}">Stop</button>`);
-    if (r.status === 'running') acts.push(`<button data-run="watch" data-id="${r.id}">${S.watching.has(r.id) ? 'Stop watching' : 'Watch live'}</button>`);
-    if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed'].includes(r.status) && local.changed?.length) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
-    if (isMine && ['done', 'stopped'].includes(r.status) && local.changed?.length) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">Merge into my branch</button>`);
-    if (isMine && ['done', 'stopped', 'failed'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
-    return `<div class="card ${r.status === 'failed' ? 'bad' : ''}"><h4><span class="dot" style="background:${colorOf(r.user)}"></span>${esc(r.user)} · ${esc(r.agent)} <span class="badge ${esc(r.status)}">${esc(r.status)}</span><span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
-      <div>${esc(r.prompt.split('\n')[0].slice(0, 240))}</div>
-      ${r.branch ? `<div class="dim small">branch ${esc(r.branch)}</div>` : ''}
-      ${r.touched.length ? `<div class="dim small">touched: ${r.touched.slice(0, 12).map(esc).join(', ')}${r.touched.length > 12 ? '…' : ''}</div>` : ''}
-      ${r.summary ? `<div class="small" style="margin-top:4px">${esc(r.summary.slice(0, 400))}</div>` : ''}
-      <div class="acts">${acts.join('')}</div></div>`;
-  }).join('') || '<div class="pad dim">No agent runs yet. Start one from the Session tab.</div>';
-  renderTreePresence();
-}
-$('tab-runs').onclick = async (e) => {
-  const b = e.target.closest('[data-run]'); if (!b) return;
+// ---- runs & shared run actions
+async function handleRunAction(b) {
   const id = b.dataset.id;
   try {
     if (b.dataset.run === 'stop') { S.localRuns.some((r) => r.id === id) ? await call('run:stop', id) : await call('hub:send', { type: 'run.stop', runId: id }); }
     if (b.dataset.run === 'watch') {
       const on = !S.watching.has(id); on ? S.watching.add(id) : S.watching.delete(id);
-      await call('hub:send', { type: 'run.watch', runId: id, on }); renderRuns();
+      await call('hub:send', { type: 'run.watch', runId: id, on });
+      renderRuns(); renderLiveNow();
       if (on) toast('Watching: files this agent edits will open as live diffs', 'ok');
     }
     if (b.dataset.run === 'changes') {
@@ -617,9 +1122,37 @@ $('tab-runs').onclick = async (e) => {
         box.onclick = async (ev) => { const p = ev.target.closest('.qo')?.dataset.f; if (!p) return; close(); const { base, head } = await call('run:fileAt', { runId: id, path: p }); openDiff({ title: `${p.split('/').pop()} (agent)`, path: p, original: base, modified: head }); };
       });
     }
-    if (b.dataset.run === 'merge') { b.disabled = true; const ok = await call('run:merge', id); if (ok) { toast('Merged', 'ok'); refreshGit(); renderTree(); } }
+    if (b.dataset.run === 'merge') { b.disabled = true; const ok = await call('run:merge', id); if (ok) { toast('Merged', 'ok'); refreshGit(); renderTree(); refreshRepoStatus(); } }
     if (b.dataset.run === 'discard' && confirm('Delete this run\'s branch and worktree?')) await call('run:discard', id);
-  } catch (err) { fail(err); renderRuns(); }
+  } catch (err) { fail(err); renderRuns(); renderLiveNow(); }
+}
+
+function renderRuns() {
+  const mine = new Map(S.localRuns.map((r) => [r.id, r]));
+  const active = S.runs.filter((r) => ['pending', 'running', 'awaiting-merge'].includes(r.status)).length;
+  $('cntRuns').textContent = active || '';
+  $('tab-runs').innerHTML = S.runs.map((r) => {
+    const local = mine.get(r.id);
+    const isMine = r.user === S.me?.name && local;
+    const touched = r.touched || [];
+    const acts = [];
+    if (['pending', 'running'].includes(r.status)) acts.push(`<button data-run="stop" data-id="${r.id}">Stop</button>`);
+    if (r.status === 'running') acts.push(`<button data-run="watch" data-id="${r.id}">${S.watching.has(r.id) ? 'Stop watching' : 'Watch live'}</button>`);
+    if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed'].includes(r.status) && local.changed?.length) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
+    if (isMine && ['done', 'stopped'].includes(r.status) && local.changed?.length) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">Merge into my branch</button>`);
+    if (isMine && ['done', 'stopped', 'failed'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
+    return `<div class="card ${r.status === 'failed' ? 'bad' : ''}"><h4><span class="dot" style="background:${colorOf(r.user)}"></span>${esc(r.user)} · ${esc(agentDisplayName(r.agent, S.agents))} <span class="badge ${esc(r.status)}">${esc(r.status)}</span><span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
+      <div>${esc((r.prompt || '').split('\n')[0].slice(0, 240))}</div>
+      ${r.branch ? `<div class="dim small">branch ${esc(r.branch)}</div>` : ''}
+      ${touched.length ? `<div class="dim small">touched: ${touched.slice(0, 12).map(esc).join(', ')}${touched.length > 12 ? '…' : ''}</div>` : ''}
+      ${r.summary ? `<div class="small" style="margin-top:4px">${esc(r.summary.slice(0, 400))}</div>` : ''}
+      <div class="acts">${acts.join('')}</div></div>`;
+  }).join('') || '<div class="pad dim">No agent runs yet. Start one from the Session tab.</div>';
+  renderTreePresence();
+}
+$('tab-runs').onclick = (e) => {
+  const b = e.target.closest('[data-run]');
+  if (b) handleRunAction(b);
 };
 
 // ---- approvals
@@ -653,7 +1186,7 @@ $('notes').onclick = async (e) => {
   try {
     if (b.dataset.note === 'resolve') await call('hub:request', { type: 'note.resolve', noteId: n.id });
     if (b.dataset.note === 'repin') await call('hub:request', { type: 'note.update', noteId: n.id, files: await call('fs:hash', Object.keys(n.files)) });
-    if (b.dataset.note === 'agent') { document.querySelector('#teamTabs [data-tab=session]').click(); $('prompt').value = `Handoff from ${n.author}: ${n.title}\n\n${n.body}`; $('prompt').focus(); }
+    if (b.dataset.note === 'agent') { selectTeamTab('session'); $('prompt').value = `Handoff from ${n.author}: ${n.title}\n\n${n.body}`; $('prompt').focus(); }
   } catch (err) { fail(err); }
 };
 $('noteNew').onclick = () => noteDialog({});
@@ -716,6 +1249,20 @@ $('tbSettings').onclick = async () => {
     }
   });
 };
+
+// ---------------------------------------------------------------- live timers (1 s tick without DOM teardown)
+setInterval(() => {
+  const now = Date.now();
+  for (const node of document.querySelectorAll('[data-elapsed]')) {
+    node.textContent = formatElapsed(+node.dataset.elapsed, now);
+  }
+  for (const node of document.querySelectorAll('[data-ago]')) {
+    node.textContent = agoVerbose(+node.dataset.ago, now);
+  }
+  if (S.repo || (S.autoPulledAt && now - S.autoPulledAt < 25000)) {
+    renderRepoStrip();
+  }
+}, 1000);
 
 window.__tide = { S, openFile, editor, activate, tabById, monaco }; // inspection handle for the e2e test
 boot().catch(fail);

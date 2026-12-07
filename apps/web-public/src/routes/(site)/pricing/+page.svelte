@@ -16,7 +16,7 @@
 	let open = $state<number | null>(0);
 </script>
 
-<Seo title="ZENRES pricing — MSME Starter, Growth and Export Enterprise plans" description="ZENRES pricing: MSME Starter $99/mo, MSME Growth $249/mo and Export Enterprise $499/mo. Annual billing includes two months free. Indicative INR and EUR prices shown." />
+<Seo title="ZENRES Pricing — Starter, Growth & Export Enterprise Plans" description="ZENRES plans: MSME Starter $99/mo, MSME Growth $249/mo, Export Enterprise $499/mo. Two months free on annual billing. Indicative INR and EUR prices." />
 
 <section class="head container-wide">
 	<span class="eyebrow" use:reveal>Pricing</span>

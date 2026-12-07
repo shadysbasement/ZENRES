@@ -20,7 +20,7 @@
 	];
 </script>
 
-<Seo title="ZENRES FreightLink — truck backhaul network for Indian manufacturers" description="ZENRES FreightLink re-dispatches the freed container or truck to the next shipper’s load once your consignment is delivered — no empty runs back to base, with QR pickup and digital proof of delivery." />
+<Seo title="ZENRES FreightLink — Truck Backhaul Network for India" description="After delivery, ZENRES FreightLink books your freed truck or container for the next shipper’s load — no empty return runs, with QR pickup and digital POD." />
 
 <section class="hero container-wide">
 	<span class="eyebrow" use:reveal>FreightLink — the ZENRES network</span>

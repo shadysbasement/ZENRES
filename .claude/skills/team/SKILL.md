@@ -1,11 +1,15 @@
 ---
 name: team
-description: Lead a ZENRES task as a two-agent team with Codex in herdr. Use when running inside herdr (HERDR_ENV=1) and the user gives a goal for the ZENRES project, or types /team <goal>. Claude plans, splits the work, runs Codex in a neighbouring pane, builds its own share, reviews and merges, verifies, and commits. It stops before pushing, opening PRs, merging into live branches or deploying.
+description: Lead a ZENRES task as a three-agent team in herdr, with Codex (GPT-6-Sol, high) and Antigravity (Gemini 4 Hydrogen, xhigh) as partners. Use when running inside herdr (HERDR_ENV=1) and the user gives a goal for the ZENRES project, or types /team <goal>. Claude plans, splits the work, briefs both partners, builds its own share, reviews and merges, verifies, and commits. It stops before pushing, opening PRs, merging into live branches or deploying.
 ---
 
-# Team mode: Claude leads, Codex partners
+# Team mode: Claude leads, Codex and Antigravity partner
 
-Read the team rules in `AGENTS.md` ("Working as a team") first. This file is the lead's playbook. Keep the user informed with one short line at each phase change, not a running commentary.
+Read the team rules in `AGENTS.md` ("Working as a team") first. This file is the lead's playbook.
+
+The user types into the input box at the bottom of the herdr layout (`scripts/team/start.sh`), and it arrives here as your prompt. The user is watching your pane, so keep them informed with one short line at each phase change. When you need a decision from them, ask in your pane and they'll answer through the box.
+
+Agents (herdr names): `lead` (you), `codex`, `agy`. The models and flags live in `scripts/team/lib.sh`, so don't override them.
 
 ## 0. Preflight
 
@@ -15,22 +19,24 @@ git status --porcelain
 git fetch -q origin
 ```
 
-- If you're not in herdr, tell the user that team mode needs Claude started inside herdr, then ask whether to do the work solo.
-- If the main checkout has uncommitted changes you didn't make, ask the user before touching branches.
-- If the goal is a quick single change (one file, a few minutes), do it solo and say so. Team mode is for work with two or more independent parts.
+- If you're not in herdr, say that team mode needs `scripts/team/start.sh`, then ask whether to work solo.
+- If there are uncommitted changes you didn't make, ask before touching branches.
+- If the job is a quick single change (one file, a few minutes), do it solo and say so. Use one partner for work with two independent parts, and both for three or more.
 
 ## 1. Plan
 
-1. Restate the goal in a line or two, along with what "done" looks like. If something is a product call (pricing, legal text, claims about live features), ask the user now, in one batch of questions, before any building.
-2. Survey the code that matters. Read the real files instead of guessing.
-3. Pick a short slug, for example `pricing-inr`. Create the lead branch from the live branch, unless the user named another base:
+1. Restate the goal and what "done" looks like. Ask product calls up front, in one batch: pricing, legal text, claims about live features.
+2. Read the code that matters rather than guessing.
+3. Pick a slug, for example `pricing-inr`, and branch from the live branch, unless the user named another base:
    ```bash
    git switch -c team/<slug> origin/feat/auth-payments-mode-revamp
    ```
-4. Split the work into **tracks** that don't share files. A good split:
-   - Codex gets self-contained work with a clear end: a component, a service endpoint plus tests, a refactor, a test suite, a migration.
-   - You keep integration, cross-cutting decisions, copy, anything ambiguous, and the final wiring.
-   - If the work can't be split without sharing files, sequence it: Codex does part A, and you do part B after merging A.
+4. Split the work into **tracks that don't share files**. Play to each agent's strengths:
+   - **Codex** (GPT-6-Sol, high): backend and Go services, data and migrations, tests, refactors, tricky logic.
+   - **Antigravity** (Gemini 4 Hydrogen, xhigh): front-end and Svelte UI, visual polish, copy-heavy pages, broad research or audits across many files.
+   - **You**: integration, shared types and contracts between tracks, decisions, anything ambiguous, and the final wiring.
+
+   If two tracks need a shared contract (an API shape, a type, props), write it on the board first so both build against it. If the work can't be split without sharing files, run the tracks one after another.
 5. Write `.team/<slug>/BOARD.md`:
 
    ```markdown
@@ -38,104 +44,110 @@ git fetch -q origin
    Base: origin/feat/auth-payments-mode-revamp → team/<slug>
    ## Done means
    - [ ] ...
+   ## Contracts
    ## Tracks
-   | # | Owner | Paths it may change | Deliverable | Status |
-   |---|-------|--------------------|-------------|--------|
+   | # | Owner (lead/codex/agy) | Paths it may change | Deliverable | Status |
+   |---|------------------------|--------------------|-------------|--------|
    ## Decisions
    ## Open questions
    ```
 
-## 2. Start Codex
+## 2. Start the partners you need
 
 ```bash
-scripts/team/codex-up.sh <slug>
+scripts/team/agent-up.sh codex <slug>
+scripts/team/agent-up.sh agy <slug>
 ```
 
-The script creates the worktree `../ZENRES-team/<slug>-codex` on branch `team/<slug>-codex`, runs `npm ci` there, splits a pane next to you and starts Codex as the agent `codex`, using `--approve-for-me` and with the board folder writable.
+Each one gets its own worktree (`../ZENRES-team/<slug>-<agent>`, on branch `team/<slug>-<agent>`), runs `npm ci` there, and starts in its pane in the layout with the models and sandbox settings from `lib.sh`. Start them one after the other, not in parallel, so the `npm ci` runs don't fight.
 
-- The script waits until Codex's input box appears. Exit code 3 means Codex is showing its one-time "Trust this folder?" screen (already accepted for `/home/shady/ZENRES` on this machine). Ask the user to choose in the Codex pane, then rerun the script. Exit code 4 means Codex didn't finish starting. Read its screen.
-- If it reports `agent_not_ready`, or Codex shows any other approval screen, check with `herdr agent read codex --source visible --lines 60`. Don't answer security or trust prompts yourself. Tell the user what it asks and let them decide. Once that's settled, `herdr agent wait codex --timeout 60000`.
-- If `codex` is already running from an earlier task, check `herdr agent get codex` and whether its pane is in the right worktree. If not, ask the user before closing it.
+- **Exit 3**: the agent is showing its one-time "trust this folder" screen. Never answer it yourself. Tell the user: "<agent> is asking to trust the ZENRES folder. Type `/yes <agent>` in the box to allow it." Then rerun `agent-up.sh` once they say so.
+- **Exit 5**: the agent's configured model isn't available on the user's account. Tell the user, and don't change models yourself. Give that agent's track to the other partner or do it yourself, and say so.
+- **Exit 4**: the agent didn't finish starting. Read it with `herdr agent read <agent> --source visible --lines 60`.
+- Any approval or permission question from a partner goes to the user. Don't answer those yourself.
 
-## 3. Brief Codex, then build your own track in parallel
+## 3. Brief the partners, then build your own track
 
-Write `.team/<slug>/codex-brief-<n>.md` with absolute paths throughout:
+For each partner, write `.team/<slug>/<agent>-brief-<n>.md` with absolute paths throughout:
 
-- The goal in two lines, and a link to the board.
+- The goal in two lines, and a link to the board and its contracts.
 - Its track: exactly which paths it may change, and what it must not touch.
-- The relevant facts you already found (files, functions, conventions), so it doesn't spend time re-discovering them.
+- The facts you already found (files, functions, conventions), so it doesn't re-discover them.
 - Acceptance criteria and the checks to run (for example `npm run check -w @zevra/web-app`, `npm test -w @zevra/web-app`, `make test-go`).
-- The reminder: no git writes. Write the report to `<repo>/.team/<slug>/codex-report-<n>.md` using the AGENTS.md format, then end with one line giving its path.
+- The reminder: no git writes. Write the report to `<repo>/.team/<slug>/<agent>-report-<n>.md` in the AGENTS.md format, then end with one line giving its path.
 
-Send it without waiting, then start on your own track. Always message Codex through `codex-say.sh`, never raw `herdr agent prompt`. herdr can report success while the text sits unsent in Codex's input box, and the helper checks Codex really started:
+Send each brief with `agent-say.sh`, never raw `herdr agent prompt`. herdr can report success while the text sits unsent, and the helper checks the message really went through:
 
 ```bash
-scripts/team/codex-say.sh "You are the partner engineer on a ZENRES team task. Read and follow your brief: <abs path to codex-brief-<n>.md>. Follow AGENTS.md. When finished, write your report where the brief says and reply with only its path."
+scripts/team/agent-say.sh codex "You are a partner engineer on a ZENRES team task. Read and follow your brief: <abs path>/codex-brief-1.md. Follow AGENTS.md. When finished, write your report where the brief says and reply with only its path."
+scripts/team/agent-say.sh agy   "You are a partner engineer on a ZENRES team task. Read and follow your brief: <abs path>/agy-brief-1.md. Follow AGENTS.md. When finished, write your report where the brief says and reply with only its path."
 ```
 
-Exit codes: 0 means sent, 3 means Codex is blocked on a question (read it), and 4 means it wouldn't start (read its screen and fix before going on).
+Exit codes: 0 means sent, 3 means the agent is blocked on a question (read it), and 4 means it wouldn't start. Then do your own track while they work.
 
 ## 4. Collect, review, merge
 
-When your track is done (or you're blocked on Codex):
+When your track is done, or you're waiting on a partner:
 
 ```bash
 herdr agent wait codex --timeout 1800000      # settles on idle / done / blocked
 herdr agent read codex --source recent-unwrapped --lines 80
 ```
 
-- `blocked` means Codex is at a question or approval screen. Read it. Answer only questions about the task itself. Bring anything about permissions, network, credentials or security to the user.
-- If the wait times out, Codex is still working. Read its pane to see progress, then wait again.
+Use the same commands for `agy`.
 
-Then read the report and review the actual diff. Don't take the report's word for it:
+- `blocked`: read the question. Answer it only if it's about the task itself. Bring anything about permissions, network, credentials or security to the user.
+- If the wait times out, the agent is still working. Check its progress and wait again.
 
-```bash
-git -C ../ZENRES-team/<slug>-codex status --short
-git -C ../ZENRES-team/<slug>-codex diff
-```
-
-Check that it stayed within its paths, didn't introduce bugs, followed the conventions, and that its checks really ran. If it needs fixes, write `codex-brief-<n+1>.md` with specific findings (file:line, what's wrong, what to do) and send it with `codex-say.sh` the same way. Cap this at about three rounds, then finish the work yourself.
-
-When the diff is good, commit it in the worktree and merge it into your branch:
+Read the report, then review the real diff. Don't take the report's word for it:
 
 ```bash
-git -C ../ZENRES-team/<slug>-codex add -A
-git -C ../ZENRES-team/<slug>-codex commit -m "<imperative summary>" -m "Written by Codex, reviewed by Claude."
-git merge --no-ff team/<slug>-codex -m "Merge Codex track: <summary>"
+git -C ../ZENRES-team/<slug>-<agent> status --short
+git -C ../ZENRES-team/<slug>-<agent> diff
 ```
 
-If Codex has another track, bring its worktree up to date first (`git -C ../ZENRES-team/<slug>-codex merge team/<slug>`), then brief it.
+Check that it stayed within its paths, kept to the contracts, didn't introduce bugs, followed the conventions, and that its checks really ran. If fixes are needed, send `<agent>-brief-<n+1>.md` with exact findings (file:line, what's wrong, what to do). Cap this at about three rounds, then finish the work yourself.
+
+When the diff is good, commit it in that worktree and merge it:
+
+```bash
+git -C ../ZENRES-team/<slug>-<agent> add -A
+git -C ../ZENRES-team/<slug>-<agent> commit -m "<imperative summary>" -m "Written by <Codex|Antigravity>, reviewed by Claude."
+git merge --no-ff team/<slug>-<agent> -m "Merge <agent> track: <summary>"
+```
+
+Before giving a partner another track, bring its worktree up to date with `git -C ../ZENRES-team/<slug>-<agent> merge team/<slug>`.
 
 ## 5. Cross-review
 
-Commit your own track, then ask Codex to review everything:
+Commit your own track. Then ask both partners, in parallel, to review the combined change. Each should look hardest at the parts it didn't write:
 
 ```bash
-scripts/team/codex-say.sh "Review the combined change for correctness bugs, regressions and missed acceptance criteria: run 'git -C <repo> diff origin/feat/auth-payments-mode-revamp...team/<slug>' and read the board <abs path>. Report only findings that need action, with file:line, in <repo>/.team/<slug>/codex-review.md, then reply with its path." --wait 900000
+scripts/team/agent-say.sh codex "Review the combined change for correctness bugs, regressions and missed acceptance criteria, focusing on the parts you did not write: run 'git -C <repo> diff origin/feat/auth-payments-mode-revamp...team/<slug>' and read the board <abs path>. Report only findings that need action, with file:line, in <repo>/.team/<slug>/codex-review.md, then reply with its path."
 ```
 
-Fix what's real. Note on the board anything you chose not to fix, and why.
+Send the same message to `agy`, writing to `agy-review.md`. Then run `herdr agent wait` for both. Fix what's real, and note on the board anything you chose not to fix, and why.
 
 ## 6. Verify, commit, report, stop
 
 Run the checks for everything touched, from the main checkout:
 
 - `npm run check`, `npm test` and `npm run lint:palette` for web changes. Also `npm run build` when routes, config or assets changed.
-- `make test-go` for `services/` changes, and `make test-worker` for `services/intel-worker`.
+- `make test-go` for `services/`, and `make test-worker` for `services/intel-worker`.
 - Playwright only if its browsers are installed. Otherwise say it wasn't run.
 
-Make sure everything is committed on `team/<slug>`. Then **stop** and report to the user:
+Make sure everything is committed on `team/<slug>`, then **stop** and report in your pane:
 
 - what was built, and who did which part
 - checks run, with their real results
 - decisions made, and open questions
 - the branch name, and that nothing was pushed, merged or deployed
 
-Offer the next step (push and open a PR into the live branch) and wait for their answer. Leave Codex running for follow-ups. Once the user is done with the task, clean up with `scripts/team/codex-down.sh <slug>`.
+Offer the next step (push and open a PR into the live branch) and wait. Leave the partners running for follow-ups. Once the user is done with the task, run `scripts/team/agent-down.sh <agent> <slug>` for each partner you started. Their panes stay in the layout for the next task.
 
 ## Efficiency rules
 
-- Brief Codex as early as possible, and never sit idle waiting on it when you have your own track to do.
-- Give Codex facts and file paths, not vague goals. A precise brief saves more time than anything else.
-- One Codex at a time (the agent is named `codex`). Don't start more agents unless the user asks.
-- Don't relay Codex's whole report to the user. Summarize.
+- Brief partners as early as possible, and never sit idle while they work.
+- Give partners facts and file paths, not vague goals. A precise brief saves more time than anything else.
+- One instance per partner (`codex`, `agy`). Don't start extra agents unless the user asks.
+- Summarize partners' reports for the user. Don't paste them.

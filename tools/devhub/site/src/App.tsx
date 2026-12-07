@@ -1,4 +1,4 @@
-import { Download, LayoutGrid, Users, Bot, Eye, GitMerge, BookMarked, ShieldCheck, KeyRound, FolderGit2, ArrowRight, Network, MessagesSquare } from 'lucide-react'
+import { Download, LayoutGrid, Users, Bot, Eye, GitMerge, BookMarked, ShieldCheck, KeyRound, FolderGit2, ArrowRight, Network, MessagesSquare, MessageCircle, Workflow } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import Aurora from '@/components/reactbits/Aurora'
 import SplitText from '@/components/reactbits/SplitText'
@@ -69,6 +69,10 @@ const SETUP = [
 const GUIDE = [
   { icon: Network, title: 'See the whole team on the Team Map', color: 'rgba(155,189,241,0.26)',
     steps: ['The Team Map tab (Ctrl+M) shows every teammate, their agents and the files those agents are writing.', 'Files two people are working on glow red. Pushes to dev flash the files they changed.', 'Messages between agents fly along the lines. Click an agent to read its conversation or message it.'] },
+  { icon: MessageCircle, title: 'Talk to your agent', color: 'rgba(217,119,87,0.22)',
+    steps: ['Agents → Chat on any of your runs (or click the agent on the Team Map).', 'While it works, your message reaches it between steps. After it finishes, your message continues the same conversation in the same branch.', 'Each agent shows its real logo with a dot in its owner’s colour.'] },
+  { icon: Workflow, title: 'Agents bring in helpers', color: 'rgba(66,133,244,0.22)',
+    steps: ['An agent can start a Claude, Codex or Antigravity helper for a parallel subtask, under your name.', 'Up to 3 helpers per run, helpers cannot start their own, at most 6 running per person. Your session rules (like approval before start) still apply.', 'Helpers show as "helper of …" and are linked to their parent on the Team Map. Each ships separately.'] },
   { icon: MessagesSquare, title: 'Agents talk to each other', color: 'rgba(199,155,255,0.22)',
     steps: ["Agents know what everyone else's agents are doing and ask before editing a file another agent is working on.", 'Message an agent yourself: type @<run-id> text, or @juned/codex text, in the team chat.', 'Messages are requests, not orders: an agent never runs commands or shares secrets because a message asks.'] },
   { icon: Users, title: 'Edit together, live', color: 'rgba(255,138,138,0.22)',

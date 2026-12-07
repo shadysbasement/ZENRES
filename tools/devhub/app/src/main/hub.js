@@ -19,8 +19,17 @@ class HubClient extends EventEmitter {
     const ws = new WebSocket(u.toString(), { headers: { authorization: `Bearer ${this.token}` }, maxPayload: 8 * 1024 * 1024 });
     this.ws = ws;
     this.emit('status', 'connecting');
-    ws.on('open', () => { this.backoff = 1000; this.emit('status', 'connected'); });
+    // Heartbeat: the hub pings every 20 s. If nothing arrives for 50 s the connection is dead even if
+    // the OS still thinks it is open (hub restart behind a VPN, sleep, Wi-Fi change): drop it and reconnect.
+    let quiet = null;
+    const alive = () => { clearTimeout(quiet); quiet = setTimeout(() => { try { ws.terminate(); } catch {} }, 50000); };
+    ws.on('ping', alive);
+    ws.on('pong', alive);
+    const keep = setInterval(() => { if (ws.readyState === 1) try { ws.ping(); } catch {} }, 25000);
+    ws.on('close', () => { clearTimeout(quiet); clearInterval(keep); });
+    ws.on('open', () => { this.backoff = 1000; alive(); this.emit('status', 'connected'); });
     ws.on('message', (d) => {
+      alive();
       let m; try { m = JSON.parse(d); } catch { return; }
       if (m.type === 'state') this.state = m;
       const p = m.reqId != null && this.pending.get(m.reqId);

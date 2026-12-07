@@ -1,7 +1,7 @@
 {
   "name": "teamide",
   "productName": "ZENRES Development Hub",
-  "version": "0.3.0",
+  "version": "0.3.1",
   "private": true,
   "type": "commonjs",
   "description": "ZENRES Development Hub: a multiplayer IDE for the team and its AI agents",

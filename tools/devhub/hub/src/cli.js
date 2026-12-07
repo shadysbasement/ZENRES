@@ -14,9 +14,9 @@ switch (cmd) {
   case 'serve': {
     const port = +flag('port', process.env.PORT || 7420);
     const host = flag('host', process.env.HOST || '127.0.0.1');
-    const { server } = createHub({ dbFile });
+    const { server, shutdown } = createHub({ dbFile });
     server.listen(port, host, () => console.log(`ZENRES Development Hub hub listening on ${host}:${port} (db: ${path.resolve(dbFile)})`));
-    const stop = () => server.close(() => process.exit(0));
+    const stop = () => { shutdown(() => process.exit(0)); setTimeout(() => process.exit(0), 5000).unref(); };
     process.on('SIGTERM', stop); process.on('SIGINT', stop);
     break;
   }

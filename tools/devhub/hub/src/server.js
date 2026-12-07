@@ -448,11 +448,14 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     const user = userForToken(db, token);
     const project = (u.searchParams.get('project') || '').toLowerCase();
     if (u.pathname !== '/ws' || !user || !/^[a-z0-9._-]{1,64}$/.test(project)) {
+      console.log(`ws refused: ${u.pathname !== '/ws' ? 'bad path' : !user ? 'unknown or revoked token' : `bad project "${project.slice(0, 80)}"`} from ${req.headers['x-forwarded-for'] || socket.remoteAddress}`);
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy();
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       const c = { ws, id: newId(3), user, project, machine: (u.searchParams.get('machine') || '').slice(0, 40), file: null, line: null, subs: new Set(), watch: new Set() };
       conns.add(c);
+      ws.on('pong', () => { c.alive = true; });
+      console.log(`ws open: ${user.name} project=${project} machine=${c.machine} (${conns.size} connected)`);
       if (!sessionsFor(project).length) handlers['session.create'](c, { name: 'main' });
       send(c, stateFor(c));
       toProject(project, { type: 'presence', users: presence(project) }, c);
@@ -467,16 +470,31 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
           else if (m.reqId != null) send(c, { type: 'ok', reqId: m.reqId }); // always acknowledge requests
         } catch (e) { send(c, { type: 'error', message: e.message, reqId: m.reqId, of: m.type }); }
       });
-      ws.on('close', () => {
+      ws.on('close', (code) => {
         conns.delete(c);
+        console.log(`ws closed: ${user.name} project=${project} code=${code} (${conns.size} connected)`);
         for (const room of [...c.subs]) yUnsub(c, room);
         toProject(project, { type: 'presence', users: presence(project) });
       });
     });
   });
   // Keep connections alive through proxies.
-  const iv = setInterval(() => { for (const c of conns) if (c.ws.readyState === 1) c.ws.ping(); }, 30000);
+  // Heartbeat: drop connections that stop answering pings (sleeping laptops, VPN/NAT drops), so
+  // presence stays true and the app notices and reconnects.
+  const iv = setInterval(() => {
+    for (const c of conns) {
+      if (c.ws.readyState !== 1) continue;
+      if (c.alive === false) { c.ws.terminate(); continue; }
+      c.alive = false; c.ws.ping();
+    }
+  }, 20000);
   server.on('close', () => clearInterval(iv));
+  // On restart, tell every app right away (1012 = service restart) so they reconnect in a second.
+  const shutdown = (done) => {
+    for (const c of conns) try { c.ws.close(1012, 'hub restarting'); } catch {}
+    server.close(done);
+    setTimeout(() => { for (const c of conns) try { c.ws.terminate(); } catch {} }, 1500).unref();
+  };
 
-  return { server, db, issueToken: (uid) => issueToken(db, uid), log };
+  return { server, db, issueToken: (uid) => issueToken(db, uid), log, shutdown };
 }

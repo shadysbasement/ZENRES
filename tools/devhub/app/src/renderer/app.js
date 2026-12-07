@@ -456,14 +456,28 @@ function renderRepoStrip() {
   }
 
   const btn = $('repoPullBtn');
-  btn.hidden = vm.pullHidden;
-  btn.disabled = S.pullingNow || vm.pullDisabled;
-  btn.textContent = S.pullingNow ? 'Pulling…' : 'Pull now';
-  btn.title = vm.pullDisabled ? (vm.pullReason || 'Pull disabled') : 'Fetch and fast-forward local branch';
+  const target = S.repoLocal?.sharedBranch || S.repo?.branch || S.info?.sharedBranch || 'dev';
+  const wrong = typeof S.repoLocal?.branch === 'string' && S.repoLocal.branch !== target;
+  btn.dataset.switchTo = wrong ? target : '';
+  btn.hidden = vm.pullHidden && !wrong;
+  btn.disabled = S.pullingNow || (vm.pullDisabled && !wrong);
+  btn.textContent = S.pullingNow ? (wrong ? 'Switching…' : 'Pulling…') : wrong ? `Switch to ${target}` : 'Pull now';
+  btn.title = wrong ? `Check out ${target}, the shared branch, so you get everyone's work automatically` : vm.pullDisabled ? (vm.pullReason || 'Pull disabled') : 'Fetch and fast-forward local branch';
+  if (wrong) reason.hidden = true;
 }
 
 $('repoPullBtn').onclick = async () => {
   if (S.pullingNow) return;
+  const switchTo = $('repoPullBtn').dataset.switchTo;
+  if (switchTo) {
+    S.pullingNow = true; renderRepoStrip();
+    try {
+      await call('git:checkout', { branch: switchTo, create: false }); // a fresh clone gets it from origin/<branch>
+      toast(`Switched to ${switchTo}. You'll now get everyone's work automatically.`, 'ok', 6000);
+    } catch (e) { fail(e); }
+    finally { S.pullingNow = false; refreshGit(); renderTree(); refreshRepoStatus(); }
+    return;
+  }
   S.pullingNow = true;
   renderRepoStrip();
   try {

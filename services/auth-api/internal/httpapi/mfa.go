@@ -291,7 +291,7 @@ func (s *Server) mfaStatus(w http.ResponseWriter, r *http.Request) {
 	}
 	pks, _ := s.Users.PasskeysForUser(r.Context(), u.ID)
 	platform.JSON(w, 200, map[string]any{
-		"email": u.Email, "email_otp": true, "totp_enabled": st.TOTPEnabled(), "totp_enabled_at": st.TOTPEnabledAt,
+		"email": u.Email, "email_otp": auth.HasDelivery(s.Mail), "totp_enabled": st.TOTPEnabled(), "totp_enabled_at": st.TOTPEnabledAt,
 		"backup_remaining": st.BackupRemaining, "passkeys": len(pks), "totp_available": s.Sealer != nil, "has_password": u.PasswordHash != "",
 	})
 }

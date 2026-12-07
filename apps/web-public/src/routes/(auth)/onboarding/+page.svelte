@@ -8,7 +8,7 @@
 	const roles = [
 		{ value: 'msme', label: 'Manufacturer & exporter', body: 'Factories exporting their own products, from first orders to full scale.' },
 		{ value: 'eu_importer', label: 'Importer / Buying agent', body: 'Importers, buying houses and agents sourcing from ZENRES suppliers.' },
-		{ value: 'transporter', label: 'Logistics Transporter', body: 'Carriers taking network loads through FreightLink.' },
+		{ value: 'transporter', label: 'Logistics Transporter', body: 'Preview FreightLink carrier workflows; live onboarding is not open yet.' },
 		{ value: 'buyer', label: 'International Buyer', body: 'Sourcing verified, carbon-transparent suppliers.' }
 	] as const;
 	const sectors = ['Home décor & handicrafts', 'Metalware & lighting', 'Furniture', 'Textiles', 'Aluminium & steel', 'Industrial components', 'General Manufacturing'];
@@ -150,7 +150,7 @@
 						<label class="opt sel">
 							<input type="radio" checked />
 							<span class="radio" aria-hidden="true"></span>
-							<span><span class="opt-t">Free Transporter Registration</span><span class="opt-b">List freed capacity, get verified and receive matched network loads. Organic ranking never depends on payment.</span></span>
+							<span><span class="opt-t">FreightLink carrier preview</span><span class="opt-b">Live carrier onboarding is not open yet. Explore how capacity listing, verification and network matching are designed to work; organic ranking will not depend on payment.</span></span>
 							<span class="price mono">$0</span>
 						</label>
 					{:else}

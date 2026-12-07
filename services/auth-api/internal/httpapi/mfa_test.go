@@ -253,6 +253,9 @@ func TestBillingCheckoutConfirmActivatesPlan(t *testing.T) {
 	if rec.Code != 200 || decode(t, rec)["tier"] != "growth" {
 		t.Fatalf("confirm: %d %s", rec.Code, rec.Body)
 	}
+	if got := decode(t, rec)["redirect"]; got != "https://app.zevra.io/settings?paid=1" {
+		t.Fatalf("confirmation must point to an existing app route, got %v", got)
+	}
 	if !strings.Contains(mail.last, "Payment received") {
 		t.Fatalf("receipt email missing: %q", mail.last)
 	}

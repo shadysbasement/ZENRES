@@ -83,10 +83,6 @@
 			window.location.assign(`${r.data.redirect}${sep}mode=${resolvedMode}`);
 			return;
 		}
-		if (r.offline || (DEMO && r.status === 401)) {
-			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}&mode=${resolvedMode}`);
-			return;
-		}
 		error = 'Could not complete onboarding. Please try again.';
 	}
 

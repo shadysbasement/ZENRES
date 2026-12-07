@@ -12,7 +12,7 @@
 		].filter(([on]) => on).map(([, n]) => n) as string[]
 	);
 	const foot = $derived(
-		['ZV-AUTH', methods.length ? `OIDC (${methods.join(', ')})` : '', data.providers?.proton !== false ? 'Proton magic link + WKD' : '', data.providers?.passkeys ? 'Passkeys' : '', 'Email + Argon2id']
+		['ZV-AUTH', methods.length ? `OIDC (${methods.join(', ')})` : '', data.providers?.email_delivery && data.providers?.proton !== false ? 'Proton magic link + WKD' : '', data.providers?.passkeys ? 'Passkeys' : '', data.providers?.email_delivery ? 'Email + Argon2id' : '']
 			.filter(Boolean)
 			.join(' · ')
 	);

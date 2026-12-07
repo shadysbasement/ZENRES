@@ -192,6 +192,10 @@ type checkoutIn struct {
 	BillingName string `json:"billing_name"`
 }
 
+func (s *Server) bankTransferAvailable() bool {
+	return s.Pay != nil && s.Billing != nil && auth.HasDelivery(s.Mail) && strings.TrimSpace(os.Getenv("BANK_TRANSFER_DETAILS")) != ""
+}
+
 func (s *Server) billingCheckout(w http.ResponseWriter, r *http.Request) {
 	u, org, ok := s.billingOrg(w, r)
 	if !ok {
@@ -231,19 +235,23 @@ func (s *Server) billingCheckout(w http.ResponseWriter, r *http.Request) {
 
 	// Bank transfer (NEFT / RTGS / IMPS / SWIFT): an invoice is issued and the plan activates on reconciliation.
 	if in.Method == "bank_transfer" {
+		if !s.bankTransferAvailable() {
+			platform.Error(w, 503, "bank_transfer_unavailable")
+			return
+		}
 		pay.Provider, pay.Kind, pay.ProviderRef, pay.Status = "bank_transfer", "invoice", "ZR-INV-"+receipt[2:], "awaiting_transfer"
 		if err := s.Billing.CreatePayment(r.Context(), pay); err != nil {
 			s.fail(w, err)
 			return
 		}
-		details := os.Getenv("BANK_TRANSFER_DETAILS")
-		if details == "" {
-			details = "Bank details will be sent by the ZENRES accounts team within one business day."
-		}
+		details := strings.TrimSpace(os.Getenv("BANK_TRANSFER_DETAILS"))
 		body := fmt.Sprintf("Hello %s,\n\nInvoice %s for %s (%s) — %s %s.\n\nPay by NEFT / RTGS / IMPS (India) or SWIFT (international) using the invoice number as the payment reference:\n\n%s\n\nYour workspace stays on its current plan and switches to %s as soon as the transfer is reconciled.\n— ZENRES accounts",
 			u.FullName, pay.ProviderRef, planLabel[in.Plan], in.Cycle, in.Currency, formatMinor(q.TotalMinor), details, planLabel[in.Plan])
-		_ = s.Mail.Send(r.Context(), u.Email, "ZENRES invoice "+pay.ProviderRef, body, nil)
-		platform.JSON(w, 201, map[string]any{"provider": "bank_transfer", "invoice": pay.ProviderRef, "amount_minor": q.TotalMinor, "tax_minor": q.TaxMinor, "currency": in.Currency, "bank_details": details, "status": "awaiting_transfer"})
+		emailErr := s.Mail.Send(r.Context(), u.Email, "ZENRES invoice "+pay.ProviderRef, body, nil)
+		if emailErr != nil {
+			slog.Error("bank transfer invoice email failed", "err", emailErr)
+		}
+		platform.JSON(w, 201, map[string]any{"provider": "bank_transfer", "invoice": pay.ProviderRef, "amount_minor": q.TotalMinor, "tax_minor": q.TaxMinor, "currency": in.Currency, "bank_details": details, "status": "awaiting_transfer", "email_sent": emailErr == nil})
 		return
 	}
 

@@ -15,7 +15,7 @@
 	</header>
 	<div class="checks">
 		<section class="card check" use:reveal={{ delay: 80 }}>
-			<div><span class="eyebrow">Public website</span><h2>zenres.vercel.app</h2></div>
+			<div><span class="eyebrow">Public website</span><h2>ZENRES website</h2></div>
 			<span class="state good"><span class="dot"></span>Responding</span>
 		</section>
 		<section class="card check" use:reveal={{ delay: 160 }}>

@@ -4,6 +4,7 @@
 	import { api, DEMO, APP_URL, isProtonDomain, passwordScore, loginWithPasskey } from '$lib/auth';
 	import Segmented from '$design/components/Segmented.svelte';
 	import MfaStep, { type MfaMethod } from './MfaStep.svelte';
+	import { SUPPORT_EMAIL } from '$lib/support/contact';
 	import { onMount } from 'svelte';
 
 	interface Props {
@@ -39,9 +40,11 @@
 	let mfa = $state<Mfa | null>(null);
 
 	// Only show buttons that can actually work. If the auth service is unreachable (local demo) keep them for the demo flow.
-	const prov = page.data.providers ?? { google: true, apple: true, reachable: false };
+	const prov = page.data.providers ?? { google: false, apple: false, proton: true, passkeys: false, totp: false, email_delivery: false, billing: false, reachable: false };
 	const showGoogle = !prov.reachable ? DEMO : prov.google;
 	const showApple = !prov.reachable ? DEMO : prov.apple;
+	const emailActionsAvailable = prov.email_delivery || (!prov.reachable && DEMO);
+	const passwordLoginAvailable = emailActionsAvailable || prov.totp;
 
 	onMount(() => {
 		// OAuth / magic-link logins with an authenticator enrolled land here as /login#challenge=…&methods=…
@@ -84,7 +87,9 @@
 		invalid_credentials: 'That email and password combination was not recognised.',
 		email_taken: 'An account already exists for this email. Sign in instead.',
 		weak_password: 'Use at least 12 characters with a mix of words, numbers or symbols.',
-		email_unverified: 'Please verify your email first — we have sent a new code.',
+		email_unverified: 'Please verify your email first.',
+		email_delivery_unavailable: 'Email sign-in codes are temporarily unavailable. Please try a passkey or contact support.',
+		email_send_failed: 'We could not send the email. Please try again later or contact support.',
 		auth_unavailable: 'Sign-in is temporarily unavailable. Please try again in a minute.',
 		rate_limited: 'Too many attempts. Please wait a few minutes and try again.',
 		link_required: 'This email already has a password account. Confirm your password to link it.',
@@ -97,6 +102,10 @@
 	async function submitEmail(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
+		if (mode === 'signup' ? !emailActionsAvailable : !passwordLoginAvailable) {
+			error = errors.email_delivery_unavailable;
+			return;
+		}
 		if (mode === 'signup' && password.length < 12) {
 			error = errors.weak_password;
 			return;
@@ -125,14 +134,16 @@
 			mfa = { challenge: r.body.challenge, methods: ['email'], purpose: 'verify_email', emailHint: r.body.email_hint as string, emailSent: true };
 			return;
 		}
-		if (r.offline && DEMO && !(mode === 'signup' && legalPublished)) {
+		if (r.offline && DEMO && !prov.reachable && !(mode === 'signup' && legalPublished)) {
 			// Local demo without the Go auth service running.
 			if (mode === 'signup') goto(`/onboarding?role=${role}${plan ? `&plan=${plan}` : ''}&name=${encodeURIComponent(fullName)}&mode=${resolvedMode}`);
 			else if (next) goto(next.startsWith('/verify/') ? `${next}${next.includes('?') ? '&' : '?'}demo_partner=1` : next);
 			else window.location.assign(`${APP_URL}/dashboard?mode=${resolvedMode}`);
 			return;
 		}
-		error = errors[r.error] ?? 'Something went wrong. Please try again.';
+		error = r.error === 'email_send_failed' && mode === 'signup'
+			? `We could not send the verification email. Your account may already exist; try signing in after email service is restored or contact ${SUPPORT_EMAIL}.`
+			: errors[r.error] ?? 'Something went wrong. Please try again.';
 	}
 
 	function protonDomainOk(addr: string) {
@@ -163,6 +174,10 @@
 	async function submitProton(e: SubmitEvent) {
 		e.preventDefault();
 		error = '';
+		if (!emailActionsAvailable) {
+			error = errors.email_delivery_unavailable;
+			return;
+		}
 		const addr = protonEmail.trim().toLowerCase();
 		if (!protonDomainOk(addr)) {
 			error = 'Enter your Proton email address.';
@@ -179,7 +194,7 @@
 			sent = { email: addr, encrypted: wkd === 'found' && encryptEmail, demo: false };
 			return;
 		}
-		if (r.offline && DEMO) {
+		if (r.offline && DEMO && !prov.reachable) {
 			sent = { email: addr, encrypted: wkd === 'found' && encryptEmail, demo: true };
 			return;
 		}
@@ -208,6 +223,7 @@
 			purpose={mfa.purpose}
 			emailHint={mfa.emailHint}
 			emailSent={mfa.emailSent}
+			emailAvailable={prov.email_delivery}
 			onsuccess={(d) => afterAuth(d.onboarded)}
 			oncancel={() => {
 				mfa = null;
@@ -221,11 +237,11 @@
 			<svg viewBox="0 0 64 48"><rect x="1" y="1" width="62" height="46" rx="4" /><path d="M2 3l30 22L62 3" /></svg>
 			{#if sent.encrypted}<span class="lock mono">PGP</span>{/if}
 		</div>
-		<h2>Check your inbox</h2>
+		<h2>{sent.demo ? 'Continue the demo' : 'Check your inbox'}</h2>
 		<p>
-			We sent a single-use {method === 'proton' ? 'sign-in link (valid 15 minutes)' : 'verification link (valid 24 hours)'} to
+			{sent.demo ? 'This is a demo; no email was sent to' : `We sent a single-use ${method === 'proton' ? 'sign-in link (valid 15 minutes)' : 'verification link (valid 24 hours)'} to`}
 			<strong>{sent.email}</strong>.
-			{#if sent.encrypted}It is end-to-end encrypted to your Proton public key found via Web Key Directory.{/if}
+			{#if sent.encrypted && !sent.demo}It is end-to-end encrypted to your Proton public key found via Web Key Directory.{/if}
 		</p>
 		{#if sent.demo}
 			<a class="btn btn-dark" href="/auth/verify-email?purpose={method === 'proton' ? 'proton_magic' : 'email_verify'}&demo=1&role={role}{next ? `&next=${encodeURIComponent(next)}` : ''}">Open demo link <span class="arrow">→</span></a>
@@ -233,6 +249,9 @@
 		<button class="btn btn-ghost btn-sm" onclick={() => (sent = null)}>Use a different address</button>
 	</div>
 {:else}
+	{#if prov.reachable && !prov.email_delivery}
+		<p class="signup-note" role="status">Email sign-in codes are temporarily unavailable. {#if prov.passkeys}Passkey sign-in still works if you have one. {/if}Need help? <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
+	{/if}
 	{#if page.url.searchParams.get('error') === 'legal_signup_requires_email'}<p class="err" role="alert">{errors.legal_signup_requires_email}</p>{/if}
 	{#if mode === 'signup' && legalPublished}<p class="signup-note">For now, create a new account with work email. Other sign-in methods remain available for existing accounts.</p>{/if}
 	{#if mode !== 'signup' || !legalPublished}
@@ -286,7 +305,7 @@
 					</span>
 				</span>
 			</label>
-			<button class="btn btn-primary btn-lg full" disabled={busy}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
+			<button class="btn btn-primary btn-lg full" disabled={busy || !emailActionsAvailable}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
 			{#if mode === 'login'}
 				<button type="button" class="btn btn-lg full" onclick={passkey} disabled={busy}>Sign in with passkey (Proton Pass)</button>
 			{/if}
@@ -321,7 +340,7 @@
 				<label class="legal-choice"><input type="checkbox" bind:checked={termsAccepted} required /><span>I agree to the <a href="/legal/terms" target="_blank" rel="noopener">Terms and Conditions</a> and acknowledge the <a href="/legal/privacy" target="_blank" rel="noopener">Privacy Notice</a>.</span></label>
 				<label class="legal-choice"><input type="checkbox" bind:checked={marketingOptIn} /><span>Email me optional ZENRES product updates. I can withdraw this choice later.</span></label>
 			{/if}
-			<button class="btn btn-primary btn-lg full" disabled={busy}>
+			<button class="btn btn-primary btn-lg full" disabled={busy || (mode === 'signup' ? !emailActionsAvailable : !passwordLoginAvailable)}>
 				{busy ? 'Please wait…' : mode === 'signup' ? 'Create account' : 'Sign in'} <span class="arrow">→</span>
 			</button>
 			{#if mode === 'login' && DEMO && next?.startsWith('/verify/')}

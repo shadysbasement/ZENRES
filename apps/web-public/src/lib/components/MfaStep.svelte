@@ -2,6 +2,7 @@
 	import { onMount, untrack } from 'svelte';
 	import { api } from '$lib/auth';
 	import OtpInput from './OtpInput.svelte';
+	import { SUPPORT_EMAIL } from '$lib/support/contact';
 
 	export type MfaMethod = 'totp' | 'email' | 'backup';
 	interface Props {
@@ -10,12 +11,14 @@
 		purpose: 'login' | 'verify_email';
 		emailHint?: string;
 		emailSent?: boolean;
+		emailAvailable?: boolean;
 		onsuccess: (data: { onboarded?: boolean; backup_remaining?: number }) => void;
 		oncancel?: () => void;
 	}
-	let { challenge, methods, purpose, emailHint = 'your inbox', emailSent = false, onsuccess, oncancel }: Props = $props();
+	let { challenge, methods, purpose, emailHint = 'your inbox', emailSent = false, emailAvailable = true, onsuccess, oncancel }: Props = $props();
 
-	let method = $state<MfaMethod>(untrack(() => methods[0] ?? 'email'));
+	const usableMethods = $derived(methods.filter((m) => m !== 'email' || emailAvailable));
+	let method = $state<MfaMethod>(untrack(() => methods.find((m) => m !== 'email' || emailAvailable) ?? 'email'));
 	let code = $state('');
 	let backup = $state('');
 	let busy = $state(false);
@@ -23,7 +26,7 @@
 	let error = $state('');
 	let attemptsLeft = $state<number | null>(null);
 	let cooldown = $state(0);
-	let sentOnce = $state(untrack(() => emailSent));
+	let sentOnce = $state(untrack(() => emailSent && emailAvailable));
 	let otp: OtpInput | undefined = $state();
 
 	const LABEL: Record<MfaMethod, string> = { totp: 'Authenticator app', email: 'Email code', backup: 'Backup code' };
@@ -33,6 +36,8 @@
 		challenge_invalid: 'This sign-in step expired. Start again.',
 		too_many_attempts: 'Too many wrong codes. Start again to get a new one.',
 		resend_cooldown: 'Please wait a few seconds before asking for another code.',
+		email_delivery_unavailable: 'Email sign-in codes are temporarily unavailable.',
+		email_send_failed: 'We could not send the email. Please try again later.',
 		rate_limited: 'Too many attempts. Wait a few minutes and try again.',
 		network: 'Network error. Check your connection and retry.'
 	};
@@ -55,6 +60,7 @@
 
 	async function sendEmail() {
 		error = '';
+		if (!emailAvailable) return void (error = ERR.email_delivery_unavailable);
 		busy = true;
 		const r = await api<{ cooldown_seconds: number; email_hint: string }>(purpose === 'verify_email' ? 'verify-email/resend' : 'mfa/email', { challenge });
 		busy = false;
@@ -67,6 +73,7 @@
 	}
 
 	async function switchTo(m: MfaMethod) {
+		if (m === 'email' && !emailAvailable) return;
 		method = m;
 		code = backup = '';
 		error = '';
@@ -77,6 +84,7 @@
 
 	async function submit(value = method === 'backup' ? backup : code) {
 		if (busy) return;
+		if (method === 'email' && !emailAvailable) return;
 		error = '';
 		invalid = false;
 		busy = true;
@@ -115,19 +123,20 @@
 	<p class="lede">
 		{#if method === 'totp'}Open Google Authenticator, Microsoft Authenticator, Authy, 1Password or Proton Pass and enter the 6-digit code for <strong>ZENRES</strong>.
 		{:else if method === 'backup'}Enter one of the 10 backup codes you saved when you turned on two-factor authentication. Each works once.
+		{:else if !emailAvailable}Email sign-in codes are temporarily unavailable. Passkey sign-in still works if you have one. Need help? <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.
 		{:else if sentOnce}We sent a 6-digit code to <strong>{emailHint}</strong>. It expires in 10 minutes.
 		{:else}We'll email a 6-digit code to <strong>{emailHint}</strong>.{/if}
 	</p>
 
-	{#if methods.length > 1}
+	{#if usableMethods.length > 1}
 		<div class="tabs" role="tablist" aria-label="Verification method">
-			{#each methods as m (m)}
+			{#each usableMethods as m (m)}
 				<button role="tab" type="button" aria-selected={method === m} class:on={method === m} onclick={() => switchTo(m)}>{LABEL[m]}</button>
 			{/each}
 		</div>
 	{/if}
 
-	<form
+	{#if method !== 'email' || emailAvailable}<form
 		onsubmit={(e) => {
 			e.preventDefault();
 			submit();
@@ -146,12 +155,12 @@
 		<button class="btn btn-primary btn-lg full" disabled={busy || (method === 'backup' ? backup.trim().length < 10 : code.length < 6)}>
 			{busy ? 'Checking…' : purpose === 'verify_email' ? 'Verify & continue' : 'Verify & sign in'} <span class="arrow">→</span>
 		</button>
-	</form>
+	</form>{/if}
 
 	{#if error}<p class="err" role="alert">{error}{#if attemptsLeft !== null && attemptsLeft > 0} {attemptsLeft} attempt{attemptsLeft === 1 ? '' : 's'} left.{/if}</p>{/if}
 
 	<div class="foot">
-		{#if method === 'email'}
+		{#if method === 'email' && emailAvailable}
 			<button type="button" class="linkbtn" disabled={busy || cooldown > 0} onclick={sendEmail}>
 				{cooldown > 0 ? `Resend code in ${cooldown}s` : sentOnce ? 'Resend code' : 'Send code'}
 			</button>

@@ -21,6 +21,19 @@ type Mailer interface {
 	Send(ctx context.Context, to, subject, body string, recipientKey *crypto.Key) error
 }
 
+// HasDelivery reports whether a mailer can reach an inbox rather than only the dev log.
+func HasDelivery(m Mailer) bool {
+	if m == nil {
+		return false
+	}
+	switch m.(type) {
+	case LogMailer, *LogMailer:
+		return false
+	default:
+		return true
+	}
+}
+
 // LogMailer prints links to the server log — for local development only.
 type LogMailer struct{}
 

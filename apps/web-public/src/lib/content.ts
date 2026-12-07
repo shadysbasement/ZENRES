@@ -66,8 +66,15 @@ export interface Tier {
 	cbam: string;
 	freight: string;
 	addons: string;
-	features: string[];
+	/** limit = plan allowance; preview = explorable on sample data today; planned = not launched yet (see /features). */
+	features: TierFeature[];
 }
+
+export type FeatureStatus = 'limit' | 'preview' | 'planned';
+export type TierFeature = { text: string; status: FeatureStatus };
+const limit = (text: string): TierFeature => ({ text, status: 'limit' });
+const preview = (text: string): TierFeature => ({ text, status: 'preview' });
+const planned = (text: string): TierFeature => ({ text, status: 'planned' });
 
 export const TIERS: Tier[] = [
 	{
@@ -83,13 +90,13 @@ export const TIERS: Tier[] = [
 		freight: 'Not included',
 		addons: 'Optional $350 assisted setup sprint',
 		features: [
-			'1 plant, up to 5 product lines',
-			'Tally.ERP 9 CSV import',
-			'BOM costing & FOB quote builder',
-			'Compliance vault: IEC, RCMC, LUT, Sedex',
-			'Commercial invoice & packing list templates',
-			'Measured carbon basics (Scope 1 & 2)',
-			'Batch QR passports & ZENRES Connect profile'
+			limit('1 plant, up to 5 product lines'),
+			preview('Tally.ERP 9 CSV import'),
+			planned('BOM costing & FOB quote builder'),
+			planned('Compliance vault: IEC, RCMC, LUT, Sedex'),
+			planned('Commercial invoice & packing list templates'),
+			preview('Measured carbon basics (Scope 1 & 2)'),
+			preview('Batch QR passports & ZENRES Connect profile')
 		]
 	},
 	{
@@ -106,13 +113,13 @@ export const TIERS: Tier[] = [
 		freight: 'Included: FreightLink network re-dispatch, QR pickup & digital POD',
 		addons: '$350 setup fee per plant; optional verifier referrals',
 		features: [
-			'Up to 3 plants, unlimited product lines',
-			'Time & Action plans with delay alerts',
-			'Inline, midline & final inspections + lab reports',
-			'Auto-drafted invoice, packing list, e-way bill & shipping bill pack',
-			'B/L hold, payment tracking, e-BRC, RoDTEP & drawback',
-			'Full carbon engine with audit locker',
-			'FreightLink network re-dispatch & digital POD'
+			limit('Up to 3 plants, unlimited product lines'),
+			planned('Time & Action plans with delay alerts'),
+			planned('Inline, midline & final inspections + lab reports'),
+			planned('Auto-drafted invoice, packing list, e-way bill & shipping bill pack'),
+			planned('B/L hold, payment tracking, e-BRC, RoDTEP & drawback'),
+			preview('Full carbon engine with audit locker'),
+			preview('FreightLink network re-dispatch & digital POD')
 		]
 	},
 	{
@@ -128,13 +135,13 @@ export const TIERS: Tier[] = [
 		freight: 'Advanced: fleet view, network re-dispatch at scale, cargo consolidation, forwarder & CHA coordination',
 		addons: 'Extra suppliers/job-workers $25/mo; custom ERP & port integrations quoted',
 		features: [
-			'Unlimited plants & export entities',
-			'Supplier & job-worker network (15 included, scales to 500)',
-			'Portfolio T&A, QC and shipment control tower',
-			'Consolidated compliance & buyer audit packs',
-			'Forwarder & CHA coordination workspace',
-			'FreightLink fleet view & cargo consolidation',
-			'Dedicated account manager'
+			limit('Unlimited plants & export entities'),
+			planned('Supplier & job-worker network (15 included, scales to 500)'),
+			planned('Portfolio T&A, QC and shipment control tower'),
+			planned('Consolidated compliance & buyer audit packs'),
+			planned('Forwarder & CHA coordination workspace'),
+			planned('FreightLink fleet view & cargo consolidation'),
+			planned('Dedicated account manager')
 		]
 	}
 ];

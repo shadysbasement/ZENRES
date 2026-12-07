@@ -311,7 +311,7 @@
 						<span class="muted">{cycle === 'annual' ? 'Billed yearly' : 'Billed monthly'} · {tier.coverage}</span>
 					</div>
 				{/key}
-				<ul class="feat" role="list">{#each tier.features.slice(0, 4) as f (f)}<li>{f}</li>{/each}</ul>
+				<ul class="feat" role="list">{#each tier.features.slice(0, 4) as f (f.text)}<li>{f.text}{#if f.status === 'planned'} <small>(planned)</small>{/if}</li>{/each}</ul>
 				<dl class="lines">
 					<div><dt>Subtotal</dt><dd class="mono">{fmt(price.subtotal)}</dd></div>
 					{#if currency === 'INR'}<div><dt>GST 18%</dt><dd class="mono">{fmt(price.tax)}</dd></div>{:else}<div><dt>Tax</dt><dd class="mono muted">Export of services · 0%</dd></div>{/if}

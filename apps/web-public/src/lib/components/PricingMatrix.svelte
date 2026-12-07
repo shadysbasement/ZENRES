@@ -99,8 +99,8 @@
 					</a>
 
 					<ul role="list" class="feats">
-						{#each tier.features as f (f)}
-							<li><span class="tick" aria-hidden="true"></span><span>{f}</span></li>
+						{#each tier.features as f (f.text)}
+							<li class:planned={f.status === 'planned'}><span class="tick" aria-hidden="true"></span><span class="feat-text">{f.text}{#if f.status !== 'limit'}<span class="status {f.status}">{f.status === 'planned' ? 'Planned' : 'Preview'}</span>{/if}</span></li>
 						{/each}
 					</ul>
 
@@ -120,13 +120,14 @@
 
 	<div class="matrix-wrap" id="compare">
 		<button class="matrix-toggle" onclick={() => (showMatrix = !showMatrix)} aria-expanded={showMatrix}>
-			<span class="eyebrow">Plan comparison matrix — 14 dimensions</span>
+			<span class="eyebrow">Plan comparison — planned contents, 14 dimensions</span>
 			<span class="plus" class:open={showMatrix} aria-hidden="true"></span>
 		</button>
 		<div class="matrix" class:open={showMatrix}>
 			<div class="matrix-inner">
 				<div class="table-scroll">
 					<table class="table">
+						<caption>Planned plan contents. Most rows are not launched yet; see <a href="/features">feature availability</a> for what you can try today.</caption>
 						<thead>
 							<tr>
 								<th>Dimension</th>
@@ -434,6 +435,49 @@
 	.flagship .tick {
 		background-color: rgba(153, 199, 242, 0.14);
 		background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='8' fill='none'%3E%3Cpath stroke='%2399c7f2' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round' d='M1.5 4.2 3.8 6.5 8.5 1.5'/%3E%3C/svg%3E");
+	}
+	.status {
+		display: inline-block;
+		margin-left: 8px;
+		padding: 1px 7px;
+		border-radius: 999px;
+		border: 1px solid var(--border-hairline);
+		font-size: 10.5px;
+		font-weight: 600;
+		letter-spacing: 0.04em;
+		text-transform: uppercase;
+		vertical-align: 1px;
+		color: var(--ink-secondary);
+		white-space: nowrap;
+	}
+	.flagship .status {
+		border-color: #3a3e47;
+		color: #b9bec9;
+	}
+	.feats li.planned .feat-text {
+		color: var(--ink-secondary);
+	}
+	.flagship .feats li.planned .feat-text {
+		color: #b9bec9;
+	}
+	.feats li.planned .tick {
+		background-image: none;
+		box-shadow: inset 0 0 0 1.5px var(--border-hairline);
+	}
+	.flagship .feats li.planned .tick {
+		background-image: none;
+		box-shadow: inset 0 0 0 1.5px #3a3e47;
+	}
+	.table caption {
+		caption-side: top;
+		text-align: left;
+		padding: 0 0 14px;
+		font-size: 13px;
+		color: var(--ink-secondary);
+	}
+	.table caption a {
+		color: inherit;
+		text-decoration: underline;
 	}
 	.addon {
 		margin-top: 24px;

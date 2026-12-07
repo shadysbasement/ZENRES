@@ -141,12 +141,14 @@ export function buildChatItems(run, events = []) {
   return items;
 }
 
-export function computeChatInputState({ run, isMine, isLocal, conn, updateNeeded, agents = [] }) {
+export function computeChatInputState({ run, isMine, isLocal, localRun, conn, updateNeeded, agents = [] }) {
   if (!run) {
     return { disabled: true, mode: 'disabled', placeholder: 'Select a run…', reason: 'Run not found.', hint: '' };
   }
   const agentName = agentDisplayName(run.agent, agents);
   if (isMine) {
+    const localItem = localRun !== undefined ? localRun : (isLocal ? run : null);
+    const status = localItem?.status || run.status;
     if (updateNeeded) {
       return {
         disabled: true,
@@ -157,35 +159,32 @@ export function computeChatInputState({ run, isMine, isLocal, conn, updateNeeded
         hint: '',
       };
     }
-    if (run.status === 'merged') {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'This run was merged to dev — start a new run to continue.', hint: '' };
+    if (status === 'merged' || status === 'discarded') {
+      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Merged or discarded', hint: '' };
     }
-    if (run.status === 'discarded') {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'This run was discarded — start a new run to continue.', hint: '' };
+    if (status === 'stopping') {
+      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Still stopping…', hint: '' };
     }
-    if (run.status === 'stopping') {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Run is stopping…', hint: '' };
+    if (!isLocal || !localItem) {
+      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: "This run was started before the app restarted, so it can't be continued. Start a new run.", hint: '' };
     }
-    if (run.status === 'awaiting-merge') {
+    if (status === 'awaiting-merge') {
       return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Awaiting ship approval — resolve approval first.', hint: '' };
     }
-    if (run.status === 'conflict' && run.canFollowUp !== true) {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Merge conflict — review, retry ship, or discard first.', hint: '' };
-    }
-    if (run.canFollowUp === false) {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Follow-ups are unavailable for this run.', hint: '' };
-    }
-    if (!isLocal && run.canFollowUp !== true) {
-      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Started before restart or on another machine — local worktree unavailable.', hint: '' };
+    if (localItem.canFollowUp !== true) {
+      const reason = status === 'conflict'
+        ? 'Merge conflict — review, retry ship, or discard first.'
+        : status === 'pending'
+          ? 'Waiting to start — follow-up is available once running.'
+          : 'Follow-ups are unavailable for this run.';
+      return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason, hint: '' };
     }
     if (conn !== 'connected') {
       return { disabled: true, mode: 'followup', placeholder: `Message ${agentName}…`, reason: 'Offline — connect to the hub to message your agent.', hint: '' };
     }
-    const hint = run.status === 'running'
+    const hint = status === 'running'
       ? 'Delivered to inbox right away and kept for next turn'
-      : run.status === 'pending'
-        ? 'Waiting to start — follow-up queues when ready'
-        : 'Resumes this run in the same worktree and branch';
+      : 'Resumes this run in the same worktree and branch';
     return { disabled: false, mode: 'followup', placeholder: `Message ${agentName}…`, reason: '', hint };
   }
 

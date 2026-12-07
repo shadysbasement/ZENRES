@@ -1165,6 +1165,7 @@ function onRunFile(m) {
 const teamMap = createTeamMap($('teamMap'), {
   colorOf, time: (t) => time(t), elapsed: (t) => formatElapsed(t),
   isLocal: (id) => S.localRuns.some((r) => r.id === id),
+  getLocalRun: (id) => S.localRuns.find((r) => r.id === id) || null,
   openFile: (p) => openFile(p),
   watchRun: async (runId) => { if (!S.watching.has(runId)) await handleRunAction({ dataset: { id: runId, run: 'watch' } }); },
   runAction: (act, runId) => handleRunAction({ dataset: { id: runId, run: act }, disabled: false }),
@@ -1779,6 +1780,7 @@ function renderRuns() {
         events: getRunEvents(r.id),
         isMine,
         isLocal: !!local,
+        localRun: local || null,
         conn: S.conn,
         updateNeeded: S.followupUpdateNeeded,
         agents: S.agents,

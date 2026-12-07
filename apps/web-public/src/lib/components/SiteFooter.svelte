@@ -4,6 +4,7 @@
 	import { ui } from '$lib/stores/ui.svelte';
 	import { DISCLAIMERS } from '$lib/content';
 	import { LEGAL_LINKS } from '$lib/legal/policies';
+	import { SUPPORT_EMAIL, BUSINESS_ADDRESS } from '$lib/support/contact';
 	let { legalAvailable = false }: { legalAvailable?: boolean } = $props();
 
 	const domestic = $derived(ui.mode === 'domestic');
@@ -60,6 +61,26 @@
 					</ul>
 				</div>
 			{/each}
+		</div>
+
+		<div class="contact-block">
+			<div class="contact-item">
+				<span class="eyebrow">Operating entity</span>
+				<p class="contact-name">{BUSINESS_ADDRESS.name}</p>
+				<p class="contact-reg">{BUSINESS_ADDRESS.registration}</p>
+			</div>
+			<div class="contact-item">
+				<span class="eyebrow">Business address</span>
+				<address class="contact-address">
+					{#each BUSINESS_ADDRESS.lines as line (line)}
+						<span class="contact-line">{line}</span>
+					{/each}
+				</address>
+			</div>
+			<div class="contact-item">
+				<span class="eyebrow">Support</span>
+				<a href="mailto:{SUPPORT_EMAIL}" class="contact-email link-u">{SUPPORT_EMAIL}</a>
+			</div>
 		</div>
 
 		<div class="notes" id="security">
@@ -150,6 +171,56 @@
 		font-size: var(--fs-sm);
 		color: #dcdce0;
 	}
+	.contact-block {
+		display: grid;
+		grid-template-columns: 1.6fr 2fr 2fr;
+		gap: 24px 40px;
+		padding-block: 28px;
+		border-top: 1px solid var(--obsidian-line);
+		align-items: start;
+	}
+	.contact-item {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.contact-block .eyebrow {
+		color: var(--vault-dim);
+	}
+	.contact-name {
+		margin-top: 10px;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: #dcdce0;
+	}
+	.contact-reg {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+		color: #8a8f98;
+	}
+	.contact-address {
+		margin-top: 10px;
+		font-style: normal;
+		font-size: var(--fs-sm);
+		line-height: 1.55;
+		color: #dcdce0;
+	}
+	.contact-line {
+		display: block;
+	}
+	.contact-email {
+		display: inline-block;
+		margin-top: 10px;
+		font-size: var(--fs-sm);
+		color: #dcdce0;
+	}
+	.contact-email:hover {
+		color: #ffffff;
+	}
+	.contact-email:focus-visible {
+		outline: 2px solid var(--zr-sky);
+		outline-offset: 3px;
+	}
 	.notes {
 		display: grid;
 		grid-template-columns: repeat(2, 1fr);
@@ -210,8 +281,15 @@
 		.notes {
 			grid-template-columns: 1fr;
 		}
+		.contact-block {
+			grid-template-columns: repeat(2, 1fr);
+		}
 	}
 	@media (max-width: 560px) {
+		.contact-block {
+			grid-template-columns: 1fr;
+			gap: 20px;
+		}
 		.footer-bar {
 			flex-direction: column;
 		}

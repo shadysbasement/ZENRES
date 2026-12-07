@@ -95,7 +95,13 @@
       <div class="row pad"><select id="sessionSel"></select><button id="sessionNew" class="icon" title="New session">＋</button><button id="sessionPolicy" class="icon" title="Session rules">⛨</button></div>
       <div id="feed" class="scroll"></div>
       <div id="composer">
-        <div class="row"><select id="agentSel"></select><button id="ctxPreview" class="icon" title="Preview the team context agents get">ⓘ</button></div>
+        <div class="row">
+          <div id="agentSel" class="agent-picker">
+            <button type="button" id="agentPickerBtn" class="agent-picker-btn" aria-haspopup="listbox" aria-expanded="false" aria-label="Select agent"></button>
+            <ul id="agentPickerList" class="agent-picker-list" role="listbox" tabindex="-1" aria-label="Agents" hidden></ul>
+          </div>
+          <button id="ctxPreview" class="icon" title="Preview the team context agents get">ⓘ</button>
+        </div>
         <textarea id="prompt" rows="2" placeholder="Ask your agent… (Ctrl+Enter to run)"></textarea>
         <div class="row"><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
         <div class="row"><input id="chatIn" placeholder="Message the team (agents see this too)"><button id="chatBtn">Send</button></div>

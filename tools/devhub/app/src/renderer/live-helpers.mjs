@@ -69,11 +69,40 @@ export function agentDisplayName(agentId, agentsList = []) {
   return { claude: 'Claude Code', codex: 'Codex', agy: 'Antigravity' }[agentId] || agentId || 'Agent';
 }
 
+export function agentShortName(agentId, agentsList = []) {
+  const found = (agentsList || []).find((a) => a.id === agentId);
+  if (found?.label) return found.label;
+  return { claude: 'Claude', codex: 'Codex', agy: 'Antigravity' }[agentId] || agentId || 'Agent';
+}
+
 export function resolveRepoAgent(repo, runs = [], localRuns = []) {
   if (repo?.agent) return String(repo.agent);
   if (!repo?.runId) return '';
   const match = (runs || []).find((r) => r.id === repo.runId) || (localRuns || []).find((r) => r.id === repo.runId);
   return match?.agent ? String(match.agent) : '';
+}
+
+export function resolveParentRun(run, runs = [], localRuns = [], agentsList = []) {
+  const parentId = run?.parent;
+  if (!parentId) return null;
+  const p = (runs || []).find((r) => r.id === parentId) || (localRuns || []).find((r) => r.id === parentId);
+  if (p) {
+    return {
+      id: p.id,
+      user: p.user || run.user || '',
+      agent: p.agent || '',
+      label: agentDisplayName(p.agent, agentsList),
+      shortLabel: agentShortName(p.agent, agentsList),
+    };
+  }
+  const fallbackAgent = run.parentAgent ? String(run.parentAgent) : '';
+  return {
+    id: parentId,
+    user: run.user || '',
+    agent: fallbackAgent,
+    label: fallbackAgent ? agentDisplayName(fallbackAgent, agentsList) : parentId.slice(0, 8),
+    shortLabel: fallbackAgent ? agentShortName(fallbackAgent, agentsList) : parentId.slice(0, 8),
+  };
 }
 
 export function checkCanPull(tabs = [], incomingFiles = null) {
@@ -250,6 +279,7 @@ export function normalizeDeploy(raw, fallbackNow = null) {
       auth: safeUrl(raw.urls?.auth),
     },
     by: raw.by || raw.user || raw.triggeredBy || raw.actor || '',
+    agent: raw.agent ? String(raw.agent) : '',
     at: parseTime(raw.at) ?? fallbackNow,
   };
 }
@@ -293,6 +323,7 @@ export function upsertDeploy(list, raw, { fallbackNow = null, preferHigherStage 
         auth: next.urls.auth || prev.urls.auth,
       },
       by: next.by || prev.by,
+      agent: next.agent || prev.agent,
       at: Math.max(prevAt, nextAt) || prev.at || next.at,
     };
   } else {
@@ -315,17 +346,18 @@ export function normalizeDeployList(rawList) {
 }
 
 export function deployActor(d, repo, repoHistory) {
-  if (d.by) return { by: d.by, agent: '' };
   const sha = d.sha;
-  if (!sha) return { by: '', agent: '' };
-  const match = (r) => r?.sha && (r.sha === sha || (sha.length >= 7 && r.sha.startsWith(sha)) || (r.sha.length >= 7 && sha.startsWith(r.sha)));
-  if (match(repo)) return { by: repo.by || '', agent: repo.agent || '' };
-  if (repoHistory instanceof Map) {
+  const match = (r) => r?.sha && sha && (r.sha === sha || (sha.length >= 7 && r.sha.startsWith(sha)) || (r.sha.length >= 7 && sha.startsWith(r.sha)));
+  let matched = null;
+  if (match(repo)) matched = repo;
+  else if (repoHistory instanceof Map) {
     for (const r of repoHistory.values()) {
-      if (match(r)) return { by: r.by || '', agent: r.agent || '' };
+      if (match(r)) { matched = r; break; }
     }
   }
-  return { by: '', agent: '' };
+  const by = d.by || matched?.by || '';
+  const agent = d.agent || (matched && (!d.by || !matched.by || matched.by === d.by) ? matched.agent : '') || '';
+  return { by, agent };
 }
 
 export function deployLinks(d) {

@@ -29,6 +29,10 @@ export function openDb(file) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, session_id TEXT NOT NULL, t INTEGER NOT NULL,
       type TEXT NOT NULL, user TEXT, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS events_session ON events(session_id, id);
+    CREATE TABLE IF NOT EXISTS project_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, t INTEGER NOT NULL,
+      type TEXT NOT NULL, user TEXT, data TEXT NOT NULL);
+    CREATE INDEX IF NOT EXISTS project_events_project ON project_events(project, id DESC);
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, project TEXT NOT NULL, user TEXT NOT NULL,
       agent TEXT NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, branch TEXT,
@@ -48,9 +52,13 @@ export function openDb(file) {
     CREATE TABLE IF NOT EXISTS deploys (
       id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, branch TEXT NOT NULL,
       sha TEXT NOT NULL, stage TEXT NOT NULL, status TEXT NOT NULL, message TEXT,
-      run_url TEXT, urls TEXT, at INTEGER NOT NULL);
+      run_url TEXT, urls TEXT, by_user TEXT, at INTEGER NOT NULL);
     CREATE INDEX IF NOT EXISTS deploys_project ON deploys(project, id DESC);
   `);
+  // Existing VPS databases predate the deploy actor column.
+  if (!db.prepare('PRAGMA table_info(deploys)').all().some((c) => c.name === 'by_user')) {
+    db.exec('ALTER TABLE deploys ADD COLUMN by_user TEXT');
+  }
   return db;
 }
 

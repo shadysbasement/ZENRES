@@ -17,6 +17,12 @@ const DEFAULT_POLICY = {
 };
 const MAX_MSG = 4 * 1024 * 1024;
 const json = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
+const webUrl = (value) => {
+  if (value == null || value === '') return '';
+  if (typeof value !== 'string' || value.length > 2000) return null;
+  try { const u = new URL(value); return ['http:', 'https:'].includes(u.protocol) ? value : null; }
+  catch { return null; }
+};
 
 export function createHub({ dbFile = 'teamide.db', log = console.log, downloads = process.env.TEAMIDE_DOWNLOADS,
   downloadSecret = process.env.TEAMIDE_DOWNLOAD_SECRET, deploySecret = process.env.TEAMIDE_DEPLOY_SECRET } = {}) {
@@ -44,11 +50,11 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
   const openNotes = (project) => all(db, 'SELECT * FROM notes WHERE project = ? AND resolved = 0 ORDER BY created DESC', project).map(noteRow);
   const latestRepo = (project) => {
     const r = one(db, 'SELECT * FROM repos WHERE project = ? AND branch = ?', project, 'dev');
-    return r && { branch: r.branch, sha: r.sha, by: r.by_user, runId: r.run_id, files: json(r.files, []), summary: r.summary, at: r.at };
+    return r ? { branch: r.branch, sha: r.sha, by: r.by_user, runId: r.run_id, files: json(r.files, []), summary: r.summary, at: r.at } : null;
   };
   const latestDeploys = (project) => all(db, 'SELECT * FROM deploys WHERE project = ? ORDER BY id DESC LIMIT 20', project)
     .map((d) => ({ project: d.project, branch: d.branch, sha: d.sha, stage: d.stage, status: d.status,
-      message: d.message, runUrl: d.run_url, urls: json(d.urls, {}), at: d.at }));
+      message: d.message, runUrl: d.run_url, urls: json(d.urls, {}), by: d.by_user, at: d.at }));
   const pendingApprovals = (project) => all(db, `SELECT a.* FROM approvals a JOIN sessions s ON s.id = a.session_id
                                                  WHERE s.project = ? AND a.status = 'pending' ORDER BY a.created`, project);
 
@@ -106,6 +112,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     ping: () => ({ type: 'pong' }),
     'repo.pushed': (c, m) => {
       if (!/^[a-z0-9._/-]{1,100}$/.test(m.branch || '') || !/^[a-f0-9]{40,64}$/.test(m.sha || '')) throw new Error('Invalid repository update');
+      if (one(db, 'SELECT sha FROM repos WHERE project = ? AND branch = ?', c.project, m.branch)?.sha === m.sha) return;
       const files = Array.isArray(m.files) ? m.files.map(String).slice(0, 500).map((f) => f.slice(0, 500)) : [];
       const at = Date.now(), summary = String(m.summary || '').slice(0, 1000), runId = m.runId || null;
       run(db, `INSERT INTO repos(project,branch,sha,by_user,run_id,files,summary,at) VALUES (?,?,?,?,?,?,?,?)
@@ -113,8 +120,8 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
         c.project, m.branch, m.sha, c.user.name, runId, JSON.stringify(files), summary, at);
       const update = { type: 'repo.updated', branch: m.branch, sha: m.sha, by: c.user.name, runId, files, summary, at };
       toProject(c.project, update);
-      for (const s of sessionsFor(c.project)) emit(s.id, 'repo.pushed', c.user.name, { branch: m.branch, sha: m.sha, runId, files, summary });
-      return update;
+      run(db, 'INSERT INTO project_events(project,t,type,user,data) VALUES (?,?,?,?,?)',
+        c.project, at, 'repo.pushed', c.user.name, JSON.stringify({ branch: m.branch, sha: m.sha, runId, files, summary }));
     },
     'session.create': (c, m) => {
       const id = newId(4);
@@ -260,11 +267,13 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     context: (c, m) => {
       const sessions = sessionsFor(c.project);
       const chats = all(db, `SELECT e.* FROM events e JOIN sessions s ON s.id = e.session_id
-                             WHERE s.project = ? AND e.type IN ('chat','handoff','note','approval.resolved','run.status','repo.pushed')
+                             WHERE s.project = ? AND e.type IN ('chat','handoff','note','approval.resolved','run.status')
                              ORDER BY e.id DESC LIMIT 60`, c.project).reverse()
         .map((e) => ({ t: e.t, type: e.type, user: e.user, session: sessions.find((s) => s.id === e.session_id)?.name, ...json(e.data, {}) }));
+      const pushes = all(db, 'SELECT * FROM project_events WHERE project = ? ORDER BY id DESC LIMIT 30', c.project)
+        .map((e) => ({ t: e.t, type: e.type, user: e.user, ...json(e.data, {}) }));
       return { type: 'context', reqId: m.reqId, active: activeRuns(c.project).filter((r) => r.id !== m.runId),
-        recent: chats, notes: openNotes(c.project), users: presence(c.project), repo: latestRepo(c.project), deploys: latestDeploys(c.project) };
+        recent: [...chats, ...pushes].sort((a, b) => a.t - b.t).slice(-60), notes: openNotes(c.project), users: presence(c.project), repo: latestRepo(c.project), deploys: latestDeploys(c.project) };
     },
 
     'y.sub': (c, m) => ySub(c, `${c.project}:${m.path}`),
@@ -296,9 +305,18 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     if (req.method === 'POST' && req.url === '/api/deploy') {
       if (!deploySecret) return reply(503, { error: 'deploy webhook is disabled' });
       const chunks = []; let size = 0; let tooLarge = false;
-      req.on('data', (chunk) => { size += chunk.length; if (size > 16 * 1024) tooLarge = true; else chunks.push(chunk); });
+      req.on('data', (chunk) => {
+        if (tooLarge) return;
+        size += chunk.length;
+        if (size > 16 * 1024) {
+          tooLarge = true;
+          reply(413, { error: 'body too large' });
+          req.pause();
+          res.once('finish', () => req.destroy());
+        } else chunks.push(chunk);
+      });
       req.on('end', () => {
-        if (tooLarge) return reply(413, { error: 'body too large' });
+        if (tooLarge) return;
         const raw = Buffer.concat(chunks);
         const signature = String(req.headers['x-devhub-signature'] || '');
         const expected = `sha256=${crypto.createHmac('sha256', deploySecret).update(raw).digest('hex')}`;
@@ -310,11 +328,21 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
             !['checks', 'deploy', 'promote'].includes(d.stage) || !['running', 'passed', 'failed'].includes(d.status)) {
           return reply(400, { error: 'invalid deploy status' });
         }
+        if (d.urls != null && (typeof d.urls !== 'object' || Array.isArray(d.urls) || Object.getPrototypeOf(d.urls) !== Object.prototype)) {
+          return reply(400, { error: 'invalid URLs' });
+        }
+        const runUrl = webUrl(d.runUrl), urls = {};
+        for (const key of ['public', 'app', 'auth']) {
+          const url = webUrl(d.urls?.[key]);
+          if (url === null) return reply(400, { error: `invalid ${key} URL` });
+          if (url) urls[key] = url;
+        }
+        if (runUrl === null) return reply(400, { error: 'invalid run URL' });
         const item = { project: d.project, branch: d.branch.slice(0, 100), sha: d.sha, stage: d.stage, status: d.status,
-          message: String(d.message || '').slice(0, 1000), runUrl: String(d.runUrl || '').slice(0, 2000),
-          urls: d.urls && typeof d.urls === 'object' ? d.urls : {}, at: Number.isFinite(d.at) ? d.at : Date.now() };
-        run(db, 'INSERT INTO deploys(project,branch,sha,stage,status,message,run_url,urls,at) VALUES (?,?,?,?,?,?,?,?,?)',
-          item.project, item.branch, item.sha, item.stage, item.status, item.message, item.runUrl, JSON.stringify(item.urls), item.at);
+          message: String(d.message || '').slice(0, 1000), runUrl, urls,
+          by: String(d.by || '').slice(0, 100), at: Number.isFinite(d.at) ? d.at : Date.now() };
+        run(db, 'INSERT INTO deploys(project,branch,sha,stage,status,message,run_url,urls,by_user,at) VALUES (?,?,?,?,?,?,?,?,?,?)',
+          item.project, item.branch, item.sha, item.stage, item.status, item.message, item.runUrl, JSON.stringify(item.urls), item.by, item.at);
         run(db, `DELETE FROM deploys WHERE project = ? AND id NOT IN
           (SELECT id FROM deploys WHERE project = ? ORDER BY id DESC LIMIT 50)`, item.project, item.project);
         toProject(item.project, { type: 'deploy.status', ...item });

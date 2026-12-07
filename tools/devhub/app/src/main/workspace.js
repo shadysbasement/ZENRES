@@ -36,6 +36,13 @@ class Workspace {
     if (typeof url === 'string' && url.trim()) return slug(url.trim().replace(/\.git$/, '').split(/[/:]/).pop());
     return slug(this.name);
   }
+  sharedBranch(fallback = 'dev') {
+    try {
+      const branch = JSON.parse(fs.readFileSync(this.abs('.teamide.json'), 'utf8')).sharedBranch;
+      if (typeof branch === 'string' && /^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,99}$/.test(branch)) return branch;
+    } catch {}
+    return fallback;
+  }
   async isRepo() { return typeof (await git(this.root, ['rev-parse', '--git-dir'], { allowFail: true })) === 'string'; }
 
   list(rel = '') {

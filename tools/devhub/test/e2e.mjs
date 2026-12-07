@@ -94,8 +94,9 @@ async function cdp(port) {
 try {
   launch('a', tokA, NAME_A, 9301); launch('b', tokB, NAME_B, 9302);
   const A = await cdp(9301), B = await cdp(9302);
-  await A.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); return true`);
-  await B.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); return true`);
+  await until(async () => (await A.ev('return !!window.tide && !!window.__tide')) && (await B.ev('return !!window.tide && !!window.__tide')), 'both renderer bridges ready');
+  await A.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); window.tide.on('repo.local', (m) => window.__seen.push(m)); return true`);
+  await B.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); window.tide.on('repo.local', (m) => window.__seen.push(m)); return true`);
   await until(async () => (await A.ev('return __tide.S.conn')) === 'connected' && (await B.ev('return __tide.S.conn')) === 'connected', 'both apps connected');
   await until(async () => (await A.ev('return __tide.S.users.length')) === 2, 'ana sees 2 people online');
   check((await A.ev('return __tide.S.info.project')) === 'zenres', 'project derived from git remote: zenres');
@@ -166,6 +167,25 @@ try {
   await A.ev(`await window.tide.call('hub:send', { type: 'repo.pushed', branch: 'dev', sha: '${nextSha}', files: ['src/next.js'], summary: 'next' })`);
   await until(() => B.ev(`return window.__seen.some((m) => m.type === 'repo.local' && m.dirty && m.behind > 0)`), 'dirty bo checkout reports behind');
   check(!fs.existsSync(path.join(repo.b, 'src', 'next.js')), 'dirty bo checkout was not pulled');
+
+  // Renderer can veto a pull that would overwrite unsaved shared edits in an open file.
+  sh('git', ['checkout', '--', 'src/app.js'], repo.b);
+  await B.ev(`return await window.tide.call('repo.status')`);
+  await until(() => fs.existsSync(path.join(repo.b, 'src', 'next.js')), 'bo catches up after local edit is discarded');
+  await B.ev(`window.__pullBlocked = true; window.__pullQuestions = []; window.__pulled = [];
+    window.tide.on('repo.canPull', (q) => { window.__pullQuestions.push(q); window.tide.call('repo.canPull:reply', { id: q.id, ok: !window.__pullBlocked, files: window.__pullBlocked ? ['src/protected.js'] : [] }).catch(() => {}); });
+    window.tide.on('repo.pulled', (m) => window.__pulled.push(m)); return true`);
+  sh('git', ['fetch', '-q', 'origin', 'dev'], seed);
+  sh('git', ['reset', '--hard', 'origin/dev'], seed);
+  fs.writeFileSync(path.join(seed, 'src', 'protected.js'), 'export const protectedValue = true;\n');
+  sh('git', ['add', 'src/protected.js'], seed); sh('git', ['commit', '-q', '-m', 'protected'], seed); sh('git', ['push', '-q', 'origin', 'dev'], seed);
+  const protectedSha = sh('git', ['rev-parse', 'HEAD'], seed).trim();
+  await A.ev(`await window.tide.call('hub:request', { type: 'repo.pushed', branch: 'dev', sha: '${protectedSha}', files: ['src/protected.js'], summary: 'protected' })`);
+  await until(() => B.ev(`return window.__seen.some((m) => m.type === 'repo.local' && m.blocked === 'open-edits' && m.behind > 0)`), 'open shared edits block bo auto-pull');
+  check(!fs.existsSync(path.join(repo.b, 'src', 'protected.js')), 'blocked pull did not change bo checkout');
+  await B.ev(`window.__pullBlocked = false; return await window.tide.call('repo.pullNow')`);
+  await until(() => fs.existsSync(path.join(repo.b, 'src', 'protected.js')), 'bo pulls after shared edits clear');
+  check(await B.ev(`return window.__pulled.some((m) => m.to === '${protectedSha}' && m.files.includes('src/protected.js'))`), 'repo.pulled carries changed file list');
 
   const deploy = JSON.stringify({ project: 'zenres', branch: 'dev', sha: nextSha, stage: 'checks', status: 'passed', runUrl: 'https://example.test/run' });
   const badDeploy = await fetch(`http://127.0.0.1:${PORT}/api/deploy`, { method: 'POST', headers: { 'x-devhub-signature': 'sha256=bad' }, body: deploy });

@@ -30,7 +30,7 @@ export const DISCLAIMERS = {
 		'Avoided empty-kilometre and fuel figures are illustrative logistics estimates, reported separately from statutory embedded emissions.',
 	commercial:
 		'Freight transport is paid separately. The optional 2% FreightLink network commission is illustrative and always disclosed before booking. Basic carrier registration is free and independent of paid ranking.',
-	pricing: 'All contract pricing is in USD, excluding applicable taxes. INR and EUR figures are indicative conversions.'
+	pricing: 'All illustrative plan pricing is in USD, excluding applicable taxes (live billing is not active yet). INR and EUR figures are indicative conversions.'
 } as const;
 
 /* ------------------------------------------------------------------ */
@@ -95,7 +95,7 @@ export const TIERS: Tier[] = [
 	{
 		id: 'growth',
 		name: 'MSME Growth',
-		tagline: 'The full export lifecycle, automated',
+		tagline: 'Full export lifecycle workflow',
 		monthly: 249,
 		annual: 2490,
 		flagship: true,
@@ -165,15 +165,15 @@ export const PILLARS = [
 		index: '01',
 		name: 'ZENRES Business',
 		headline: "Connect Tally. Never replace it.",
-		body: 'Your books stay in Tally.ERP 9. ZENRES reads sales and purchase ledgers, BOMs and inventory movement so costing, stock, cash and the live 3D factory view stay in step with the records you already trust.',
-		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Live costing & margins', 'Inventory & BOMs', 'Cash & receivables', '3D digital twin of the plant', 'Workers, energy & output per zone'],
+		body: 'Built to work alongside Tally.ERP 9. Preview how sales and purchase ledgers, BOMs, inventory and a 3D factory twin view connect on sample data — with Tally CSV import built for pilot integration.',
+		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Sample costing & margins', 'Inventory & BOMs', 'Cash & receivables', '3D digital twin of the plant', 'Workers, energy & output per zone'],
 		metric: { label: 'Voucher dedupe', value: 'Idempotent' }
 	},
 	{
 		index: '02',
 		name: 'ZENRES Carbon',
 		headline: 'Every tonne, measured.',
-		body: 'Meter readings, fuel logs and supplier declarations roll up into a footprint for every batch — each figure labelled for what it is, and ready for any buyer or regulator that asks.',
+		body: 'Preview how meter readings, fuel logs and supplier inputs roll up into per-batch footprints — each figure labelled as measured, supplier-reported or estimated, with CBAM XML previews.',
 		capabilities: ['Scope 1 & 2 activity capture', 'OCR & WhatsApp floor-bot ingestion', 'Per-batch footprints', 'Measured vs estimated labels', 'Buyer-ready reports', 'EU CBAM export packs'],
 		metric: { label: 'Data-quality tiers', value: '4' }
 	},
@@ -181,7 +181,7 @@ export const PILLARS = [
 		index: '03',
 		name: 'ZENRES Trace & FreightLink',
 		headline: 'A passport for every batch. No empty kilometres.',
-		body: 'Product/Batch QR and Container/Shipment QR are linked in one ledger. Once your container is delivered, FreightLink hands its freed capacity to the ZENRES network so the next shipper’s load keeps it moving.',
+		body: 'Preview linked Product/Batch QR and Container/Shipment QR passports alongside sample FreightLink corridor models showing how freed container capacity can be matched to nearby loads.',
 		capabilities: ['Product / Batch QR', 'Container / Shipment QR', 'Selective off-chain hash anchoring', 'Network re-dispatch of freed capacity', 'QR pickup & delivery', 'Digital proof of delivery'],
 		metric: { label: 'Linked QR systems', value: '2' }
 	},
@@ -189,7 +189,7 @@ export const PILLARS = [
 		index: '04',
 		name: 'ZENRES Connect',
 		headline: 'Found by buyers. Trusted by importers.',
-		body: 'Verified profiles and evidence-backed catalogues put export-ready factories in front of international buyers — with structured RFQs landing in one inbox, already matched to what you make.',
+		body: 'Preview how supplier profiles, evidence-backed catalogues and structured RFQs work in the buyer workspace demo — full marketplace transactions and verification are future launch phases.',
 		capabilities: ['Verified supplier profiles', 'Evidence-backed catalogues', 'Structured RFQ workflows', 'Side-by-side quote comparison', 'Trade-fair lead capture', 'Disclosed intermediary introductions'],
 		metric: { label: 'RFQ inbox', value: 'One' }
 	}
@@ -200,14 +200,14 @@ export const PILLARS = [
 /* ------------------------------------------------------------------ */
 
 export const JOURNEY = [
-	{ n: '01', title: 'Costing', body: 'BOM, wastage, finishing, packing and inland freight roll up into an FOB quote — with RoDTEP and drawback already counted.', tag: 'BOM → FOB quote' },
-	{ n: '02', title: 'CAD & sample', body: 'Prototypes are checked against the buyer’s approved CAD drawing and every finish — powder coat, antique — is logged before bulk.', tag: 'Prototype vs CAD' },
-	{ n: '03', title: 'Production', body: 'A Time & Action plan tracks every milestone to the ex-factory date and flags delays while there is still buffer to absorb them.', tag: 'T&A, live' },
-	{ n: '04', title: 'Inspections', body: 'Inline, midline and final inspections, plus accredited drop tests — each stamped, timed and attached to the order.', tag: 'Inline · Midline · Final' },
-	{ n: '05', title: 'Compliance', body: 'Sedex, environmental clearance, IEC, RCMC, AD code, LUT and ISPM-15 in one vault, with renewals drafted before they lapse.', tag: 'Audit-ready vault' },
-	{ n: '06', title: 'Customs & docs', body: 'Invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — generated from one order, filed through ICEGATE.', tag: 'ICEGATE · LEO' },
-	{ n: '07', title: 'FOB shipment', body: 'Factory to ICD to port to vessel, each checkpoint tracked — and the freed container handed to the FreightLink network.', tag: 'B/L on board' },
-	{ n: '08', title: 'Payment', body: 'The original B/L stays with you until funds land. Then e-BRC, RoDTEP and drawback are filed and the cycle closes.', tag: 'e-BRC · RoDTEP' }
+	{ n: '01', title: 'Costing', body: 'Planned workflow to roll BOM, wastage, finishing, packing and inland freight into an FOB quote — with RoDTEP and drawback counted.', tag: 'BOM → FOB quote' },
+	{ n: '02', title: 'CAD & sample', body: 'Designed to check prototypes against the buyer’s approved CAD drawing and log every finish — powder coat, antique — before bulk.', tag: 'Prototype vs CAD' },
+	{ n: '03', title: 'Production', body: 'Planned Time & Action milestones tracked toward the ex-factory date, flagging delays while there is still buffer to absorb them.', tag: 'T&A roadmap' },
+	{ n: '04', title: 'Inspections', body: 'Inline, midline and final inspections, plus accredited drop tests — planned as stamped, timed records attached to each order.', tag: 'Inline · Midline · Final' },
+	{ n: '05', title: 'Compliance', body: 'Sedex, environmental clearance, IEC, RCMC, AD code, LUT and ISPM-15 organised in one planned vault with early renewal reminders.', tag: 'Vault roadmap' },
+	{ n: '06', title: 'Customs & docs', body: 'Designed to draft the invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin from a single order.', tag: 'ICEGATE · LEO' },
+	{ n: '07', title: 'FOB shipment', body: 'Factory to ICD to port to vessel milestones — paired with FreightLink corridor models for freed container capacity.', tag: 'B/L on board' },
+	{ n: '08', title: 'Payment', body: 'Planned tracking for original B/L release against funds received, followed by e-BRC, RoDTEP and drawback reconciliation.', tag: 'e-BRC · RoDTEP' }
 ] as const;
 
 /* ------------------------------------------------------------------ */
@@ -218,42 +218,42 @@ export const DOMESTIC_STAGES = [
 	{
 		n: '01',
 		name: 'Tally & Costing',
-		title: 'Books synced.',
-		accent: 'Margins live.',
-		body: 'Tally.ERP 9 ledgers, BOMs, wastage and job-worker charges roll straight into batch costing — without replacing the accounting software your team already trusts.',
-		points: ['Idempotent Tally CSV / XML / ODBC sync', 'BOM & job-worker rate cards', 'Live SKU margin & receivables view']
+		title: 'Books linked.',
+		accent: 'Margins clear.',
+		body: 'Built around Tally.ERP 9 ledgers, BOMs, wastage and job-worker charges so batch costing stays aligned with the accounting software your team already trusts.',
+		points: ['Tally CSV import & deduplication', 'BOM & job-worker rate cards', 'Sample SKU margin & receivables view']
 	},
 	{
 		n: '02',
 		name: '3D Plant Twin',
 		title: 'Every zone,',
-		accent: 'visible live.',
-		body: 'Inspect lines, furnaces, packaging conveyors and shift headcounts on a real-time 3D twin of your factory floor, with electricity and fuel meters mapped per zone.',
-		points: ['Interactive 3D & 2D CAD floor twin', 'Shift roster & active WIP tracking', 'Zone-level kW & diesel meter logs']
+		accent: 'previewed in 3D.',
+		body: 'Explore lines, furnaces, packaging conveyors and shift headcounts in an interactive 3D twin preview of the factory floor with sample meter logs per zone.',
+		points: ['Interactive 3D & 2D CAD floor preview', 'Sample shift roster & WIP view', 'Zone-level kW & diesel meter model']
 	},
 	{
 		n: '03',
 		name: 'Quality & Stock',
 		title: 'Floor QC.',
-		accent: 'Zero blind spots.',
-		body: 'Inline and final floor inspections tie directly to raw material, WIP and finished-goods inventory — flagging low-stock SKUs before dispatch slips.',
-		points: ['Floor QC checkpoints per batch', 'Raw, WIP & finished goods ledger', 'Automated low-stock reorder alerts']
+		accent: 'One view.',
+		body: 'Planned floor inspections tied directly to raw material, WIP and finished-goods inventory — built to flag low-stock SKUs before dispatch slips.',
+		points: ['Floor QC checkpoints per batch', 'Raw, WIP & finished goods ledger', 'Planned low-stock reorder alerts']
 	},
 	{
 		n: '04',
 		name: 'GST & Dispatch',
 		title: 'Tax docs,',
-		accent: 'one click.',
-		body: 'One sales order generates your GST tax invoice, delivery challan, e-Invoice IRN and e-Way bill — ready for factory gate-out.',
-		points: ['GST tax invoice & e-Invoice IRN', 'e-Way bill & delivery challan', 'Batch QR passport for every lot']
+		accent: 'from one order.',
+		body: 'Designed so one sales order prepares your GST tax invoice, delivery challan, e-Invoice IRN and e-Way bill ahead of factory gate-out.',
+		points: ['GST tax invoice & e-Invoice IRN flow', 'e-Way bill & delivery challan flow', 'Sample batch QR passport per lot']
 	},
 	{
 		n: '05',
 		name: 'FreightLink & POD',
 		title: 'No empty',
 		accent: 'kilometres.',
-		body: 'Once your truck delivers on Delhi ↔ Mumbai or Ludhiana ↔ Delhi, FreightLink matches its freed return capacity to the next load — closing with QR pickup and digital POD synced back to Tally.',
-		points: ['Hard-filtered backhaul matching', 'QR pickup & digital proof of delivery', 'Freight invoice auto-synced to Tally']
+		body: 'Sample corridor models on Delhi ↔ Mumbai and Ludhiana ↔ Delhi showing how freed return capacity can match nearby loads with QR pickup and digital POD.',
+		points: ['Hard-filtered backhaul model', 'QR pickup & digital POD preview', 'Planned freight sync back to Tally']
 	}
 ] as const;
 
@@ -262,24 +262,24 @@ export const DOMESTIC_PILLARS = [
 		index: '01',
 		name: 'Tally & Business Core',
 		headline: 'Connect Tally. Never replace it.',
-		body: 'Your books stay in Tally.ERP 9. ZENRES reads sales, purchase, BOM and stock vouchers so margins, inventory and cash stay live without double entry.',
+		body: 'Your books stay in Tally.ERP 9. Preview how sales, purchase, BOM and stock vouchers flow — with CSV parsing and duplicate protection built for pilot integration.',
 		capabilities: ['Tally.ERP 9 CSV / XML / ODBC sync', 'Idempotent voucher deduplication', 'BOM costing & margin tracking', 'Raw, WIP & finished-goods stock', 'Receivables & payables aging', 'GST e-Invoice & e-Way bill prep'],
 		metric: { label: 'Voucher dedupe', value: 'Idempotent' }
 	},
 	{
 		index: '02',
 		name: '3D Factory Digital Twin',
-		headline: 'Your plant floor, live in 3D.',
-		body: 'Walk every production line, furnace, packaging conveyor and warehouse rack in an interactive 3D CAD twin synced with shift workers, batch progress and live kW load.',
-		capabilities: ['Interactive 3D & 2D SVG CAD views', 'Zone-by-zone worker & shift rosters', 'Live batch progress & WIP crates', 'Cross-tab real-time zone edits', 'Vernacular WhatsApp floor-bot logs', 'Scope 1 & 2 electricity & diesel logs'],
-		metric: { label: 'Plant twin', value: 'Live 3D' }
+		headline: 'Your plant floor, previewed in 3D.',
+		body: 'Explore production lines, furnaces, packaging conveyors and warehouse racks in an interactive 3D CAD twin preview using sample shift, batch and kW load records.',
+		capabilities: ['Interactive 3D & 2D SVG CAD views', 'Zone-by-zone worker & shift rosters', 'Sample batch progress & WIP crates', 'Cross-tab zone state preview', 'Vernacular WhatsApp floor-bot roadmap', 'Scope 1 & 2 electricity & diesel logs'],
+		metric: { label: 'Plant twin', value: '3D Demo' }
 	},
 	{
 		index: '03',
 		name: 'FreightLink India',
 		headline: 'No empty kilometres on domestic lanes.',
-		body: 'After unloading at destination, freed container and closed-body trucks match nearby loads via deterministic hard filters — cutting empty runs and diesel waste with digital POD.',
-		capabilities: ['Delhi ↔ Mumbai & Ludhiana ↔ Delhi lanes', 'Hard filters: payload, window, RC/permit', 'Transparent 0.35/0.30/0.25/0.10 ranking', 'QR pickup & delivery verification', 'Consent-based trip GPS', 'Digital POD → Tally freight sync'],
+		body: 'Sample corridor models for Delhi ↔ Mumbai and Ludhiana ↔ Delhi showing deterministic hard-filter matching and digital POD — live carrier onboarding is not open yet.',
+		capabilities: ['Delhi ↔ Mumbai & Ludhiana ↔ Delhi lanes', 'Hard filters: payload, window, RC/permit', 'Transparent 0.35/0.30/0.25/0.10 ranking', 'QR pickup & delivery preview', 'Consent-based trip GPS model', 'Planned digital POD → Tally sync'],
 		metric: { label: 'Empty return target', value: '0 km' }
 	}
 ] as const;
@@ -381,7 +381,7 @@ export const FREIGHT_STAGES = [
 	{ key: 'match', name: 'Network match', detail: 'Hard filters first — location, window, payload, vehicle, cargo rules, valid documents — then ranked by pickup detour, availability, quote and reliability.', filter: 'Hard filters → rank(detour, availability, quote, reliability)' },
 	{ key: 'booking', name: 'Quote & booking', detail: 'The next shipper gets an itemised quote with taxes, extras and cancellation terms. Booking needs explicit authorised acceptance — never auto-booked.', filter: 'Itemised quote • disclosed fee • explicit acceptance' },
 	{ key: 'transit', name: 'Re-dispatched', detail: 'Pickup QR scanned at the new load. The container keeps working for the network; GPS only when the carrier opts in.', filter: 'Pickup QR • GPS consent • milestone events' },
-	{ key: 'pod', name: 'Digital POD', detail: 'Digital proof of delivery closes the next trip; freight invoices sync to Tally for whoever booked them.', filter: 'Digital POD • freight invoice → Tally' }
+	{ key: 'pod', name: 'Digital POD', detail: 'Digital proof of delivery closes the modelled trip; freight invoices are designed to sync back to Tally.', filter: 'Digital POD • freight invoice → Tally' }
 ] as const;
 
 /* ------------------------------------------------------------------ */

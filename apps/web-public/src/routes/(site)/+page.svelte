@@ -35,8 +35,8 @@
 <Seo
 	title="ZENRES — Export & Manufacturing OS for Indian Factories"
 	description={domestic
-		? 'ZENRES runs domestic manufacturing for Indian factories — Tally-linked production, a live 3D factory twin, GST e-invoices, e-way bills and FreightLink.'
-		: 'ZENRES automates exports for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of your Tally books.'}
+		? 'Interactive previews of the ZENRES manufacturing workspace — sample Tally-linked production, 3D plant twin, GST dispatch and FreightLink corridor flows.'
+		: 'ZENRES export & manufacturing platform for Indian factories — interactive Tally, carbon and QR previews plus the staged export lifecycle roadmap.'}
 	path="/"
 	jsonLd={[softwareJsonLd(TIERS)]}
 />
@@ -66,7 +66,7 @@
 		<div class="hero-copy">
 			<div class="hero-meta">
 				<span class="dot-live"></span>
-				{domestic ? 'Tally · 3D factory twin · FreightLink India' : 'The export operating system for Indian manufacturers'}
+				{domestic ? 'Interactive preview · Tally · 3D factory twin · FreightLink' : 'Interactive pilot preview · Export platform for Indian manufacturers'}
 			</div>
 			{#key ui.mode}
 				<SplitText
@@ -76,32 +76,30 @@
 					play={ui.ready}
 					delay={120}
 					lines={domestic
-						? [[{ text: 'From plant' }], [{ text: 'to dispatch.' }], [{ text: 'Automated.', accent: true }]]
-						: [[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'Automated.', accent: true }]]}
+						? [[{ text: 'From plant' }], [{ text: 'to dispatch.' }], [{ text: 'One flow.', accent: true }]]
+						: [[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'One flow.', accent: true }]]}
 				/>
 			{/key}
 			<p class="hero-lede">
 				{#if domestic}
-					Live Tally.ERP 9 sync, 3D factory twin, floor QC, GST e-Way bills and FreightLink return-load dispatch — built for Indian
-					manufacturing plants.
+					Explore interactive 3D factory twin and sample Tally production previews today — alongside our staged roadmap for floor QC, GST dispatch and FreightLink backhaul.
 				{:else}
-					Costing, production, inspections, compliance, shipping documents and payment — run as one flow on top of the Tally books
-					you already keep.
+					Built on the Tally books you already keep — explore sample factory, carbon and QR passport previews today alongside our staged export lifecycle roadmap.
 				{/if}
 			</p>
 			<div class="hero-ctas">
-				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
-				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the {domestic ? 'dispatch flow' : 'lifecycle'}</button>
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Create an account <span class="arrow">→</span></a></span>
+				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the {domestic ? 'dispatch preview' : 'lifecycle roadmap'}</button>
 			</div>
 			<dl class="hero-stats">
 				{#if domestic}
-					<div><dt>Dispatch stages, one flow</dt><dd>05</dd></div>
-					<div><dt>Tally voucher dedupe</dt><dd>100%</dd></div>
-					<div><dt>FreightLink pilot lanes</dt><dd>02</dd></div>
+					<div><dt>Planned dispatch stages</dt><dd>05</dd></div>
+					<div><dt>Tally parser dedupe (pilot)</dt><dd>100%</dd></div>
+					<div><dt>FreightLink sample lanes</dt><dd>02</dd></div>
 				{:else}
-					<div><dt>Stages, one flow</dt><dd>08</dd></div>
-					<div><dt>Documents per shipment</dt><dd>28</dd></div>
-					<div><dt>Inspections per order</dt><dd>03</dd></div>
+					<div><dt>Planned lifecycle stages</dt><dd>08</dd></div>
+					<div><dt>Export docs mapped</dt><dd>28</dd></div>
+					<div><dt>Planned QC checkpoints</dt><dd>03</dd></div>
 				{/if}
 			</dl>
 		</div>
@@ -132,8 +130,8 @@
 <section class="manifesto container">
 	<ScrollText
 		text={domestic
-			? 'Indian factories already trust Tally. Running the plant asks for live zone visibility, GST dispatch docs and return freight that never drives home *empty.* ZENRES connects Tally, your *3D twin* and FreightLink in one flow.'
-			: 'Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES turns the records you trust into everything an export needs — and keeps every container *moving.*'}
+			? 'Indian factories already trust Tally. Running the plant asks for zone visibility, GST dispatch docs and return freight that never drives home *empty.* ZENRES is built to connect Tally, a *3D twin* and FreightLink.'
+			: 'Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES is designed to turn those records into one *flow* — starting with interactive *previews* today.'}
 	/>
 </section>
 
@@ -151,17 +149,17 @@
 <!-- ───────────────────────── PLATFORM ───────────────────────── -->
 <section class="section container-wide" id="platform">
 	<SectionHead
-		index={domestic ? '03' : '04'}
+		index={domestic ? '02' : '04'}
 		label="The platform"
 		title={domestic ? 'Tally, 3D twin' : 'Plus everything'}
 		serif={domestic ? 'and FreightLink.' : 'you already run on.'}
 	>
 		{#if domestic}
-			Your accounting stays in Tally.ERP 9 while ZENRES layers live 3D plant telemetry, GST dispatch workflows and FreightLink
-			backhaul matching on top.
+			Your accounting stays in Tally.ERP 9. Explore interactive previews of the 3D plant twin, Tally ledger views and sample FreightLink
+			corridors built on one data model.
 		{:else}
-			Business records and a live 3D twin of the plant, measured carbon, batch passports, the FreightLink network and buyer discovery
-			— one tenant-isolated data model under every stage.
+			Interactive previews for business records, the 3D plant twin, carbon estimation, sample batch passports, FreightLink corridors
+			and buyer discovery — designed on one tenant-isolated data model.
 		{/if}
 	</SectionHead>
 	<PillarTabs mode={ui.mode} />
@@ -169,26 +167,26 @@
 
 <!-- ───────────────────────── FREIGHTLINK ───────────────────────── -->
 <section class="section container-wide" id="freightlink">
-	<SectionHead index={domestic ? '04' : '05'} label="FreightLink network" title="No empty" serif="kilometres.">
-		Once your consignment is delivered, the container doesn’t drive home empty. Its freed capacity goes to the ZENRES network and is
-		re-dispatched to the next shipper’s load — wherever that load is going.
+	<SectionHead index={domestic ? '03' : '05'} label="FreightLink preview" title="No empty" serif="kilometres.">
+		An interactive sample corridor showing how freed container capacity can match the next shipper’s load instead of running back empty.
+		Live carrier and shipper onboarding is not open yet.
 	</SectionHead>
 	<FreightCorridor />
 </section>
 
 <!-- ───────────────────────── TRACEABILITY ───────────────────────── -->
 <section class="section container-wide" id="traceability">
-	<SectionHead index={domestic ? '05' : '06'} label="Batch passports" title="One container." serif="Every batch inside it.">
-		Container ZV-001 links to production batches A-101, A-102 and A-103. Each scanner sees only what their role permits.
+	<SectionHead index={domestic ? '04' : '06'} label="Batch passport preview" title="One container." serif="Every batch inside it.">
+		Interactive demo: sample container ZV-001 links to production batches A-101, A-102 and A-103. Each scanner view previews role-based visibility.
 	</SectionHead>
 	<QrPassportDemo />
 </section>
 
 <!-- ───────────────────────── PRICING ───────────────────────── -->
 <section class="section container-wide" id="pricing">
-	<SectionHead index={domestic ? '06' : '07'} label="Pricing" title="From first order" serif="to full scale.">
-		Each workspace is complete for its tier. Higher-tier capabilities never appear as padlocks — only as a quiet suggestion when your own
-		work calls for them.
+	<SectionHead index={domestic ? '05' : '07'} label="Illustrative pricing" title="From first order" serif="to full scale.">
+		Illustrative plan tiers for future customer launch — checkout and live billing are not active yet. Every tier is designed as a complete
+		workspace without feature padlocks.
 	</SectionHead>
 	<PricingMatrix defaultCurrency={domestic ? 'INR' : 'USD'} />
 	<p class="section-note">{DISCLAIMERS.reporting}</p>

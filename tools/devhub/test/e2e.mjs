@@ -241,6 +241,59 @@ try {
   check(fs.readFileSync(path.join(parentInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes(helper.id), 'parent inbox contains child id');
   check(fs.readFileSync(path.join(helper.worktree, '.teamide', 'inbox.md'), 'utf8').includes('a helper may not start helpers'), 'helper spawn refused with reason');
 
+  const lastParent = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_SPAWN_LAST' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${lastParent}')?.status === 'done'`), 'parent exits immediately after helper request', 30000);
+  const lastInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${lastParent}')`);
+  const lastChild = await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.parent === '${lastParent}')`), 'finish scan launches last-second helper', 30000);
+  await until(() => fs.readFileSync(path.join(lastInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes(lastChild?.id), 'finished parent receives helper id', 30000);
+  check(lastChild?.agent === 'codex', 'last-second helper is codex type');
+  fs.writeFileSync(path.join(lastInfo.worktree, '.teamide', 'spawn', 'too-late.json'), JSON.stringify({ agent: 'codex', prompt: 'MOCK_QUICK' }));
+  await sleep(1300);
+  check((await A.ev(`return __tide.S.localRuns.filter((r) => r.parent === '${lastParent}').length`)) === 1, 'finished run no longer polls helper requests');
+
+  const failedRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_FAIL_WAIT' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${failedRun}')?.status === 'running'`), 'planned failure run starts');
+  await A.ev(`return await window.tide.call('run:followup', { runId: '${failedRun}', text: 'queued before failure' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${failedRun}')?.status === 'failed'`), 'planned run fails', 30000);
+  await sleep(500);
+  check((await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${failedRun}')?.turns`)) === 1, 'failed run did not launch queued follow-up');
+  const failedInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${failedRun}')`);
+  const beforeRejected = fs.readFileSync(path.join(failedInfo.dir, 'output.log'), 'utf8');
+  await A.ev(`return await window.tide.call('hub:request', { type: 'run.status', runId: '${failedRun}', status: 'merged' })`);
+  let hubRejected = false;
+  try { await A.ev(`return await window.tide.call('run:followup', { runId: '${failedRun}', text: 'hub must reject' })`); } catch { hubRejected = true; }
+  check(hubRejected && fs.readFileSync(path.join(failedInfo.dir, 'output.log'), 'utf8') === beforeRejected, 'hub rejection leaves no phantom user output');
+
+  const stoppedRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_WAIT' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${stoppedRun}')?.status === 'running'`), 'stoppable run starts');
+  await A.ev(`return await window.tide.call('run:followup', { runId: '${stoppedRun}', text: 'queued before stop' })`);
+  await A.ev(`return await window.tide.call('run:stop', '${stoppedRun}')`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${stoppedRun}')?.status === 'stopped'`), 'run stops', 30000);
+  check((await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${stoppedRun}')?.turns`)) === 1, 'stopped run did not launch queued follow-up');
+  await A.ev(`return await window.tide.call('run:followup', { runId: '${stoppedRun}', text: 'MOCK_FOLLOWUP after stop' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${stoppedRun}')?.status === 'done' && __tide.S.localRuns.find((r) => r.id === '${stoppedRun}')?.turns === 2`), 'stopped run resumes once', 30000);
+
+  const deniedParent = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_SPAWN_DENIED' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${deniedParent}')?.status === 'running'`), 'denied-helper parent starts');
+  await A.ev(`return await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { approveStart: true } })`);
+  await until(() => A.ev(`return __tide.S.sessions.find((s) => s.id === '${sid}')?.policy.approveStart`), 'session now requires start approval');
+  await until(() => B.ev(`return __tide.S.approvals.some((a) => a.kind === 'start')`), 'helper requests start approval', 30000);
+  await B.ev(`const a = __tide.S.approvals.find((x) => x.kind === 'start'); return await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: a.id, approved: false })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${deniedParent}')?.status === 'done'`), 'parent receives denied helper result', 30000);
+  const deniedInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${deniedParent}')`);
+  check(fs.readFileSync(path.join(deniedInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes('Helper request denied.json refused: Start was denied') && deniedInfo.helpers === 0, 'denied helper reported accurately and not counted');
+  const deniedChild = await A.ev(`return __tide.S.localRuns.find((r) => r.parent === '${deniedParent}')`);
+  check(deniedChild?.status === 'stopped' && deniedChild?.turns === 0 && deniedChild?.canFollowUp === false, 'start-denied helper cannot follow up');
+
+  await A.ev(`window.__deniedStart = window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'Start must be denied' }); return true`);
+  await until(() => B.ev(`return __tide.S.approvals.some((a) => a.kind === 'start')`), 'ordinary run requests start approval', 30000);
+  await B.ev(`const a = __tide.S.approvals.find((x) => x.kind === 'start'); return await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: a.id, approved: false })`);
+  const deniedRun = await A.ev(`return await window.__deniedStart`);
+  const noStart = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${deniedRun}')`);
+  let followupDenied = false;
+  try { await A.ev(`return await window.tide.call('run:followup', { runId: '${deniedRun}', text: 'must not bypass approval' })`); } catch { followupDenied = true; }
+  check(followupDenied && !noStart.base && noStart.canFollowUp === false && !fs.existsSync(noStart.worktree), 'denied run cannot bypass start approval via follow-up');
+
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);
   await sleep(800);

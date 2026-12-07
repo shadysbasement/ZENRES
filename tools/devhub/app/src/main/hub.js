@@ -32,6 +32,7 @@ class HubClient extends EventEmitter {
       alive();
       let m; try { m = JSON.parse(d); } catch { return; }
       if (m.type === 'state') this.state = m;
+      if (m.type === 'sessions' && this.state) this.state.sessions = m.sessions;
       const p = m.reqId != null && this.pending.get(m.reqId);
       if (p) { this.pending.delete(m.reqId); m.type === 'error' ? p.reject(new Error(m.message)) : p.resolve(m); }
       this.emit('message', m);

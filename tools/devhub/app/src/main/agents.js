@@ -21,7 +21,7 @@ const BUILTIN = {
     label: 'Codex', command: 'codex',
     // Codex sandboxes itself (writes limited to the worktree); nesting it inside bubblewrap breaks that sandbox.
     args: ({ prompt, resume }) => resume
-      ? ['exec', 'resume', '--json', resume, prompt]
+      ? ['exec', '--skip-git-repo-check', '-s', 'workspace-write', 'resume', '--json', resume, prompt]
       : ['exec', '--json', '--skip-git-repo-check', '-s', 'workspace-write', prompt],
     stateDirs: ['.codex'],
     ownSandbox: true,

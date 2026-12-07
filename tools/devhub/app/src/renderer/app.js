@@ -4,9 +4,10 @@ import * as Y from 'yjs';
 import { MonacoBinding } from 'y-monaco';
 import '@fontsource/michroma/index.css';
 import {
-  PALETTE, DEPLOY_STAGES, DEPLOY_STAGE_LABELS,
+  PALETTE, DEPLOY_STAGES, DEPLOY_STAGE_LABELS, SHIP_CONSEQUENCE,
   esc, parseTime, ago, agoVerbose, formatElapsed, shortSha,
   agentDisplayName, resolveRepoAgent, computeRepoStripState,
+  checkCanPull, extractConflictFiles,
   normalizeDeploy, deployKey, upsertDeploy, normalizeDeployList,
   deployActor, deployLinks, groupTeammates,
 } from './live-helpers.mjs';
@@ -71,6 +72,7 @@ const S = {
   repo: null, repoHistory: new Map(), repoLocal: null, gitStatus: null, repoUnsupported: false,
   autoPulledAt: 0, autoPulledSha: '', pullingNow: false,
   deploys: [], deployNotified: new Set(), seenKeys: new Set(),
+  conflictFiles: new Map(), pulledSeen: new Set(),
 };
 
 // ---------------------------------------------------------------- toasts, OS notifications, modals
@@ -184,6 +186,11 @@ api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveN
 api.on('run:file', onRunFile);
 onOptional('repo.local', onRepoLocal);
 onOptional('repo:local', onRepoLocal);
+onOptional('repo.pulled', onRepoPulled);
+onOptional('repo:pulled', onRepoPulled);
+onOptional('repo.canPull', answerCanPull);
+onOptional('repo:canPull', answerCanPull);
+if (typeof api.handle === 'function') api.handle('repo.canPull', (arg) => checkCanPull(S.tabs, arg?.files));
 onOptional('repo.updated', (m) => onRepoUpdated(m, { live: true }));
 onOptional('deploy.status', (m) => onDeployStatus(m, { live: true }));
 
@@ -212,9 +219,30 @@ function onHub(m) {
     }
     case 'sessions': S.sessions = m.sessions; renderSessions(); break;
     case 'session.created': S.sid = m.sid; renderSessions(); openSession(m.sid); break;
-    case 'session.history': S.events[m.sid] = m.events; if (m.sid === S.sid) renderFeed(); break;
-    case 'event': (S.events[m.sid] ||= []).push(m.ev); if (m.sid === S.sid) appendEvent(m.ev, true); break;
-    case 'runs': S.runs = m.runs || []; renderRuns(); renderLiveNow(); renderRepoStrip(); break;
+    case 'session.history':
+      S.events[m.sid] = m.events;
+      for (const ev of m.events || []) {
+        if (ev.type === 'run.status' && ev.status === 'conflict' && ev.runId && Array.isArray(ev.files)) {
+          S.conflictFiles.set(ev.runId, ev.files);
+        }
+      }
+      if (m.sid === S.sid) renderFeed();
+      renderRuns(); renderLiveNow();
+      break;
+    case 'event':
+      (S.events[m.sid] ||= []).push(m.ev);
+      if (m.ev?.type === 'run.status' && m.ev.status === 'conflict' && m.ev.runId) {
+        if (Array.isArray(m.ev.files)) S.conflictFiles.set(m.ev.runId, m.ev.files);
+        if (m.ev.user === S.me?.name) toast(m.ev.summary || 'Merge conflict; resolve or retry', 'bad', 9000);
+        renderRuns(); renderLiveNow();
+      }
+      if (m.sid === S.sid) appendEvent(m.ev, true);
+      break;
+    case 'runs':
+      S.runs = m.runs || [];
+      for (const r of S.runs) if (r.status === 'conflict' && Array.isArray(r.files)) S.conflictFiles.set(r.id, r.files);
+      renderRuns(); renderLiveNow(); renderRepoStrip();
+      break;
     case 'approvals': S.approvals = m.approvals || []; renderApprovals(); renderLiveNow(); renderFeed(); break;
     case 'notes': S.notes = m.notes || []; renderNotes(); break;
     case 'approval.result': toast(`Your ${m.kind} request was ${m.status} by ${m.by}`, m.status === 'approved' ? 'ok' : 'warn'); break;
@@ -224,6 +252,8 @@ function onHub(m) {
       break;
     case 'repo.updated': onRepoUpdated(m, { live: true }); break;
     case 'repo.local': onRepoLocal(m); break;
+    case 'repo.pulled': onRepoPulled(m); break;
+    case 'repo.canPull': answerCanPull(m); break;
     case 'deploy.status': onDeployStatus(m, { live: true }); break;
     case 'run.stop': break; // handled by the engine
     case 'run.file': onRunFile(m); break;
@@ -266,6 +296,84 @@ function onRepoLocal(m) {
   renderRepoStrip();
 }
 
+async function answerCanPull(msg) {
+  const res = checkCanPull(S.tabs, msg?.files);
+  const payload = { ...(msg?.reqId != null && { reqId: msg.reqId }), ...(msg?.id != null && { id: msg.id }), ...res };
+  for (const ch of ['repo.canPull', 'repo:canPull', 'repo.canPull:reply', 'repo:canPull:reply', 'repo.canPullReply']) {
+    try { await call(ch, payload); return; } catch (e) {
+      if (!/no handler registered|unknown/i.test(e?.message || '')) return;
+    }
+  }
+}
+
+async function reloadTabFromDisk(t, nextContent, { resetYjs = false } = {}) {
+  const next = nextContent ?? await call('fs:read', t.path);
+  t.reloading = true;
+  clearTimeout(saveTimers.get(t.id));
+  try {
+    t.saved = next;
+    t.dirty = false;
+    t.pulledConflict = false;
+    if (resetYjs && t.yd?.bound && t.yd.doc) {
+      const ytext = t.yd.doc.getText('t');
+      if (ytext.toString() !== next) {
+        t.yd.doc.transact(() => {
+          if (ytext.length) ytext.delete(0, ytext.length);
+          if (next) ytext.insert(0, next);
+        }, 'local-reload');
+      }
+      t.yd.differs = false;
+    } else if (t.model.getValue() !== next) {
+      t.model.setValue(next);
+    }
+    t.saved = t.model.getValue();
+    t.dirty = false;
+  } finally {
+    t.reloading = false;
+  }
+  renderBanner();
+  renderTabs();
+}
+
+async function onRepoPulled(m) {
+  if (!m || typeof m !== 'object') return;
+  const files = Array.isArray(m.files) ? m.files.map(String) : null;
+  const key = `${m.from || ''}:${m.to || ''}:${(files || []).join(',')}`;
+  if (S.pulledSeen.has(key)) return;
+  S.pulledSeen.add(key);
+  setTimeout(() => S.pulledSeen.delete(key), 2000);
+
+  const fileSet = files ? new Set(files) : null;
+  for (const t of S.tabs) {
+    if (t.kind !== 'file') continue;
+    if (fileSet && !fileSet.has(t.path)) continue;
+    let next = null;
+    try { next = await call('fs:read', t.path); } catch { next = null; }
+    if (next == null) {
+      t.pulledConflict = true;
+      renderBanner();
+      continue;
+    }
+    if (t.yd) {
+      const soleEditor = !S.users.some((u) => u.file === t.path && u.id !== S.me?.id);
+      if (soleEditor && !t.dirty) {
+        await reloadTabFromDisk(t, next, { resetYjs: !!t.yd.bound });
+      } else if (t.model.getValue() !== next) {
+        t.pulledConflict = true;
+        renderBanner();
+        if (t.id !== S.active) toast(`dev changed ${t.path}; open tab to reload`, 'warn', 6000);
+      }
+    } else if (!t.dirty) {
+      await reloadTabFromDisk(t, next, { resetYjs: false });
+    } else if (t.model.getValue() !== next) {
+      t.pulledConflict = true;
+      renderBanner();
+    }
+  }
+  refreshGit();
+  renderTree();
+}
+
 function onRepoUpdated(m, { live }) {
   if (!m) {
     S.repo = null;
@@ -305,6 +413,7 @@ function renderRepoStrip() {
     gitStatus: S.gitStatus,
     repoUnsupported: S.repoUnsupported,
     autoPulledAt: S.autoPulledAt,
+    openEditsCount: checkCanPull(S.tabs, S.repoLocal?.files).files.length,
     runs: S.runs,
     localRuns: S.localRuns,
     now: Date.now(),
@@ -584,6 +693,12 @@ function renderLiveNow() {
       if (r.status === 'awaiting-merge') {
         acts.push(`<button data-goto-tab="approvals">Awaiting approval →</button>`);
       }
+      if (r.status === 'conflict' && r.isMine) {
+        acts.push(`<button data-run="changes" data-id="${esc(r.id)}">Review changes</button>`);
+        acts.push(`<button class="primary" data-run="merge" data-id="${esc(r.id)}">Retry ship…</button>`);
+        acts.push(`<button class="danger" data-run="discard" data-id="${esc(r.id)}">Discard</button>`);
+      }
+      const conflicts = r.status === 'conflict' ? extractConflictFiles(r, S.conflictFiles) : [];
 
       return `<div class="mate-agent">
         <div class="mate-agent-top">
@@ -592,6 +707,7 @@ function renderLiveNow() {
           ${elapsed ? `<span class="mate-elapsed" data-elapsed="${r.started}">${esc(elapsed)}</span>` : ''}
         </div>
         ${promptShort ? `<div class="mate-prompt" title="${esc(r.prompt)}">${esc(promptShort)}</div>` : ''}
+        ${conflicts.length ? `<div class="conflict-files">Conflicts: ${conflicts.map(esc).join(', ')}</div>` : ''}
         ${shownFiles.length
           ? `<div class="mate-files">${shownFiles.map((f) => { const segs = f.split('/'); const lbl = segs.length > 2 ? segs.slice(-2).join('/') : f; return `<button class="mate-chip" data-open-file="${esc(f)}" data-run-id="${esc(r.id)}" title="${esc(f)}">${esc(lbl)}</button>`; }).join('')}${touched.length > 6 ? `<span class="mate-chip dim" title="${esc(touched.join('\n'))}">+${touched.length - 6}</span>` : ''}</div>`
           : `<div class="dim small">${r.status === 'pending' ? 'Waiting to start…' : 'No files touched yet'}</div>`}
@@ -732,11 +848,11 @@ $('gitFiles').onclick = async (e) => {
     if (act === 'diff') return openDiff({ title: `${p} (working tree)`, path: p, original: await call('git:show', { ref: 'HEAD', path: p }), modified: await call('fs:read', p).catch(() => '') });
     if (act === 'stage') await call('git:stage', [p]);
     if (act === 'unstage') await call('git:unstage', [p]);
-    if (act === 'discard' && confirm(`Discard your changes to ${p}?`)) await call('git:discard', [p]);
+    if (act === 'discard' && confirm(`Discard your changes to ${p}?`)) { await call('git:discard', [p]); refreshRepoStatus(); }
     refreshGit();
   } catch (err) { fail(err); }
 };
-$('commitBtn').onclick = () => { const m = $('commitMsg').value.trim(); if (!m) return toast('Write a commit message', 'warn'); call('git:commit', m).then(() => { $('commitMsg').value = ''; refreshGit(); toast('Committed', 'ok'); }).catch(fail); };
+$('commitBtn').onclick = () => { const m = $('commitMsg').value.trim(); if (!m) return toast('Write a commit message', 'warn'); call('git:commit', m).then(() => { $('commitMsg').value = ''; refreshGit(); refreshRepoStatus(); toast('Committed', 'ok'); }).catch(fail); };
 $('gitBranch').onchange = async (e) => {
   let b = e.target.value, create = false;
   if (b === '__new') { b = await ask('New branch name'); create = true; if (!b) return refreshGit(); }
@@ -758,7 +874,7 @@ async function openFile(path, line) {
     let text; try { text = await call('fs:read', path); } catch (e) { return fail(e); }
     const model = monaco.editor.createModel(text, undefined, monaco.Uri.file('/' + path));
     t = { id: 'f:' + path, kind: 'file', path, title: path.split('/').pop(), model, saved: text, dirty: false, viewState: null, decos: new Map() };
-    model.onDidChangeContent(() => { const d = model.getValue() !== t.saved; if (d !== t.dirty) { t.dirty = d; renderTabs(); } if (S.cfg?.autosave) scheduleSave(t); });
+    model.onDidChangeContent(() => { if (t.reloading) return; const d = model.getValue() !== t.saved; if (d !== t.dirty) { t.dirty = d; renderTabs(); } if (S.cfg?.autosave) scheduleSave(t); });
     S.tabs.push(t);
     coeditStart(t);
   }
@@ -810,13 +926,24 @@ async function closeTab(id) {
 async function save(t) {
   if (t.kind !== 'file') return;
   const v = t.model.getValue();
-  try { await call('fs:write', { path: t.path, content: v }); t.saved = v; t.dirty = false; renderTabs(); } catch (e) { fail(e); }
+  try {
+    await call('fs:write', { path: t.path, content: v });
+    t.saved = v; t.dirty = false; renderTabs();
+    if (S.repoLocal?.blocked === 'open-edits') { renderRepoStrip(); refreshRepoStatus(); }
+  } catch (e) { fail(e); }
 }
 const saveTimers = new Map();
 function scheduleSave(t) { clearTimeout(saveTimers.get(t.id)); saveTimers.set(t.id, setTimeout(() => t.dirty && S.tabs.includes(t) && save(t), 900)); }
 function renderBanner() {
   const t = tabById(S.active); const b = $('banner');
-  if (t?.kind === 'file' && t.yd?.differs) {
+  b.className = '';
+  if (t?.kind === 'file' && t.pulledConflict) {
+    b.hidden = false;
+    b.className = 'pulled';
+    b.innerHTML = `<span>dev changed this file; reload</span><span class="bn-acts"><button class="primary" id="bnReload">Reload</button><button id="bnKeepShared">Keep current</button></span>`;
+    $('bnReload').onclick = async () => { try { await reloadTabFromDisk(t, null, { resetYjs: !!t.yd?.bound }); } catch (e) { fail(e); } };
+    $('bnKeepShared').onclick = () => { t.pulledConflict = false; renderBanner(); };
+  } else if (t?.kind === 'file' && t.yd?.differs) {
     b.hidden = false;
     b.innerHTML = `<span>This file is open live with teammates and the shared copy differs from your disk (their unsaved edits, or you are on different branches). You are seeing the shared copy.</span><button id="bnSolo">Work alone on my disk copy</button>`;
     $('bnSolo').onclick = async () => { coeditStop(t); t.solo = true; t.model.setValue(await call('fs:read', t.path)); t.saved = t.model.getValue(); t.dirty = false; renderBanner(); renderTabs(); };
@@ -842,7 +969,7 @@ async function coeditState(m) {
   const t = S.tabs.find((x) => x.kind === 'file' && x.path === roomPath(m.room));
   if (!t?.yd?.pending) return;
   const doc = new Y.Doc(); const ytext = doc.getText('t');
-  Y.applyUpdate(doc, b64.dec(m.update), 'remote');
+  if (m.update) Y.applyUpdate(doc, b64.dec(m.update), 'remote');
   const local = t.model.getValue();
   if (m.seed && ytext.length === 0) ytext.insert(0, local);
   doc.on('update', (u, origin) => { if (origin !== 'remote') call('hub:send', { type: 'y.update', path: t.path, update: b64.enc(u) }); });
@@ -963,13 +1090,13 @@ function renderSessions() {
   $('sessionSel').innerHTML = S.sessions.map((s) => `<option value="${s.id}" ${s.id === S.sid ? 'selected' : ''}># ${esc(s.name)}</option>`).join('');
   $('agentSel').innerHTML = S.agents.map((a) => `<option value="${esc(a.id)}" ${a.installed ? '' : 'disabled'}>${esc(a.label)}${a.installed ? '' : ` (${esc(a.command)} not installed)`}</option>`).join('');
   const s = S.sessions.find((x) => x.id === S.sid);
-  $('runHint').textContent = s ? [s.policy.approveStart && 'start needs approval', s.policy.approveMerge && 'merge needs approval', s.policy.sandbox && 'sandboxed'].filter(Boolean).join(' · ') : '';
+  $('runHint').textContent = s ? [s.policy.approveStart && 'start needs approval', s.policy.approveMerge && 'shipping to production needs approval', s.policy.sandbox && 'sandboxed'].filter(Boolean).join(' · ') : '';
 }
 $('sessionSel').onchange = (e) => openSession(e.target.value);
 $('sessionNew').onclick = async () => { const n = await ask('New session name', '', { placeholder: 'e.g. auth-refactor' }); if (n) call('hub:send', { type: 'session.create', name: n }); };
 $('sessionPolicy').onclick = () => {
   const s = S.sessions.find((x) => x.id === S.sid); if (!s) return;
-  const P = [['approveStart', 'A teammate approves before an agent starts'], ['approveMerge', "A teammate approves before an agent's branch is merged"],
+  const P = [['approveStart', 'A teammate approves before an agent starts'], ['approveMerge', "A teammate approves before an agent's branch ships to dev (and production)"],
     ['allowSelfApprove', 'People may approve their own requests'], ['sandbox', 'Run agents in a filesystem sandbox (only their worktree is writable)'], ['allowCommands', 'Agents may run shell commands']];
   modal(`<h3>Rules for # ${esc(s.name)}</h3>${P.map(([k, l]) => `<label class="chk"><input type="checkbox" data-k="${k}" ${s.policy[k] ? 'checked' : ''}> ${esc(l)}</label>`).join('')}
     <p class="dim small">Only the session's creator or an admin can change these.</p><div class="row"><button class="primary" id="polSave">Save</button></div>`, (box, close) => {
@@ -1031,10 +1158,18 @@ function appendEvent(ev, live) {
     switch (ev.type) {
       case 'chat': node = el(`<div class="ev"><div class="meta">${who(ev.user)}<span>${time(ev.t)}</span></div><div></div></div>`); node.lastChild.textContent = ev.text; break;
       case 'run.start': node = el(`<div class="ev sys">▶ ${who(ev.user)} started <b>${esc(ev.agent)}</b>${ev.machine ? ` on ${esc(ev.machine)}` : ''}: <span style="color:var(--text)"></span></div>`); node.lastChild.textContent = (ev.prompt || '').split('\n')[0].slice(0, 300); break;
-      case 'run.status': node = el(`<div class="ev sys">■ ${esc(ev.user)}'s ${esc(ev.agent)} <span class="badge ${esc(ev.status)}">${esc(ev.status)}</span> ${ev.diffstat ? esc(ev.diffstat) : ''}</div>`); break;
+      case 'run.status': {
+        const filesNote = Array.isArray(ev.files) && ev.files.length ? ` (${ev.files.map(esc).join(', ')})` : '';
+        node = el(`<div class="ev sys">■ ${esc(ev.user)}'s ${esc(ev.agent)} <span class="badge ${esc(ev.status)}">${esc(ev.status)}</span> ${ev.diffstat ? esc(ev.diffstat) : ''}${ev.status === 'conflict' && ev.summary ? ` ${esc(ev.summary)}` : ''}${filesNote}</div>`);
+        break;
+      }
       case 'approval.request': {
         const pending = S.approvals.some((a) => a.id === ev.approvalId);
-        node = el(`<div class="card warn"><h4>Approval: ${esc(ev.kind)}</h4><div class="small"></div><div class="dim small">requested by ${esc(ev.user)}</div>${pending ? `<div class="acts"><button class="primary" data-appr="${ev.approvalId}" data-ok="1">Approve</button><button data-appr="${ev.approvalId}" data-ok="">Deny</button></div>` : ''}</div>`);
+        const isShip = ev.kind === 'merge';
+        node = el(`<div class="card warn"><h4>Approval: ${isShip ? 'Ship to production (merge)' : esc(ev.kind)}</h4>
+          ${isShip ? `<div class="ship-conseq">${esc(SHIP_CONSEQUENCE)}</div>` : ''}
+          <div class="small"></div><div class="dim small">requested by ${esc(ev.user)}</div>
+          ${pending ? `<div class="acts"><button class="primary" data-appr="${ev.approvalId}" data-ok="1">${isShip ? 'Approve &amp; ship' : 'Approve'}</button><button data-appr="${ev.approvalId}" data-ok="">Deny</button></div>` : ''}</div>`);
         node.querySelector('.small').textContent = ev.detail; break;
       }
       case 'approval.resolved': node = el(`<div class="ev sys">${ev.status === 'approved' ? '✔' : '✖'} ${esc(ev.kind)} ${esc(ev.status)} by ${esc(ev.user)}</div>`); break;
@@ -1105,6 +1240,29 @@ $('ctxPreview').onclick = async () => {
   try { const ctx = await call('run:context'); modal(`<h3>Context your agent will receive</h3><pre></pre>`, (box) => { box.querySelector('pre').textContent = ctx; }); } catch (e) { fail(e); }
 };
 
+function confirmShipDialog(r, local, files, approveMerge) {
+  return new Promise((resolve) => {
+    const fileRows = (files || []).map((f) => {
+      const p = typeof f === 'string' ? f : f.path;
+      const st = typeof f === 'string' ? '' : f.status?.[0] || '';
+      return `<div>${st ? `<span class="st st-${esc(st)}">${esc(st)}</span> ` : ''}${esc(p)}</div>`;
+    });
+    const shown = fileRows.slice(0, 40).join('');
+    const extra = fileRows.length > 40 ? `<div class="dim">+${fileRows.length - 40} more files</div>` : '';
+    const diffstat = local?.diffstat || r?.diffstat || `${(files || []).length} file(s)`;
+    const actionLabel = approveMerge ? 'Request approval to ship' : 'Ship to production';
+    const close = modal(`<h3>${esc(r?.status === 'conflict' ? 'Retry ship to production' : 'Ship to production')}</h3>
+      <div class="ship-conseq">${esc(SHIP_CONSEQUENCE)}</div>
+      <div class="small">Branch: <code>${esc(r?.branch || '')}</code> · <b>${esc(diffstat)}</b></div>
+      <div class="ship-files">${shown || '<div class="dim">No changed files</div>'}${extra}</div>
+      <div class="row"><button class="primary" id="shipOk">${esc(actionLabel)}</button><button id="shipNo">Cancel</button></div>`, (box) => {
+      const done = (v) => { close(); resolve(v); };
+      box.querySelector('#shipOk').onclick = () => done(true);
+      box.querySelector('#shipNo').onclick = () => done(false);
+    });
+  });
+}
+
 // ---- runs & shared run actions
 async function handleRunAction(b) {
   const id = b.dataset.id;
@@ -1122,29 +1280,54 @@ async function handleRunAction(b) {
         box.onclick = async (ev) => { const p = ev.target.closest('.qo')?.dataset.f; if (!p) return; close(); const { base, head } = await call('run:fileAt', { runId: id, path: p }); openDiff({ title: `${p.split('/').pop()} (agent)`, path: p, original: base, modified: head }); };
       });
     }
-    if (b.dataset.run === 'merge') { b.disabled = true; const ok = await call('run:merge', id); if (ok) { toast('Merged', 'ok'); refreshGit(); renderTree(); refreshRepoStatus(); } }
+    if (b.dataset.run === 'merge') {
+      const r = S.runs.find((x) => x.id === id) || S.localRuns.find((x) => x.id === id);
+      const local = S.localRuns.find((x) => x.id === id);
+      const sess = S.sessions.find((s) => s.id === r?.sid);
+      const approveMerge = sess ? !!sess.policy?.approveMerge : true;
+      let files = local?.changed || [];
+      try { const ch = await call('run:changes', id); if (Array.isArray(ch) && ch.length) files = ch; } catch {}
+      const confirmed = await confirmShipDialog(r, local, files, approveMerge);
+      if (!confirmed) return;
+      b.disabled = true;
+      const ok = await call('run:merge', id);
+      if (ok) {
+        toast('Pushed to dev — checks and production deploy starting', 'ok', 6000);
+        refreshGit(); renderTree(); refreshRepoStatus();
+      } else {
+        const after = S.localRuns.find((x) => x.id === id) || S.runs.find((x) => x.id === id);
+        if (after?.status === 'conflict' || /conflict|failed|unavailable/i.test(after?.summary || '')) {
+          toast(after.summary || 'Ship failed due to conflict or git error', 'bad', 9000);
+        }
+        renderRuns(); renderLiveNow();
+      }
+    }
     if (b.dataset.run === 'discard' && confirm('Delete this run\'s branch and worktree?')) await call('run:discard', id);
   } catch (err) { fail(err); renderRuns(); renderLiveNow(); }
 }
 
 function renderRuns() {
   const mine = new Map(S.localRuns.map((r) => [r.id, r]));
-  const active = S.runs.filter((r) => ['pending', 'running', 'awaiting-merge'].includes(r.status)).length;
+  const active = S.runs.filter((r) => ['pending', 'running', 'awaiting-merge', 'conflict'].includes(r.status)).length;
   $('cntRuns').textContent = active || '';
   $('tab-runs').innerHTML = S.runs.map((r) => {
     const local = mine.get(r.id);
     const isMine = r.user === S.me?.name && local;
+    const sess = S.sessions.find((s) => s.id === r.sid);
+    const approveMerge = sess ? !!sess.policy?.approveMerge : true;
     const touched = r.touched || [];
+    const conflicts = r.status === 'conflict' ? extractConflictFiles(r, S.conflictFiles) : [];
     const acts = [];
     if (['pending', 'running'].includes(r.status)) acts.push(`<button data-run="stop" data-id="${r.id}">Stop</button>`);
     if (r.status === 'running') acts.push(`<button data-run="watch" data-id="${r.id}">${S.watching.has(r.id) ? 'Stop watching' : 'Watch live'}</button>`);
-    if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed'].includes(r.status) && local.changed?.length) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
-    if (isMine && ['done', 'stopped'].includes(r.status) && local.changed?.length) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">Merge into my branch</button>`);
-    if (isMine && ['done', 'stopped', 'failed'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
-    return `<div class="card ${r.status === 'failed' ? 'bad' : ''}"><h4><span class="dot" style="background:${colorOf(r.user)}"></span>${esc(r.user)} · ${esc(agentDisplayName(r.agent, S.agents))} <span class="badge ${esc(r.status)}">${esc(r.status)}</span><span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
+    if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
+    if (isMine && ['done', 'stopped', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">${r.status === 'conflict' ? 'Retry ship…' : (approveMerge ? 'Request approval to ship…' : 'Ship to production…')}</button>`);
+    if (isMine && ['done', 'stopped', 'failed', 'conflict'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
+    return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4><span class="dot" style="background:${colorOf(r.user)}"></span>${esc(r.user)} · ${esc(agentDisplayName(r.agent, S.agents))} <span class="badge ${esc(r.status)}">${esc(r.status)}</span><span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
       <div>${esc((r.prompt || '').split('\n')[0].slice(0, 240))}</div>
       ${r.branch ? `<div class="dim small">branch ${esc(r.branch)}</div>` : ''}
       ${touched.length ? `<div class="dim small">touched: ${touched.slice(0, 12).map(esc).join(', ')}${touched.length > 12 ? '…' : ''}</div>` : ''}
+      ${conflicts.length ? `<div class="conflict-files">Conflicted files: ${conflicts.map(esc).join(', ')}</div>` : ''}
       ${r.summary ? `<div class="small" style="margin-top:4px">${esc(r.summary.slice(0, 400))}</div>` : ''}
       <div class="acts">${acts.join('')}</div></div>`;
   }).join('') || '<div class="pad dim">No agent runs yet. Start one from the Session tab.</div>';
@@ -1158,9 +1341,13 @@ $('tab-runs').onclick = (e) => {
 // ---- approvals
 function renderApprovals() {
   $('cntAppr').textContent = S.approvals.length || '';
-  $('tab-approvals').innerHTML = S.approvals.map((a) => `<div class="card warn"><h4>${esc(a.kind)} <span class="dim small" style="margin-left:auto">${ago(a.created)}</span></h4>
+  $('tab-approvals').innerHTML = S.approvals.map((a) => {
+    const isShip = a.kind === 'merge';
+    return `<div class="card warn"><h4>${isShip ? 'Ship to production <span class="badge awaiting-merge">merge</span>' : esc(a.kind)} <span class="dim small" style="margin-left:auto">${ago(a.created)}</span></h4>
+    ${isShip ? `<div class="ship-conseq">${esc(SHIP_CONSEQUENCE)}</div>` : ''}
     <div class="small" style="white-space:pre-wrap">${esc(a.detail)}</div><div class="dim small">requested by ${esc(a.requested_by)}</div>
-    <div class="acts"><button class="primary" data-appr="${a.id}" data-ok="1">Approve</button><button data-appr="${a.id}" data-ok="">Deny</button></div></div>`).join('')
+    <div class="acts"><button class="primary" data-appr="${a.id}" data-ok="1">${isShip ? 'Approve &amp; ship' : 'Approve'}</button><button data-appr="${a.id}" data-ok="">Deny</button></div></div>`;
+  }).join('')
     || '<div class="pad dim">Nothing waiting for approval.</div>';
 }
 
@@ -1264,5 +1451,5 @@ setInterval(() => {
   }
 }, 1000);
 
-window.__tide = { S, openFile, editor, activate, tabById, monaco }; // inspection handle for the e2e test
+window.__tide = { S, openFile, editor, activate, tabById, monaco, canPull: (files) => checkCanPull(S.tabs, files) }; // inspection handle for the e2e test
 boot().catch(fail);

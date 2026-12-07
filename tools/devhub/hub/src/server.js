@@ -43,7 +43,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
   };
   const sessionsFor = (project) => all(db, 'SELECT * FROM sessions WHERE project = ? AND archived = 0 ORDER BY created', project)
     .map((s) => ({ ...s, policy: { ...DEFAULT_POLICY, ...json(s.policy, {}) } }));
-  const runRow = (r) => r && { ...r, touched: json(r.touched, []) };
+  const runRow = (r) => r && { ...r, touched: json(r.touched, []), canFollowUp: !['merged', 'discarded', 'pending', 'awaiting-merge', 'conflict'].includes(r.status) };
   const activeRuns = (project) => all(db, `SELECT * FROM runs WHERE project = ? AND status IN ('pending','running') ORDER BY started`, project).map(runRow);
   const recentRuns = (project) => all(db, 'SELECT * FROM runs WHERE project = ? ORDER BY started DESC LIMIT 50', project).map(runRow);
   const noteRow = (n) => ({ ...n, files: json(n.files, {}) });
@@ -222,10 +222,14 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     // Agent runs are executed by the requester's own local engine; the hub tracks them.
     'run.start': (c, m) => {
       const s = session(m.sid); if (!s || s.project !== c.project) throw new Error('Unknown session');
+      if (m.parent) {
+        const parent = one(db, 'SELECT * FROM runs WHERE id = ? AND project = ?', m.parent, c.project);
+        if (!parent || parent.user !== c.user.name || parent.session_id !== s.id || parent.parent) throw new Error('Invalid parent run');
+      }
       const id = m.runId || newId(4);
-      run(db, 'INSERT INTO runs (id,session_id,project,user,agent,prompt,status,branch,started) VALUES (?,?,?,?,?,?,?,?,?)',
-        id, s.id, c.project, c.user.name, String(m.agent), String(m.prompt).slice(0, 20000), m.status || 'running', m.branch || null, Date.now());
-      emit(s.id, 'run.start', c.user.name, { runId: id, agent: m.agent, prompt: m.prompt, branch: m.branch, machine: c.machine });
+      run(db, 'INSERT INTO runs (id,session_id,project,user,agent,prompt,status,branch,started,parent) VALUES (?,?,?,?,?,?,?,?,?,?)',
+        id, s.id, c.project, c.user.name, String(m.agent), String(m.prompt).slice(0, 20000), m.status || 'running', m.branch || null, Date.now(), m.parent || null);
+      emit(s.id, 'run.start', c.user.name, { runId: id, agent: m.agent, prompt: m.prompt, branch: m.branch, parent: m.parent || null, machine: c.machine });
       toProject(c.project, { type: 'runs', runs: recentRuns(c.project) });
       return { type: 'run.started', runId: id };
     },
@@ -233,10 +237,18 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       const r = runRow(one(db, 'SELECT * FROM runs WHERE id = ?', m.runId));
       if (!r || r.user !== c.user.name) throw new Error('Not your run');
       const ended = ['done', 'failed', 'stopped', 'merged', 'discarded', 'conflict'].includes(m.status) ? Date.now() : r.ended;
-      run(db, 'UPDATE runs SET status = ?, ended = ?, summary = COALESCE(?, summary), branch = COALESCE(?, branch) WHERE id = ?',
-        m.status, ended, m.summary ?? null, m.branch ?? null, r.id);
+      run(db, 'UPDATE runs SET status = ?, ended = ?, summary = COALESCE(?, summary), branch = COALESCE(?, branch), turns = COALESCE(?, turns) WHERE id = ?',
+        m.status, ended, m.summary ?? null, m.branch ?? null, Number.isInteger(m.turns) ? m.turns : null, r.id);
       emit(r.session_id, 'run.status', c.user.name, { runId: r.id, agent: r.agent, status: m.status, summary: m.summary, diffstat: m.diffstat, files: m.files });
       toProject(c.project, { type: 'runs', runs: recentRuns(c.project) });
+    },
+    'run.followup': (c, m) => {
+      const r = one(db, 'SELECT * FROM runs WHERE id = ? AND project = ?', m.runId, c.project);
+      if (!r || r.user !== c.user.name) throw new Error('Not your run');
+      if (!['running', 'done', 'stopped', 'failed'].includes(r.status)) throw new Error('Run cannot accept a follow-up');
+      if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > 8000) throw new Error('Message must be 1–8000 characters');
+      emit(r.session_id, 'run.followup', c.user.name, { runId: r.id, user: c.user.name, agent: r.agent, text: m.text });
+      return { type: 'run.followup.accepted', runId: r.id };
     },
     'run.output': (c, m) => {
       const r = one(db, 'SELECT * FROM runs WHERE id = ?', m.runId);

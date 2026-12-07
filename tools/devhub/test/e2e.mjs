@@ -61,12 +61,13 @@ for (const who of ['a', 'b']) {
 // ---- two apps
 const electron = path.join(ROOT, 'app', 'node_modules', '.bin', 'electron');
 const mock = { id: 'mock', label: 'Mock agent', command: process.execPath, args: [path.join(ROOT, 'test', 'mock-agent.js'), '{prompt}'] };
+const mockCodex = { ...mock, id: 'codex', label: 'Codex test agent' };
 // Outside /tmp (the sandbox gives agents a private /tmp), in a read-only location for the agent.
 const escapeTarget = path.join(ROOT, 'test', '.escape-attempt.txt');
 fs.rmSync(escapeTarget, { force: true });
 function launch(who, token, name, port) {
   const home = path.join(E, who, 'home'); fs.mkdirSync(home, { recursive: true });
-  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ hubUrl: `http://127.0.0.1:${PORT}`, token, name, autosave: true, customAgents: [mock], recent: [] }));
+  fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ hubUrl: `http://127.0.0.1:${PORT}`, token, name, autosave: true, customAgents: [mock, mockCodex], recent: [] }));
   const p = spawn(electron, [path.join(ROOT, 'app'), '--ozone-platform=headless', `--remote-debugging-port=${port}`, '--no-sandbox', repo[who]], {
     env: { ...process.env, TEAMIDE_HOME: home, TEAMIDE_DATA: path.join(E, who, 'data'), TEAMIDE_USERDATA: path.join(E, who, 'ud'), ESCAPE_TARGET: escapeTarget },
     stdio: ['ignore', 'ignore', 'pipe'] });
@@ -218,6 +219,27 @@ try {
   check(!sh('git', ['ls-tree', '-r', '--name-only', askInfo.branch], repo.a).includes('.teamide/') &&
     !sh('git', ['ls-tree', '-r', '--name-only', answerInfo.branch], repo.b).includes('.teamide/'), 'inbox and outbox were not committed');
   await until(() => A.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'run.output' && e.runId === '${askRun}' && e.text.includes('Ignored malformed agent message'))`), 'malformed outbox JSON was ignored and reported');
+
+  const beforeLog = fs.readFileSync(path.join(askInfo.dir, 'output.log'), 'utf8');
+  check(await A.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'MOCK_FOLLOWUP second turn' })`), 'ana sent follow-up to her finished run');
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')?.turns === 2 && __tide.S.localRuns.find((r) => r.id === '${askRun}')?.status === 'done'`), 'second turn finished in same run', 30000);
+  const afterInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')`);
+  const afterLog = fs.readFileSync(path.join(askInfo.dir, 'output.log'), 'utf8');
+  check(afterInfo.worktree === askInfo.worktree && afterInfo.branch === askInfo.branch && afterLog.startsWith(beforeLog) && afterLog.includes(`resume=mock-${askRun}`), 'follow-up resumed same session and appended output');
+  check((await A.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'run.followup' && e.runId === '${askRun}')`)), 'hub session feed contains follow-up');
+  let teammateDenied = false;
+  try { await B.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'wrong owner' })`); } catch { teammateDenied = true; }
+  check(teammateDenied, 'follow-up on teammate run rejected');
+
+  const parentRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_SPAWN:MOCK_CHILD_SPAWN' })`);
+  const helper = await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.parent === '${parentRun}')`), 'codex helper appears in ana app', 30000);
+  check(helper?.agent === 'codex', 'spawned helper is codex type');
+  await until(() => B.ev(`return __tide.S.runs.some((r) => r.id === '${helper?.id}' && r.parent === '${parentRun}' && r.user === '${NAME_A}')`), 'helper parent and owner appear in bo app', 30000);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${parentRun}')?.status === 'done'`), 'parent saw helper id', 30000);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${helper?.id}')?.status === 'done'`), 'helper finished after grandchild refusal', 30000);
+  const parentInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${parentRun}')`);
+  check(fs.readFileSync(path.join(parentInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes(helper.id), 'parent inbox contains child id');
+  check(fs.readFileSync(path.join(helper.worktree, '.teamide', 'inbox.md'), 'utf8').includes('a helper may not start helpers'), 'helper spawn refused with reason');
 
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);

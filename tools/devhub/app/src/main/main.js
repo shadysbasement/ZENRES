@@ -148,6 +148,7 @@ const handlers = {
 
   'agents:list': () => listAgents(config.load().customAgents),
   'run:start': (o) => engine.start(o),
+  'run:followup': (o) => engine.followup(o),
   'run:stop': (id) => engine.stop(id),
   'run:list': () => engine.list(),
   'run:changes': (id) => engine.changes(id),

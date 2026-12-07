@@ -1,6 +1,7 @@
 // Stand-in agent for tests: speaks Claude Code's stream-json, edits a file slowly, leaves a team note.
 const fs = require('node:fs');
 const prompt = process.argv[2] || '';
+const resume = process.argv.indexOf('--resume') >= 0 ? process.argv[process.argv.indexOf('--resume') + 1] : null;
 const say = (o) => console.log(JSON.stringify(o));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const outbox = '.teamide/outbox';
@@ -20,7 +21,28 @@ async function waitForInbox(match, timeout = 20000) {
   throw new Error('Timed out waiting for an agent message');
 }
 (async () => {
-  say({ type: 'system', subtype: 'init', model: 'mock-1' });
+  say({ type: 'system', subtype: 'init', model: 'mock-1', session_id: resume || `mock-${process.env.TEAMIDE_RUN}` });
+  if (prompt.startsWith('MOCK_FOLLOWUP') || resume) {
+    say({ type: 'assistant', message: { content: [{ type: 'text', text: `Follow-up received: ${prompt.split('\n')[0]}; resume=${resume || 'none'}` }] } });
+    fs.appendFileSync('src/app.js', `// follow-up ${prompt.split('\n')[0]}\n`);
+    say({ type: 'result', subtype: 'success', result: 'Follow-up turn completed' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_SPAWN:')) {
+    const helperPrompt = prompt.split('\n')[0].slice('MOCK_SPAWN:'.length);
+    fs.mkdirSync('.teamide/spawn', { recursive: true });
+    fs.writeFileSync('.teamide/spawn/helper.json', JSON.stringify({ agent: 'codex', prompt: helperPrompt, files: ['src/app.js'], reason: 'Independent test task' }));
+    const child = await waitForInbox((text) => text.match(/Helper ([a-f0-9]+) \(codex\) started/));
+    say({ type: 'result', subtype: 'success', result: `Started helper ${child[1]}` });
+    return;
+  }
+  if (prompt.startsWith('MOCK_CHILD_SPAWN')) {
+    fs.mkdirSync('.teamide/spawn', { recursive: true });
+    fs.writeFileSync('.teamide/spawn/grandchild.json', JSON.stringify({ agent: 'codex', prompt: 'No grandchild' }));
+    const refusal = await waitForInbox((text) => text.includes('a helper may not start helpers'));
+    say({ type: 'result', subtype: 'success', result: refusal ? 'Grandchild refused' : 'Unexpected response' });
+    return;
+  }
   const sawContext = prompt.includes('# Team context from ZENRES Development Hub');
   say({ type: 'assistant', message: { content: [{ type: 'text', text: `Got it. Team context present: ${sawContext}` }] } });
   if (prompt.startsWith('MOCK_ANSWER')) {

@@ -1,0 +1,111 @@
+name: dev-deploy
+# Every push to the shared `dev` branch (made by the ZENRES Development Hub when a teammate approves an
+# agent's work) is checked, deployed to production on Vercel, and then promoted to the live branch.
+# Each stage reports to the hub so every teammate sees it live.
+
+on:
+  push:
+    branches: [dev]
+  workflow_dispatch:
+
+concurrency:
+  group: dev-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+
+env:
+  LIVE_BRANCH: feat/auth-payments-mode-revamp
+  HUB_URL: https://139-84-168-113.sslip.io/api/deploy
+  VERCEL_ORG_ID: team_BMZNVx49BH7pFj9NMKkWvL9C
+
+jobs:
+  ship:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+
+      - name: Prepare hub reporter
+        run: |
+          cat > /tmp/report.sh <<'EOF'
+          #!/usr/bin/env bash
+          # report.sh <stage> <status> [message] [urls-json]
+          set -u
+          [ -z "${DEVHUB_DEPLOY_SECRET:-}" ] && { echo "DEVHUB_DEPLOY_SECRET not set; skipping hub report"; exit 0; }
+          body=$(jq -cn --arg stage "$1" --arg status "$2" --arg message "${3:-}" --argjson urls "${4:-null}" \
+            --arg sha "$GITHUB_SHA" --arg branch "${GITHUB_REF_NAME}" --arg by "$GITHUB_ACTOR" \
+            --arg runUrl "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+            '{project:"zenres",branch:$branch,sha:$sha,stage:$stage,status:$status,message:$message,runUrl:$runUrl,by:$by} + (if $urls then {urls:$urls} else {} end)')
+          sig=$(printf '%s' "$body" | openssl dgst -sha256 -hmac "$DEVHUB_DEPLOY_SECRET" -hex | awk '{print $NF}')
+          curl -fsS -m 10 -X POST "$HUB_URL" -H 'content-type: application/json' -H "x-devhub-signature: sha256=$sig" --data "$body" >/dev/null \
+            || echo "hub report failed (continuing)"
+          EOF
+          chmod +x /tmp/report.sh
+
+      - name: Report checks started
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: /tmp/report.sh checks running "Type-check, tests and palette lint"
+
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26", cache-dependency-path: services/go.sum }
+
+      - name: Checks
+        id: checks
+        run: |
+          npm ci
+          npm run check
+          npm test
+          npm run lint:palette
+          (cd services && go vet ./... && go test ./...)
+
+      - name: Report checks result
+        if: always()
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: |
+          if [ "${{ steps.checks.outcome }}" = success ]; then /tmp/report.sh checks passed;
+          else /tmp/report.sh checks failed "Checks failed: nothing was deployed"; fi
+
+      - name: Deploy to production
+        id: deploy
+        if: steps.checks.outcome == 'success'
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            /tmp/report.sh deploy failed "VERCEL_TOKEN secret is missing"
+            echo "::error::Add the VERCEL_TOKEN repository secret"; exit 1
+          fi
+          /tmp/report.sh deploy running "Deploying auth service, website and app"
+          npm install --global vercel@latest >/dev/null
+          deploy() { # project-id dir
+            (cd "$2" && VERCEL_PROJECT_ID="$1" vercel deploy --prod --yes --token="$VERCEL_TOKEN" \
+              --meta githubCommitSha="$GITHUB_SHA" --meta githubCommitRef="$GITHUB_REF_NAME")
+          }
+          deploy prj_swSqYxaoFsdFcVIhuShLckCOLiDQ services
+          deploy prj_DUoGzgKh61JcoTiWHyG2JA0SpglC .
+          deploy prj_8bBJAUFr06p93jBk576dsKXbQ63G .
+          /tmp/report.sh deploy passed "Live" '{"public":"https://www.zenres.in","app":"https://app.zenres.in","auth":"https://zenres-auth.vercel.app"}'
+
+      - name: Report deploy failure
+        if: failure() && steps.deploy.outcome == 'failure'
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: /tmp/report.sh deploy failed "Vercel deploy failed; see the Actions log"
+
+      - name: Promote to the live branch
+        id: promote
+        if: steps.deploy.outcome == 'success'
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: |
+          git fetch origin "$LIVE_BRANCH"
+          if git merge-base --is-ancestor "origin/$LIVE_BRANCH" HEAD; then
+            git push origin "HEAD:refs/heads/$LIVE_BRANCH"
+            /tmp/report.sh promote passed "$LIVE_BRANCH now matches dev"
+          else
+            /tmp/report.sh promote failed "$LIVE_BRANCH has commits that are not in dev; merge it into dev"
+            echo "::error::$LIVE_BRANCH has commits not in dev"; exit 1
+          fi

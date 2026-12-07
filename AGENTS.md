@@ -16,6 +16,7 @@ ZENRES is an export and manufacturing operating system for Indian manufacturers 
 | `services/intel-worker` | Background intelligence worker | Python 3.12, pytest |
 | `db/migrations` | Postgres migrations | SQL |
 | `scripts/` | Repo tooling (`check-palette.mjs`, `brand/`, `team/`) | |
+| `tools/devhub` | ZENRES Development Hub: the team's multiplayer IDE (Electron app + hub server) | Node, Electron, SQLite |
 
 ## Commands
 
@@ -32,6 +33,7 @@ Run these from the repo root unless noted:
 ## Branches and deploys
 
 - **The live code is on `feat/auth-payments-mode-revamp`, not `main`.** `main` is far behind. Base new work on the live branch unless told otherwise.
+- **Shared branch `dev`.** The Development Hub pushes every teammate-approved agent run to `dev`. Each push to `dev` runs `.github/workflows/dev-deploy.yml`: checks, then a production deploy of all three Vercel projects, then a fast-forward of the live branch. So an approved run goes to production within minutes. Keep `dev` green, and never force-push it.
 - Production is on Vercel (team `sufyan12`). The projects are `zenres` (public site), `zenres-app` and `zenres-auth`. `.github/workflows/deploy-vercel.yml` only auto-deploys from `main`, so the live site has been deployed by hand with the Vercel CLI.
 - Never push, open PRs, merge or deploy unless the user has said so for this piece of work.
 

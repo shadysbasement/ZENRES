@@ -18,7 +18,15 @@ import (
 type Postgres struct{ DB *pgxpool.Pool }
 
 func NewPostgres(ctx context.Context, url string) (*Postgres, error) {
-	pool, err := pgxpool.New(ctx, url)
+	cfg, err := pgxpool.ParseConfig(url)
+	if err != nil {
+		return nil, err
+	}
+	// Neon's pooled endpoint runs PgBouncer in transaction mode, where named prepared
+	// statements collide across server connections ("prepared statement name is already
+	// in use"). The simple protocol sends parameterised queries without naming statements.
+	cfg.ConnConfig.DefaultQueryExecMode = pgx.QueryExecModeSimpleProtocol
+	pool, err := pgxpool.NewWithConfig(ctx, cfg)
 	if err != nil {
 		return nil, err
 	}

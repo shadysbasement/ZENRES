@@ -11,6 +11,7 @@ import {
   normalizeDeploy, deployKey, upsertDeploy, normalizeDeployList,
   deployActor, deployLinks, groupTeammates,
 } from './live-helpers.mjs';
+import { createTeamMap } from './team-map.js';
 
 self.MonacoEnvironment = {
   getWorkerUrl(_id, label) {
@@ -73,6 +74,7 @@ const S = {
   autoPulledAt: 0, autoPulledSha: '', pullingNow: false,
   deploys: [], deployNotified: new Set(), seenKeys: new Set(),
   conflictFiles: new Map(), pulledSeen: new Set(),
+  messages: [],
 };
 
 // ---------------------------------------------------------------- toasts, OS notifications, modals
@@ -182,7 +184,7 @@ api.on('hub:status', (s) => {
   renderLiveNow();
 });
 api.on('hub:msg', onHub);
-api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); });
+api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); });
 api.on('run:file', onRunFile);
 onOptional('repo.local', onRepoLocal);
 onOptional('repo:local', onRepoLocal);
@@ -204,16 +206,17 @@ function onHub(m) {
       if (!S.sessions.some((s) => s.id === S.sid)) S.sid = S.sessions[0]?.id;
       if (m.repo !== undefined) onRepoUpdated(m.repo, { live: false });
       else { S.repo = null; renderRepoStrip(); }
+      S.messages = Array.isArray(m.messages) ? m.messages.slice(-200) : [];
       if (Array.isArray(m.deploys)) seedDeploysFromState(m.deploys);
       else { S.deploys = []; renderDeploys(); }
-      renderUsers(); renderLiveNow(); renderSessions(); renderRuns(); renderApprovals(); renderNotes(); openSession(S.sid);
+      renderUsers(); renderLiveNow(); renderSessions(); renderRuns(); renderApprovals(); renderNotes(); openSession(S.sid); refreshMap();
       for (const t of S.tabs) if (t.kind === 'file') coeditStart(t); // (re)join live editing after (re)connect
       sendPresence();
       break;
     case 'presence': {
       S.users = m.users || [];
       const changed = recolor([...S.users.map((u) => u.name), ...S.runs.map((r) => r.user), ...(S.repo?.by ? [S.repo.by] : [])]);
-      renderUsers(); renderLiveNow(); renderTreePresence();
+      renderUsers(); renderLiveNow(); renderTreePresence(); refreshMap();
       if (changed) { renderRuns(); if (S.sid) renderFeed(); }
       break;
     }
@@ -241,7 +244,7 @@ function onHub(m) {
     case 'runs':
       S.runs = m.runs || [];
       for (const r of S.runs) if (r.status === 'conflict' && Array.isArray(r.files)) S.conflictFiles.set(r.id, r.files);
-      renderRuns(); renderLiveNow(); renderRepoStrip();
+      renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap();
       break;
     case 'approvals': S.approvals = m.approvals || []; renderApprovals(); renderLiveNow(); renderFeed(); break;
     case 'notes': S.notes = m.notes || []; renderNotes(); break;
@@ -250,13 +253,14 @@ function onHub(m) {
     case 'collision':
       for (const h of m.hits) toast(m.reason === 'agent' ? `${m.by}'s agent is editing ${h.file}, which ${h.by === S.me?.name + ' (editing)' ? 'you have open' : h.by + ' touches'}` : `Heads up: ${h.by} is touching ${h.file}`, 'warn', 9000);
       break;
-    case 'repo.updated': onRepoUpdated(m, { live: true }); break;
+    case 'repo.updated': onRepoUpdated(m, { live: true }); teamMap.flash(m.files); break;
+    case 'agent.message': onAgentMessage(m); break;
     case 'repo.local': onRepoLocal(m); break;
     case 'repo.pulled': onRepoPulled(m); break;
     case 'repo.canPull': answerCanPull(m); break;
     case 'deploy.status': onDeployStatus(m, { live: true }); break;
     case 'run.stop': break; // handled by the engine
-    case 'run.file': onRunFile(m); break;
+    case 'run.file': onRunFile(m); touchRun(m.runId, m.path); break;
     case 'cursor': onRemoteCursor(m); break;
     case 'y.state': coeditState(m); break;
     case 'y.update': coeditUpdate(m); break;
@@ -899,7 +903,8 @@ function activate(id) {
   if (prev?.kind === 'file') prev.viewState = editor.saveViewState();
   S.active = id;
   const t = tabById(id);
-  $('emptyEditor').hidden = !!t;
+  $('emptyEditor').hidden = true;
+  const showMap = !t; $('teamMap').hidden = !showMap; showMap ? teamMap.show() : teamMap.hide();
   $('editorHost').hidden = t?.kind !== 'file';
   $('diffHost').hidden = t?.kind !== 'diff';
   if (t?.kind === 'file') { editor.setModel(t.model); if (t.viewState) editor.restoreViewState(t.viewState); editor.focus(); }
@@ -908,11 +913,11 @@ function activate(id) {
   for (const row of $('tree').children) row.classList.toggle('active', t?.path === row.dataset.path && t?.kind === 'file');
 }
 function renderTabs() {
-  $('tabs').innerHTML = S.tabs.map((t) => `<div class="tab ${t.id === S.active ? 'active' : ''}" data-id="${esc(t.id)}" title="${esc(t.path || t.title)}">
+  $('tabs').innerHTML = `<div class="tab maptab ${!tabById(S.active) ? 'active' : ''}" data-id="__map" title="Live map of your team (Ctrl+M)"><span class="mapdot"></span>Team Map</div>` + S.tabs.map((t) => `<div class="tab ${t.id === S.active ? 'active' : ''}" data-id="${esc(t.id)}" title="${esc(t.path || t.title)}">
     ${t.kind === 'diff' ? '<span class="dim">⇄</span>' : ''}${esc(t.title)}${t.yd?.bound ? ' <span class="live" title="Live: shared with teammates who have this file open">●</span>' : ''}
     ${t.dirty ? '<span class="dirty">●</span>' : ''}<span class="x" data-close="1">✕</span></div>`).join('');
 }
-$('tabs').onclick = (e) => { const tab = e.target.closest('.tab'); if (!tab) return; e.target.dataset.close ? closeTab(tab.dataset.id) : activate(tab.dataset.id); };
+$('tabs').onclick = (e) => { const tab = e.target.closest('.tab'); if (!tab) return; if (tab.dataset.id === '__map') return activate(null); e.target.dataset.close ? closeTab(tab.dataset.id) : activate(tab.dataset.id); };
 $('tabs').onauxclick = (e) => { const tab = e.target.closest('.tab'); if (tab && e.button === 1) closeTab(tab.dataset.id); };
 async function closeTab(id) {
   const t = tabById(id); if (!t) return;
@@ -1032,11 +1037,53 @@ function onRunFile(m) {
   openDiff({ id, title: `🤖 ${m.path.split('/').pop()}`, path: m.path, original: m.base, modified: m.content, live: `${r?.user || ''}'s ${r?.agent || 'agent'} editing ${m.path}` });
 }
 
+// ---------------------------------------------------------------- team map
+const teamMap = createTeamMap($('teamMap'), {
+  colorOf, time: (t) => time(t), elapsed: (t) => formatElapsed(t),
+  isLocal: (id) => S.localRuns.some((r) => r.id === id),
+  openFile: (p) => openFile(p),
+  watchRun: async (runId) => { if (!S.watching.has(runId)) await handleRunAction({ dataset: { id: runId, run: 'watch' } }); },
+  runAction: (act, runId) => handleRunAction({ dataset: { id: runId, run: act }, disabled: false }),
+  sendToAgent: (runId, text) => call('hub:send', { type: 'agent.msg', to: runId, text }).catch(() => call('hub:send', { type: 'chat', sid: S.sid, text: `@${runId} ${text}` })),
+});
+const runTouches = new Map(); // runId -> Set(files) from live run.file events
+function touchRun(runId, path) {
+  if (!runId || !path) return;
+  if (!runTouches.has(runId)) runTouches.set(runId, new Set());
+  const s = runTouches.get(runId); if (s.has(path)) return; s.add(path); refreshMap();
+}
+let mapQueued = false;
+function refreshMap() {
+  if (mapQueued) return; mapQueued = true;
+  requestAnimationFrame(() => {
+    mapQueued = false;
+    const local = new Map(S.localRuns.map((r) => [r.id, r]));
+    const ids = new Set();
+    const runs = [...S.runs, ...S.localRuns.filter((r) => !S.runs.some((x) => x.id === r.id))].filter((r) => r && !ids.has(r.id) && ids.add(r.id)).map((r) => ({
+      ...r, user: r.user || S.me?.name || '',
+      started: parseTime(r.started) ?? r.started, ended: parseTime(r.ended) ?? r.ended,
+      touched: [...new Set([...(r.touched || []), ...(local.get(r.id)?.touched || []), ...(runTouches.get(r.id) || [])])],
+    }));
+    teamMap.update({ me: S.me?.name, people: S.users.map((u) => ({ name: u.name, machine: u.machine, file: u.file, online: true })), runs, messages: S.messages });
+  });
+}
+// The map is the home view: show it whenever no file is open.
+$('emptyEditor').hidden = true; $('teamMap').hidden = false; teamMap.show(); renderTabs();
+
+function onAgentMessage(m) {
+  const msg = { ...m, at: parseTime(m.at) ?? Date.now() };
+  if (S.messages.some((x) => x.id === msg.id)) return;
+  S.messages = [...S.messages, msg].slice(-200);
+  teamMap.message(msg);
+  if (msg.toUser === S.me?.name || String(msg.to || '').replace(/^@/, '').split('/')[0] === S.me?.name) toast(`${msg.fromUser}${msg.fromAgent ? "'s " + agentDisplayName(msg.fromAgent) : ''}: ${msg.text.slice(0, 120)}`, 'ok', 8000);
+}
+
 // ---------------------------------------------------------------- keyboard
 window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key === 's') { e.preventDefault(); const t = tabById(S.active); if (t) save(t).then(() => toast('Saved', 'ok', 1200)); }
   if (mod && e.key === 'p') { e.preventDefault(); quickOpen(); }
+  if (mod && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); if (tabById(S.active)) { S.lastTab = S.active; activate(null); } else if (tabById(S.lastTab)) activate(S.lastTab); }
   if (mod && e.key === '`') { e.preventDefault(); $('bottom').classList.toggle('min'); $('termCmd').focus(); }
   if (mod && e.key === 'w') { e.preventDefault(); if (S.active) closeTab(S.active); }
 });

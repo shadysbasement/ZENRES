@@ -44,7 +44,7 @@ export function createTeamMap(host, hooks) {
   let edges = [], data = { me: '', people: [], runs: [], messages: [] };
   const expanded = new Set(), packets = [], bubbles = [], flashes = new Map();
   let filter = 'all', personFilter = '', view = { x: 0, y: 0, k: 1 }, alpha = 1, visible = false, raf = 0;
-  let hover = null, drag = null, pan = null, drawerFor = null, drawerTab = 'chat', fitted = false;
+  let hover = null, drag = null, pan = null, drawerFor = null, drawerTab = 'chat', fitted = false, settled = false, userMoved = false;
   let drawerChatHost = null, drawerChat = null, drawerRenderedKey = '';
 
   const agentShort = (agentId) => AGENT_SHORT[agentId] || hooks.agentLabel?.(agentId) || agentId || 'Agent';
@@ -58,7 +58,8 @@ export function createTeamMap(host, hooks) {
     for (const r of data.runs) if (!people.has(r.user)) people.set(r.user, { name: r.user, online: false });
     if (data.me && !people.has(data.me)) people.set(data.me, { name: data.me, online: true });
 
-    const runs = data.runs.filter((r) => ACTIVE.has(r.status) || (Date.now() - (r.ended || r.started || 0) < 15 * 60e3));
+    // Discarded work leaves the map at once; finished, merged or stopped runs stay for 15 minutes.
+    const runs = data.runs.filter((r) => r.status !== 'discarded' && (ACTIVE.has(r.status) || (Date.now() - (r.ended || r.started || 0) < 15 * 60e3)));
     const owners = new Map(); // path -> Set(owner names)
     const own = (path, who) => { if (!owners.has(path)) owners.set(path, new Set()); owners.get(path).add(who); };
     for (const p of people.values()) if (p.file) own(p.file, p.name);
@@ -318,7 +319,8 @@ export function createTeamMap(host, hooks) {
   function loop(t) {
     raf = 0; if (!visible) return;
     step(); draw(t);
-    if (!fitted && nodes.size && alpha < 0.4) { fit(); fitted = true; }
+    if (!fitted && nodes.size && alpha < 0.4) { fit(); fitted = true; settled = false; }
+    if (fitted && !settled && !userMoved && alpha < 0.03) { fit(); settled = true; }
     raf = requestAnimationFrame(loop);
   }
   function fit(only) {
@@ -357,7 +359,7 @@ export function createTeamMap(host, hooks) {
   cv.addEventListener('pointermove', (ev) => {
     const [sx, sy] = local(ev);
     if (drag) { const [x, y] = toWorld(sx, sy); if (Math.hypot(sx - drag.sx, sy - drag.sy) > 3) drag.moved = true; drag.n.x = x; drag.n.y = y; alpha = Math.max(alpha, 0.25); return; }
-    if (pan) { view.x = pan.x + sx - pan.sx; view.y = pan.y + sy - pan.sy; if (Math.hypot(sx - pan.sx, sy - pan.sy) > 3) pan.moved = true; return; }
+    if (pan) { userMoved = true; view.x = pan.x + sx - pan.sx; view.y = pan.y + sy - pan.sy; if (Math.hypot(sx - pan.sx, sy - pan.sy) > 3) pan.moved = true; return; }
     const n = pick(sx, sy); hover = n; cv.style.cursor = n || pickEdge(sx, sy) ? 'pointer' : 'grab';
     showTip(n, sx, sy);
   });
@@ -370,7 +372,7 @@ export function createTeamMap(host, hooks) {
   cv.addEventListener('dblclick', (ev) => { const n = pick(...local(ev)); if (n) { n.fixed = n.pinned = false; alpha = Math.max(alpha, 0.3); } });
   cv.addEventListener('pointerleave', () => { hover = null; tip.hidden = true; });
   cv.addEventListener('wheel', (ev) => {
-    ev.preventDefault();
+    ev.preventDefault(); userMoved = true;
     const [sx, sy] = local(ev), [wx, wy] = toWorld(sx, sy);
     view.k = Math.max(0.2, Math.min(3, view.k * Math.exp(-ev.deltaY * 0.0015)));
     view.x = sx - W() / 2 - wx * view.k; view.y = sy - H() / 2 - wy * view.k;
@@ -389,7 +391,7 @@ export function createTeamMap(host, hooks) {
   host.querySelector('.tm-bar').addEventListener('click', (ev) => {
     const b = ev.target.closest('button'); if (!b) return;
     if (b.dataset.filter) { filter = b.dataset.filter; host.querySelectorAll('[data-filter]').forEach((x) => x.classList.toggle('on', x === b)); hover = null; build(); alpha = 0.6; fitted = false; }
-    if (b.dataset.act === 'fit') fit();
+    if (b.dataset.act === 'fit') { userMoved = false; fit(); }
     if (b.dataset.act === 'me') { const me = nodes.get('p:' + data.me); if (me) fit(neighbours(me.id)); }
     if (b.dataset.act === 'clearp') { personFilter = ''; build(); fitted = false; }
   });

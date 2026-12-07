@@ -1601,7 +1601,21 @@ async function runAgent() {
 }
 $('runBtn').onclick = runAgent;
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) runAgent(); };
-const sendChat = () => { const t = $('chatIn').value.trim(); if (!t) return; call('hub:send', { type: 'chat', sid: S.sid, text: t }); $('chatIn').value = ''; };
+// Team chat waits for the hub to confirm, so a message is never silently lost: on failure the
+// text stays in the box and the reason is shown.
+let chatSending = false;
+const sendChat = async () => {
+  const box = $('chatIn'), t = box.value.trim();
+  if (!t || chatSending) return;
+  if (!S.sid) return toast('No session yet: wait until the app is connected to the hub', 'bad');
+  chatSending = true; $('chatBtn').disabled = true; $('chatBtn').textContent = 'Sending…';
+  try {
+    await call('hub:request', { type: 'chat', sid: S.sid, text: t });
+    box.value = '';
+  } catch (e) {
+    toast(`Message not sent: ${e.message || e}`, 'bad', 8000);
+  } finally { chatSending = false; $('chatBtn').disabled = false; $('chatBtn').textContent = 'Send'; box.focus(); }
+};
 $('chatBtn').onclick = sendChat;
 $('chatIn').onkeydown = (e) => e.key === 'Enter' && sendChat();
 $('ctxPreview').onclick = async () => {

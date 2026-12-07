@@ -7,7 +7,7 @@ import { env } from '$env/dynamic/public';
 export const SITE_ORIGIN = (env.PUBLIC_CANONICAL_ORIGIN || 'https://www.zenres.in').replace(/\/$/, '');
 export const SITE_NAME = 'ZENRES';
 export const DEFAULT_DESCRIPTION =
-	'ZENRES is the operating system for Indian manufacturers: export costing, production, quality, compliance, shipping documents and payment, GST dispatch, a live 3D factory twin and FreightLink backhaul — built on the Tally books you already keep.';
+	'ZENRES export & manufacturing platform for Indian factories — interactive Tally, 3D twin, carbon and QR previews plus a staged lifecycle roadmap.';
 export const OG_IMAGE = '/og-zenres.png';
 
 /** Hosts that serve the site but must not compete with the canonical domain in search. */

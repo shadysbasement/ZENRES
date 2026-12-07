@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Seo from '$lib/seo/Seo.svelte';
 	import { reveal } from '$design/motion';
+	import { APP_URL } from '$lib/auth';
 
 	const groups = [
 		{
@@ -41,7 +42,7 @@
 	];
 </script>
 
-<Seo title="ZENRES Features — Export Docs, GST Dispatch & Factory Twin" description="Every ZENRES feature in one place — export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — with live status for each." />
+<Seo title="ZENRES Features — Export Docs, GST Dispatch & Factory Twin" description="See what is an interactive preview, built for pilot or in development across ZENRES — Tally sync, 3D factory twin, carbon, QR passports and FreightLink." />
 
 <div class="container-wide feature-page">
 	<header class="intro">
@@ -49,7 +50,7 @@
 		<h1 use:reveal={{ delay: 80 }}>Every part of ZENRES.<br /><span>Clear about what is live.</span></h1>
 		<p use:reveal={{ delay: 160 }}>Export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — built to work together for Indian manufacturers. Each feature below is marked as an interactive demo, ready for pilot or in development, so you know exactly what you can use today.</p>
 		<div class="actions" use:reveal={{ delay: 220 }}>
-			<a class="btn btn-primary btn-lg" href="https://zenres-app.vercel.app/dashboard">Open sample workspace <span aria-hidden="true">↗</span></a>
+			<a class="btn btn-primary btn-lg" href="{APP_URL}/dashboard">Try the sample workspace <span aria-hidden="true">↗</span></a>
 			<a class="btn btn-lg" href="/pricing">View proposed plans</a>
 		</div>
 	</header>

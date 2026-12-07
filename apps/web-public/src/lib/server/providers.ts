@@ -8,12 +8,13 @@ export type AuthProviders = {
 	totp: boolean;
 	email_delivery: boolean;
 	billing: boolean;
+	bank_transfer: boolean;
 	billing_provider?: string;
 	/** False when the auth service could not be reached (demo / local without Go). */
 	reachable: boolean;
 };
 
-const OFFLINE: AuthProviders = { google: false, apple: false, proton: true, passkeys: true, totp: false, email_delivery: false, billing: false, reachable: false };
+const OFFLINE: AuthProviders = { google: false, apple: false, proton: true, passkeys: true, totp: false, email_delivery: false, billing: false, bank_transfer: false, reachable: false };
 
 let cache: { at: number; value: AuthProviders } | null = null;
 

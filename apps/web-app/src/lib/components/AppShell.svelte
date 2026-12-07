@@ -11,8 +11,10 @@
 	import { SITES } from '$lib/flakt/data';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { shiftOf, time } from '$lib/format';
+	import { env } from '$env/dynamic/public';
 
-	let { children }: { children: Snippet } = $props();
+	let { children, user }: { children: Snippet; user: App.Locals['user'] } = $props();
+	const signOutURL = `${(env.PUBLIC_SITE_URL ?? 'http://localhost:5173').replace(/\/$/, '')}/api/auth/logout`;
 	let mobileOpen = $state(false);
 	let siteOpen = $state(false);
 	let clock = $state(Date.now());
@@ -84,6 +86,9 @@
 			<button class="glass-btn burger" onclick={() => (mobileOpen = true)} aria-label="Open navigation"><Icon name="menu" size={18} /></button>
 			<h1 class="title display">{title}</h1>
 			<div class="controls">
+				{#if user}
+					<div class="session" aria-label="Signed-in account"><span>Signed in as <strong>{user.fullName || user.email}</strong></span><small>{user.email}</small><a href={signOutURL}>Sign out</a></div>
+				{:else}<span class="sample-label">Sample workspace</span>{/if}
 				<div class="site-pick">
 					<button class="gpill site" onclick={() => (siteOpen = !siteOpen)} aria-expanded={siteOpen} aria-haspopup="listbox">
 						<Icon name="factory" size={17} />
@@ -296,6 +301,11 @@
 		gap: 10px;
 		flex-wrap: wrap;
 	}
+	.session { display: flex; flex-direction: column; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); font-size: 11px; line-height: 1.25; max-width: 220px; }
+	.session strong, .session small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+	.session small { color: var(--muted); }
+	.session a { color: var(--text); text-decoration: underline; text-underline-offset: 2px; }
+	.sample-label { padding: 8px 11px; border: 1px solid var(--border); border-radius: 99px; font-size: 11px; color: var(--muted); white-space: nowrap; }
 	.gpill {
 		display: inline-flex;
 		align-items: center;

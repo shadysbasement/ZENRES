@@ -103,14 +103,14 @@
 						</div>
 					{:else if mode === 'domestic' && active === 1}
 						<div class="v-rows">
-							<div class="v-box mono"><span class="eyebrow">3D Factory Twin</span>Chakan Plant · 36/40 on shift</div>
+							<div class="v-box mono"><span class="eyebrow">3D Twin Preview</span>Sample Plant · 36/40 on shift</div>
 							{#each [['PROD-A', 'Smelting · 142 kW', '11/12'], ['PROD-B', 'Extrusion · 118 kW', '12/12'], ['PACK-01', 'QR Bundling · 34 kW', '07/08'], ['WH-01', 'Dispatch Bay · 16 kW', '06/06']] as row, i (row[0])}
 								<div class="v-row mono" style="--i:{i}"><span>{row[0]}</span><span>{row[1]}</span><span>{row[2]}</span></div>
 							{/each}
 						</div>
 					{:else if mode === 'domestic' && active === 2}
 						<div class="v-rows">
-							<div class="v-box mono"><span class="eyebrow">FreightLink India</span>DEL ↔ BOM · LDH ↔ DEL</div>
+							<div class="v-box mono"><span class="eyebrow">FreightLink Sample Corridors</span>DEL ↔ BOM · LDH ↔ DEL</div>
 							{#each [['DEL → BOM', '32 ft container', '180 → 140 L'], ['LDH → DEL', '19 ft closed', '64 → 51 L'], ['PICKUP QR', 'Bhiwandi → Pune', 'Digital POD']] as row, i (row[0])}
 								<div class="v-row mono" style="--i:{i}"><span>{row[0]}</span><span>{row[1]}</span><span>{row[2]}</span></div>
 							{/each}

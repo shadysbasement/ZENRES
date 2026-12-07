@@ -40,7 +40,7 @@ test('domestic mode persists across pages and relabels the product', async ({ pa
 	// Desktop shows it in the header; phones keep it in the burger sheet.
 	await expect(page.locator('header nav a, .sheet nav a').filter({ hasText: 'Manufacturing OS' }).first()).toBeAttached();
 	await expect(page.locator('.footer .cta-title')).toContainText('From order to dispatch');
-	await expect(page.locator('.footer a', { hasText: 'Create workspace' })).toHaveAttribute('href', '/signup?mode=domestic');
+	await expect(page.locator('.footer .col a', { hasText: 'Create an account' })).toHaveAttribute('href', '/signup?mode=domestic');
 });
 
 test('INR pricing converts add-ons and the comparison matrix', async ({ page }) => {

@@ -23,14 +23,14 @@
 
 <section class="flow container-wide" id="lifecycle" aria-label="Five domestic dispatch stages">
 	<aside class="index">
-		<span class="eyebrow"><span class="idx">02</span> — Domestic dispatch flow</span>
+		<span class="eyebrow"><span class="idx">01</span> — Domestic dispatch preview</span>
 		<ol role="list" aria-hidden="true">
 			{#each DOMESTIC_STAGES as s, i (s.n)}
 				<li class:on={i === active} class:done={i < active}><span class="num">{s.n}</span>{s.name}</li>
 			{/each}
 		</ol>
 		<div class="meter"><span style="transform:scaleY({(active + 1) / DOMESTIC_STAGES.length})"></span></div>
-		<a class="avail" href="/features">See live Tally, 3D Twin &amp; FreightLink modules →</a>
+		<a class="avail" href="/features">See what’s interactive demo vs in development →</a>
 	</aside>
 
 	<div class="panels">
@@ -48,7 +48,7 @@
 				<div class="mock">
 					{#if i === 0}
 						<div class="m-tally">
-							<div class="mt-head"><span>TALLY.ERP 9 · DAY BOOK SYNC</span><span class="pill-tag">Idempotent</span></div>
+							<div class="mt-head"><span>SAMPLE · TALLY.ERP 9 DAY BOOK</span><span class="pill-tag">Idempotent</span></div>
 							<b class="mt-title">Batch A-104 · Aluminium Extrusion 6063</b>
 							{#each [['Raw billet · 6.2 t', '14,88,000'], ['Job-work anodising', '1,42,000'], ['Power & DG fuel', '68,400'], ['Wastage allowance (4.5%)', '66,960'], ['Factory overhead', '94,200']] as [k, v], j (k)}
 								<div class="mt-row" style="--j:{j}"><span>{k}</span><span class="mono">₹ {v}</span></div>
@@ -60,7 +60,7 @@
 						</div>
 					{:else if i === 1}
 						<div class="m-twin">
-							<div class="tw-head"><span class="mono">CHAKAN PLANT · 3D TWIN TELEMETRY</span><span class="live-dot">36 on shift</span></div>
+							<div class="tw-head"><span class="mono">SAMPLE PLANT · 3D TWIN PREVIEW</span><span class="live-dot">36 on shift</span></div>
 							<div class="tw-zones">
 								{#each [['PROD-A', 'Smelting & Casting', '142 kW', '11/12 workers', true], ['PROD-B', 'Extrusion Line', '118 kW', '12/12 workers', true], ['PACK-01', 'Bundling & QR', '34 kW', '07/08 workers', false], ['WH-01', 'Dispatch Bay', '16 kW', '06/06 workers', false]] as [code, name, kw, staff, hot] (code)}
 									<div class="zone" class:hot>
@@ -70,7 +70,7 @@
 									</div>
 								{/each}
 							</div>
-							<div class="tw-foot mono">Scope 1 + 2 meter logs · synced across every open tab</div>
+							<div class="tw-foot mono">Scope 1 + 2 meter logs · interactive demo data</div>
 						</div>
 					{:else if i === 2}
 						<div class="m-qc">
@@ -92,17 +92,17 @@
 					{:else if i === 3}
 						<div class="m-gst">
 							<div class="gst-grid">
-								{#each [['Tax Invoice', 'INV/26-27/0418'], ['e-Invoice IRN', '9f2c…41a8 verified'], ['e-Way Bill', 'EWB-4410-8912-03'], ['Delivery Challan', 'CH-1104 · Gate out'], ['Batch QR Tag', 'A-104 · Verified'], ['GST Ledger', 'CGST + SGST 18%']] as [k, v], j (k)}
+								{#each [['Tax Invoice', 'INV/26-27/0418'], ['e-Invoice IRN', '9f2c…41a8 sample'], ['e-Way Bill', 'EWB-4410-8912-03'], ['Delivery Challan', 'CH-1104 · Sample'], ['Batch QR Tag', 'A-104 · Sample'], ['GST Ledger', 'CGST + SGST 18%']] as [k, v], j (k)}
 									<div class="gdoc" style="--j:{j}"><b>{k}</b><span class="mono">{v}</span></div>
 								{/each}
 							</div>
-							<div class="gst-foot"><span>One order drafts every domestic dispatch record automatically.</span></div>
+							<div class="gst-foot"><span>Designed to draft domestic dispatch records from one sales order.</span></div>
 						</div>
 					{:else}
 						<div class="m-fl">
 							<div class="fl-top">
-								<span class="mono">FREIGHTLINK INDIA · DEL ↔ BOM</span>
-								<span class="fl-pill">Backhaul matched</span>
+								<span class="mono">FREIGHTLINK INDIA · SAMPLE CORRIDOR</span>
+								<span class="fl-pill">Sample backhaul</span>
 							</div>
 							<div class="fl-cards">
 								<div class="fl-box">

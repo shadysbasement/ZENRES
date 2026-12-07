@@ -15,33 +15,33 @@
 		factory: {
 			n: '01',
 			pillar: 'Costing · Production · QC',
-			title: 'Your plant, on autopilot',
-			body: 'Quotes, T&A plans and three-tier inspections run from the records you already keep in Tally and on the floor.',
-			stat: ['3', 'inspections per order — inline, midline, final'],
+			title: 'Built around your plant',
+			body: 'Planned costing quotes, T&A milestones and three-tier inspections built on top of Tally records and floor logs.',
+			stat: ['3', 'planned inspections per order — inline, midline, final'],
 			href: '#lifecycle'
 		},
 		container: {
 			n: '02',
 			pillar: 'Compliance · Documents',
-			title: 'Paperwork that files itself',
-			body: 'Invoice, packing list, e-way bill and shipping bill are drafted from one order — and every batch carries a QR passport.',
-			stat: ['28', 'documents per shipment, handled'],
+			title: 'Unified export paperwork',
+			body: 'Designed so one order prepares your invoice, packing list, e-way bill and shipping bill — paired with QR passport previews.',
+			stat: ['28', 'export documents mapped in the lifecycle'],
 			href: '#lifecycle'
 		},
 		freight: {
 			n: '03',
 			pillar: 'FreightLink network',
 			title: 'No empty kilometres',
-			body: 'Once your consignment is delivered, the freed container is re-dispatched to the next shipper’s load in the ZENRES network.',
-			stat: ['0', 'empty runs back to base'],
+			body: 'Sample corridor model showing how freed container capacity can match the next shipper’s load in the network.',
+			stat: ['0', 'target empty runs back to base (sample model)'],
 			href: '#freightlink'
 		},
 		port: {
 			n: '04',
 			pillar: 'Shipping · Payment',
 			title: 'From port to paid',
-			body: 'FOB on board, B/L held until funds land, then e-BRC, RoDTEP and drawback filed — the cycle closes itself.',
-			stat: ['$51,456', 'realised, loop closed'],
+			body: 'Planned tracking from FOB on board and B/L release through e-BRC, RoDTEP and drawback reconciliation.',
+			stat: ['$51,456', 'sample order value in preview'],
 			href: '#lifecycle'
 		}
 	};
@@ -51,33 +51,33 @@
 		factory: {
 			n: '01',
 			pillar: 'Tally · Production · QC',
-			title: 'Your plant, live in 3D',
-			body: 'Orders, machines, crews and stock from your Tally books and the floor, on a live 3D twin of your own plant.',
-			stat: ['1', 'twin of your whole plant, always current'],
+			title: 'Your plant, previewed in 3D',
+			body: 'Explore sample orders, machines, crews and stock from Tally records and the shop floor in an interactive 3D twin preview.',
+			stat: ['1', 'interactive 3D twin preview with sample plant data'],
 			href: '#lifecycle'
 		},
 		container: {
 			n: '02',
 			pillar: 'GST · Dispatch documents',
-			title: 'GST paperwork that files itself',
-			body: 'Tax invoice, e-invoice IRN, e-way bill and delivery challan are drafted from one order — every batch still carries a QR passport.',
-			stat: ['4', 'GST documents per dispatch, handled'],
+			title: 'Unified GST dispatch docs',
+			body: 'Designed so one sales order prepares your tax invoice, e-invoice IRN, e-way bill and delivery challan — with QR passport previews.',
+			stat: ['4', 'GST documents mapped per dispatch'],
 			href: '#lifecycle'
 		},
 		freight: {
 			n: '03',
 			pillar: 'FreightLink India',
 			title: 'No empty kilometres',
-			body: 'Once your load is delivered, the freed truck is matched to the next shipper’s load in the ZENRES network.',
-			stat: ['0', 'empty runs back to base'],
+			body: 'Sample corridor model showing how freed truck capacity can match the next shipper’s load on domestic lanes.',
+			stat: ['0', 'target empty runs back to base (sample model)'],
 			href: '#freightlink'
 		},
 		port: {
 			n: '04',
 			pillar: 'Delivery · Collection',
 			title: 'From dispatch to paid',
-			body: 'Digital proof of delivery, invoice follow-up and payment matched back into Tally — the cycle closes itself.',
-			stat: ['₹4.28 L', 'collected, loop closed'],
+			body: 'Planned digital proof of delivery, invoice tracking and payment reconciliation workflows linked back toward Tally.',
+			stat: ['₹4.28 L', 'sample dispatch value in preview'],
 			href: '#lifecycle'
 		}
 	};
@@ -121,7 +121,7 @@
 
 <div class="stage" bind:this={host} class:ready={status === 'ready' && play}>
 	<div class="aura" aria-hidden="true"></div>
-	<div class="canvas" role="img" aria-label="Interactive 3D model of a ZENRES-connected factory, container, freight loop and export port">
+	<div class="canvas" role="img" aria-label="Interactive 3D preview of a sample factory, container, freight corridor and export port">
 		{#if status === 'ready' && Canvas && Scene}
 			<Canvas shadows={shadowMapType} dpr={[1, 1.75]}>
 				<Scene {play} {active} {selected} {hovered} onhover={(id: HotspotId | null) => (hovered = id)} onselect={select} />

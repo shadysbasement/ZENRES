@@ -140,7 +140,7 @@ func main() {
 			LegalApproved:      os.Getenv("ZENRES_LEGAL_APPROVED") == "true",
 			TermsVersion:       os.Getenv("ZENRES_LEGAL_TERMS_VERSION"),
 			PrivacyVersion:     os.Getenv("ZENRES_LEGAL_PRIVACY_VERSION"),
-			SupportNotify:      os.Getenv("SUPPORT_EMAIL_NOTIFICATIONS") == "true" && os.Getenv("SMTP_ADDR") != "",
+			SupportNotify:      supportNotificationsEnabled(os.Getenv("SUPPORT_EMAIL_NOTIFICATIONS"), mailer),
 			SupportPlanEnforce: os.Getenv("SUPPORT_PLAN_ENTITLEMENTS_ENFORCED") == "true",
 		},
 		MFA: mfaStore, Billing: billingStore, Sealer: sealer, Pay: pay,
@@ -166,4 +166,8 @@ func main() {
 	shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shut)
+}
+
+func supportNotificationsEnabled(optIn string, mailer auth.Mailer) bool {
+	return optIn == "true" && auth.HasDelivery(mailer)
 }

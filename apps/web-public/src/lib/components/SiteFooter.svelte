@@ -4,14 +4,15 @@
 	import { ui } from '$lib/stores/ui.svelte';
 	import { DISCLAIMERS } from '$lib/content';
 	import { LEGAL_LINKS } from '$lib/legal/policies';
+	import { SUPPORT_EMAIL, BUSINESS_ADDRESS } from '$lib/support/contact';
 	let { legalAvailable = false }: { legalAvailable?: boolean } = $props();
 
 	const domestic = $derived(ui.mode === 'domestic');
 	const columns = $derived([
 		{ title: domestic ? 'Manufacturing OS' : 'Export OS', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
-		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Free carrier onboarding', '/signup?role=transporter']] },
+		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Carrier onboarding (preview)', '/signup?role=transporter']] },
 		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
-		{ title: 'Account', links: [['Sign in', '/login'], ['Create workspace', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status'], ['Security', '/#security']] }
+		{ title: 'Account', links: [['Sign in', '/login'], ['Create an account', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status']] }
 	]);
 
 	let clicks: number[] = [];
@@ -36,10 +37,10 @@
 				<polygon points="2.5,2.5 76,2.5 2.5,76" fill="#f5f5f6" stroke="#f5f5f6" stroke-width="5" stroke-linejoin="round" />
 				<polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8a8f98" stroke="#8a8f98" stroke-width="5" stroke-linejoin="round" />
 			</svg></span>
-			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">Automated.</span></h2>
+			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">In one flow.</span></h2>
 			<div class="cta-actions on-dark">
-				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
-				<a href="/pricing" class="btn btn-outline btn-lg">Compare plans</a>
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Create an account <span class="arrow">→</span></a></span>
+				<a href="/pricing" class="btn btn-outline btn-lg">Compare proposed plans</a>
 			</div>
 		</div>
 	</section>
@@ -48,7 +49,7 @@
 		<div class="cols">
 			<div class="brandcol">
 				<Brand size={26} inverse />
-				<p>{domestic ? 'The manufacturing and dispatch operating system for Indian factories — Tally books, a live 3D plant twin, GST paperwork and FreightLink backhaul, from order to dispatch.' : 'The export operating system for Indian manufacturers — costing, production, quality, compliance, shipping and payment, from CAD to cash.'}</p>
+				<p>{domestic ? 'A manufacturing and dispatch platform for Indian factories — interactive Tally, 3D plant twin and QR previews today alongside our roadmap for GST dispatch and FreightLink backhaul.' : 'An export and manufacturing platform for Indian factories — interactive Tally, carbon and QR previews today alongside our staged lifecycle roadmap from CAD to cash.'}</p>
 			</div>
 			{#each columns as col (col.title)}
 				<div class="col">
@@ -62,7 +63,27 @@
 			{/each}
 		</div>
 
-		<div class="notes" id="security">
+		<div class="contact-block">
+			<div class="contact-item">
+				<span class="eyebrow">Operating entity</span>
+				<p class="contact-name">{BUSINESS_ADDRESS.name}</p>
+				<p class="contact-reg">{BUSINESS_ADDRESS.registration}</p>
+			</div>
+			<div class="contact-item">
+				<span class="eyebrow">Business address</span>
+				<address class="contact-address">
+					{#each BUSINESS_ADDRESS.lines as line (line)}
+						<span class="contact-line">{line}</span>
+					{/each}
+				</address>
+			</div>
+			<div class="contact-item">
+				<span class="eyebrow">Support</span>
+				<a href="mailto:{SUPPORT_EMAIL}" class="contact-email link-u">{SUPPORT_EMAIL}</a>
+			</div>
+		</div>
+
+		<div class="notes">
 			<p><span class="mono">[1]</span> {DISCLAIMERS.reporting}</p>
 			<p><span class="mono">[2]</span> {DISCLAIMERS.buyers}</p>
 			<p><span class="mono">[3]</span> {DISCLAIMERS.anchoring}</p>
@@ -150,6 +171,56 @@
 		font-size: var(--fs-sm);
 		color: #dcdce0;
 	}
+	.contact-block {
+		display: grid;
+		grid-template-columns: 1.6fr 2fr 2fr;
+		gap: 24px 40px;
+		padding-block: 28px;
+		border-top: 1px solid var(--obsidian-line);
+		align-items: start;
+	}
+	.contact-item {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+	}
+	.contact-block .eyebrow {
+		color: var(--vault-dim);
+	}
+	.contact-name {
+		margin-top: 10px;
+		font-size: var(--fs-sm);
+		font-weight: 600;
+		color: #dcdce0;
+	}
+	.contact-reg {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+		color: #8a8f98;
+	}
+	.contact-address {
+		margin-top: 10px;
+		font-style: normal;
+		font-size: var(--fs-sm);
+		line-height: 1.55;
+		color: #dcdce0;
+	}
+	.contact-line {
+		display: block;
+	}
+	.contact-email {
+		display: inline-block;
+		margin-top: 10px;
+		font-size: var(--fs-sm);
+		color: #dcdce0;
+	}
+	.contact-email:hover {
+		color: #ffffff;
+	}
+	.contact-email:focus-visible {
+		outline: 2px solid var(--zr-sky);
+		outline-offset: 3px;
+	}
 	.notes {
 		display: grid;
 		grid-template-columns: repeat(2, 1fr);
@@ -210,8 +281,15 @@
 		.notes {
 			grid-template-columns: 1fr;
 		}
+		.contact-block {
+			grid-template-columns: repeat(2, 1fr);
+		}
 	}
 	@media (max-width: 560px) {
+		.contact-block {
+			grid-template-columns: 1fr;
+			gap: 20px;
+		}
 		.footer-bar {
 			flex-direction: column;
 		}

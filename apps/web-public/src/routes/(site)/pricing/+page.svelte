@@ -5,23 +5,23 @@
 	import PricingMatrix from '$lib/components/PricingMatrix.svelte';
 
 	const faqs = [
-		['Is pricing in USD?', 'Yes. All contract pricing is in USD, excluding applicable taxes. INR and EUR figures shown on this page are indicative conversions for convenience.'],
-		['What does “2 months free” mean?', 'Annual billing is priced at ten times the monthly fee: $990, $2,490 and $4,990 per year respectively.'],
-		['Do I lose features when my plan has limits?', 'No. Your workspace is complete for your tier. When your own work reaches a limit — a second plant, a sixth product line — ZENRES shows a quiet one-line note you can dismiss.'],
-		['Who is Export Enterprise for?', 'Large-scale exporters running several plants, entities, buyers and job-workers. It includes 15 supplier or job-worker seats; each additional active seat is $25/month, always shown for confirmation before an invite is sent.'],
-		['Is FreightLink transport included in the subscription?', 'No. Freight transport is paid separately. The optional 2% FreightLink network commission is illustrative and always disclosed before booking.'],
-		['Can transporters join for free?', 'Yes. Basic carrier registration and verification is free, and organic ranking never depends on paid promotion.'],
-		['What is the assisted setup sprint?', 'An optional $350 engagement where our team maps your Tally ledgers, BOMs, T&A templates and compliance documents so your first shipment runs through ZENRES end to end.']
+		['Is pricing in USD?', 'Yes. Published illustrative plan figures are in USD, excluding applicable taxes. INR and EUR figures shown on this page are indicative conversions, and checkout and live billing are not active yet.'],
+		['What does “2 months free” mean?', 'Proposed annual plans are priced at ten times the monthly figure: $990, $2,490 and $4,990 per year respectively.'],
+		['Do I lose features when my plan has limits?', 'No. Each tier is designed as a complete workspace for its scope. When work reaches a plan limit — a second plant, a sixth product line — ZENRES shows a quiet one-line note you can dismiss.'],
+		['Who is Export Enterprise for?', 'Designed for large-scale exporters running several plants, entities, buyers and job-workers. The proposed tier includes 15 supplier or job-worker seats; additional active seats are priced at $25/month, always shown for confirmation before an invite is sent.'],
+		['Is FreightLink transport included in the subscription?', 'No. Freight transport is paid separately. The optional 2% FreightLink network commission is illustrative and always disclosed before booking. Live FreightLink onboarding is not open yet.'],
+		['Can transporters join for free?', 'When carrier onboarding opens, basic registration and verification are planned to be free, and organic ranking will never depend on paid promotion. Live carrier onboarding is not open yet.'],
+		['What is the assisted setup sprint?', 'A proposed optional $350 onboarding engagement for mapping Tally ledgers, BOMs, T&A templates and compliance workflows once live customer onboarding opens.']
 	];
 	let open = $state<number | null>(0);
 </script>
 
-<Seo title="ZENRES Pricing — Starter, Growth & Export Enterprise Plans" description="ZENRES plans: MSME Starter $99/mo, MSME Growth $249/mo, Export Enterprise $499/mo. Two months free on annual billing. Indicative INR and EUR prices." />
+<Seo title="ZENRES Pricing — Illustrative Plans & Feature Matrix" description="Illustrative ZENRES plans: MSME Starter $99/mo, MSME Growth $249/mo, Export Enterprise $499/mo. Indicative INR and EUR figures; billing not active yet." />
 
 <section class="head container-wide">
-	<span class="eyebrow" use:reveal>Pricing</span>
+	<span class="eyebrow" use:reveal>Illustrative pricing</span>
 	<SplitText tag="h1" class="p-title" lines={[[{ text: 'From first order' }], [{ text: 'to full scale.', accent: true }]]} />
-	<p class="lede" use:reveal={{ delay: 200 }}>Choose a complete workspace for where your business is today. Move up when your plants, product lines or job-worker network grow — never because a padlock told you to.</p>
+	<p class="lede" use:reveal={{ delay: 200 }}>Illustrative plan tiers for future customer launch — checkout and live billing are not active yet. Every tier is designed as a complete workspace without feature padlocks. <a href="/features" class="link-u">See what is live or interactive today</a>.</p>
 </section>
 
 <section class="container-wide body">
@@ -54,6 +54,15 @@
 		font-size: var(--fs-display);
 		letter-spacing: var(--tracking-display);
 		line-height: 0.98;
+	}
+	.head .lede a {
+		color: var(--ink-primary);
+		text-decoration: underline;
+		text-decoration-color: var(--border-strong);
+		text-underline-offset: 4px;
+	}
+	.head .lede a:hover {
+		text-decoration-color: var(--ink-primary);
 	}
 	.body {
 		padding-bottom: 80px;

@@ -56,7 +56,9 @@ func session(t *testing.T, rec *httptest.ResponseRecorder) []*http.Cookie {
 	return []*http.Cookie{sc, cc}
 }
 
-func csrfHdr(c []*http.Cookie) map[string]string { return map[string]string{"X-CSRF-Token": c[1].Value} }
+func csrfHdr(c []*http.Cookie) map[string]string {
+	return map[string]string{"X-CSRF-Token": c[1].Value}
+}
 
 const pw = "Deccan-Alloy-2026!"
 
@@ -251,6 +253,9 @@ func TestBillingCheckoutConfirmActivatesPlan(t *testing.T) {
 	if rec.Code != 200 || decode(t, rec)["tier"] != "growth" {
 		t.Fatalf("confirm: %d %s", rec.Code, rec.Body)
 	}
+	if got := decode(t, rec)["redirect"]; got != "https://app.zevra.io/settings?paid=1" {
+		t.Fatalf("confirmation must point to an existing app route, got %v", got)
+	}
 	if !strings.Contains(mail.last, "Payment received") {
 		t.Fatalf("receipt email missing: %q", mail.last)
 	}
@@ -265,6 +270,7 @@ func TestBillingCheckoutConfirmActivatesPlan(t *testing.T) {
 }
 
 func TestBankTransferInvoiceDoesNotActivate(t *testing.T) {
+	t.Setenv("BANK_TRANSFER_DETAILS", "Test bank, account 123, IFSC TEST0001")
 	_, h, mail := newMFAServer(t)
 	sess := onboard(t, h, signUp(t, h, mail, "cfo@deccanalloy.in"), "importer_hub")
 	rec := do(t, h, "POST", "/api/v1/billing/checkout", map[string]any{"plan": "importer_hub", "cycle": "annual", "currency": "USD", "method": "bank_transfer"}, sess, csrfHdr(sess))

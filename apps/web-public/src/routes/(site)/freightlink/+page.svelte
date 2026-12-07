@@ -20,22 +20,22 @@
 	];
 </script>
 
-<Seo title="ZENRES FreightLink — Truck Backhaul Network for India" description="After delivery, ZENRES FreightLink books your freed truck or container for the next shipper’s load — no empty return runs, with QR pickup and digital POD." />
+<Seo title="ZENRES FreightLink — Truck Backhaul Corridor Preview" description="Interactive preview of ZENRES FreightLink — sample Indian backhaul corridors, matching rules, QR pickup and digital POD. Live onboarding is not open yet." />
 
 <section class="hero container-wide">
-	<span class="eyebrow" use:reveal>FreightLink — the ZENRES network</span>
+	<span class="eyebrow" use:reveal>FreightLink — Interactive corridor preview</span>
 	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Delivered is not' }], [{ text: 'the end of the road.' }], [{ text: 'No empty kilometres.', accent: true }]]} />
 	<div class="hero-row">
-		<p class="lede" use:reveal={{ delay: 200 }}>When your consignment is delivered, the container is free — but it doesn’t drive home empty. FreightLink releases that capacity to the ZENRES network, where the next shipper near the drop point books it for their own load, to wherever it’s going. Hard filters first, then ranked by pickup detour, availability, quote and reliability.</p>
+		<p class="lede" use:reveal={{ delay: 200 }}>How FreightLink is designed to match freed truck or container capacity to nearby shipper loads — hard filters first, then ranked by pickup detour, availability, quote and reliability. Explore the interactive sample corridors below; live carrier and shipper onboarding is not open yet.</p>
 		<div class="ctas" use:reveal={{ delay: 300 }}>
-			<span use:magnetic><a class="btn btn-primary btn-lg" href="/signup?role=transporter">Register as transporter — free</a></span>
-			<a class="btn btn-lg" href="/signup?plan=growth">Ship with FreightLink</a>
+			<span use:magnetic><a class="btn btn-primary btn-lg" href="/signup?role=transporter">Create an account</a></span>
+			<a class="btn btn-lg" href="/features">See feature availability</a>
 		</div>
 	</div>
 	<dl class="stats">
-		<div use:reveal><dt class="eyebrow">Pilot lanes</dt><dd><CountUp value={2} /></dd></div>
+		<div use:reveal><dt class="eyebrow">Sample corridors</dt><dd><CountUp value={2} /></dd></div>
 		<div use:reveal={{ delay: 80 }}><dt class="eyebrow">Network stages</dt><dd><CountUp value={8} /></dd></div>
-		<div use:reveal={{ delay: 160 }}><dt class="eyebrow">Carrier registration</dt><dd class="num">$0</dd></div>
+		<div use:reveal={{ delay: 160 }}><dt class="eyebrow">Planned carrier fee</dt><dd class="num">$0</dd></div>
 		<div use:reveal={{ delay: 240 }}><dt class="eyebrow">Illustrative commission</dt><dd><CountUp value={2} suffix="%" /></dd></div>
 	</dl>
 </section>
@@ -46,8 +46,8 @@
 
 <section class="container-wide section split">
 	<div>
-		<span class="eyebrow" use:reveal>Transporter onboarding</span>
-		<h2 use:reveal={{ delay: 80 }}>Free to join. <span class="serif">Verified to win.</span></h2>
+		<span class="eyebrow" use:reveal>Planned transporter onboarding</span>
+		<h2 use:reveal={{ delay: 80 }}>Planned onboarding. <span class="serif">Verified without pay-to-rank.</span></h2>
 	</div>
 	<ol class="steps" role="list">
 		{#each onboarding as [t, b], i (t)}

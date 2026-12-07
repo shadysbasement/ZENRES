@@ -5,7 +5,7 @@
 
 	let { data } = $props();
 
-	type Status = { email: string; totp_enabled: boolean; totp_enabled_at?: string; backup_remaining: number; passkeys: number; totp_available: boolean };
+	type Status = { email: string; email_otp: boolean; totp_enabled: boolean; totp_enabled_at?: string; backup_remaining: number; passkeys: number; totp_available: boolean };
 	let status = $state<Status | null>(null);
 	let loadError = $state('');
 
@@ -128,7 +128,7 @@
 	<header>
 		<span class="eyebrow">Account security</span>
 		<h1>Keep your workspace <span class="serif">yours.</span></h1>
-		<p class="lede">Signed in as <strong>{data.user.email}</strong>. Every sign-in already needs a second step; an authenticator app makes it faster and works offline.</p>
+		<p class="lede">Signed in as <strong>{data.user.email}</strong>. An authenticator app adds a second step that works offline.</p>
 	</header>
 
 	{#if loadError}
@@ -211,14 +211,14 @@
 		</section>
 
 		<!-- Email codes -->
-		<section class="card on">
+		<section class="card" class:on={status.email_otp}>
 			<div class="row">
 				<div class="glyph" aria-hidden="true"><svg viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3.5 6.5 12 13l8.5-6.5" /></svg></div>
 				<div class="grow">
 					<h2>Email one-time codes</h2>
-					<p>{status.totp_enabled ? 'Fallback when your authenticator is not to hand.' : 'Sent to'} <strong>{status.email}</strong>{status.totp_enabled ? '' : ' every time you sign in with a password.'}</p>
+					<p>{#if status.email_otp}{status.totp_enabled ? 'Fallback codes are sent to' : 'Sent to'} <strong>{status.email}</strong>{status.totp_enabled ? '.' : ' when you sign in with a password.'}{:else}Email codes are temporarily unavailable. Use an enrolled authenticator or passkey to sign in.{/if}</p>
 				</div>
-				<span class="state ok">Always on</span>
+				<span class="state" class:ok={status.email_otp}>{status.email_otp ? 'Available' : 'Unavailable'}</span>
 			</div>
 		</section>
 

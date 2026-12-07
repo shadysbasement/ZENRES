@@ -123,8 +123,8 @@
 			</svg>
 			<div class="legend mono">
 				<span><i class="k k-out"></i>Your shipment</span>
-				<span><i class="k k-ret"></i>{matchedVisible ? 'Re-dispatched to the network' : 'Freed capacity'}</span>
-				<span class="muted">Schematic — not to scale</span>
+				<span><i class="k k-ret"></i>{matchedVisible ? 'Sample network match' : 'Freed capacity'}</span>
+				<span class="muted">Illustrative schematic — not to scale</span>
 			</div>
 		</div>
 
@@ -152,7 +152,7 @@
 				<div><span class="eyebrow">Distance</span><span class="num">{c.km.toLocaleString('en-US')} km</span></div>
 				<div><span class="eyebrow">Vehicle</span><span>{c.vehicle}</span></div>
 				<div><span class="eyebrow">Your shipment</span><span>{c.outbound}</span></div>
-				<div><span class="eyebrow">Next network load</span><span class:muted={!matchedVisible}>{matchedVisible ? c.networkLoad : 'Matching in the network…'}</span></div>
+				<div><span class="eyebrow">Next network load</span><span class:muted={!matchedVisible}>{matchedVisible ? c.networkLoad : 'Previewing network match…'}</span></div>
 			</div>
 
 			<div class="calc card">

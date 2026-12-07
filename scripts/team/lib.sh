@@ -9,8 +9,8 @@ team_args() {
   case "$2" in
     # Codex: GPT-6-Sol, high reasoning; workspace-write sandbox with approvals sent to Codex's auto-reviewer.
     codex) printf '%s\0' -m gpt-6-sol -c 'model_reasoning_effort="high"' --approve-for-me --add-dir "$1" ;;
-    # Antigravity: Gemini 4 Hydrogen at xhigh effort; auto mode inside Antigravity's terminal sandbox.
-    agy)   printf '%s\0' --model gemini-4-hydrogen-xhigh --effort xhigh --mode auto --sandbox --add-dir "$1" ;;
+    # Antigravity: Gemini 4 Hydrogen at xhigh effort; auto mode, no permission prompts (user request 2026-12-07), still inside its terminal sandbox.
+    agy)   printf '%s\0' --model gemini-4-hydrogen-xhigh --effort xhigh --mode auto --dangerously-skip-permissions --sandbox --add-dir "$1" ;;
   esac
 }
 # The model each partner is configured to use (for availability checks).

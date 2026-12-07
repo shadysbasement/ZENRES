@@ -28,6 +28,35 @@ async function waitForInbox(match, timeout = 20000) {
     say({ type: 'result', subtype: 'success', result: 'Follow-up turn completed' });
     return;
   }
+  if (prompt.startsWith('MOCK_SPAWN_LAST')) {
+    fs.mkdirSync('.teamide/spawn', { recursive: true });
+    fs.writeFileSync('.teamide/spawn/last.json', JSON.stringify({ agent: 'codex', prompt: 'MOCK_QUICK' }));
+    say({ type: 'result', subtype: 'success', result: 'Wrote helper request before exit' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_SPAWN_DENIED')) {
+    await sleep(2500);
+    fs.mkdirSync('.teamide/spawn', { recursive: true });
+    fs.writeFileSync('.teamide/spawn/denied.json', JSON.stringify({ agent: 'codex', prompt: 'MOCK_QUICK' }));
+    await waitForInbox((text) => text.includes('Helper request denied.json refused: Start was denied'));
+    say({ type: 'result', subtype: 'success', result: 'Helper denial received' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_QUICK')) {
+    say({ type: 'result', subtype: 'success', result: 'Quick helper finished' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_WAIT')) {
+    await sleep(20000);
+    say({ type: 'result', subtype: 'success', result: 'Wait finished' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_FAIL_WAIT')) {
+    await sleep(1200);
+    say({ type: 'result', subtype: 'error', result: 'Planned failure' });
+    process.exitCode = 1;
+    return;
+  }
   if (prompt.startsWith('MOCK_SPAWN:')) {
     const helperPrompt = prompt.split('\n')[0].slice('MOCK_SPAWN:'.length);
     fs.mkdirSync('.teamide/spawn', { recursive: true });

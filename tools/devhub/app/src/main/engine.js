@@ -121,8 +121,12 @@ class Engine extends EventEmitter {
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
     fs.writeFileSync(exclude, text);
   }
-  async _scanOutbox(r) {
-    if (r.outboxScan) return r.outboxScan;
+  async _scanOutbox(r, final = false) {
+    if (r.outboxScan) {
+      await r.outboxScan;
+      if (final) return this._scanOutbox(r, true);
+      return;
+    }
     r.outboxScan = (async () => {
       const dir = path.join(r.worktree, '.teamide', 'outbox');
       let entries;
@@ -141,7 +145,7 @@ class Engine extends EventEmitter {
         let message;
         try { if (st.size > 32 * 1024) throw new Error('file exceeds 32 KB'); message = JSON.parse(fs.readFileSync(full, 'utf8')); }
         catch (e) {
-          if (!stable && st.size <= 32 * 1024) continue;
+          if (!final && !stable && st.size <= 32 * 1024) continue;
           this._out(r, [{ kind: 'error', text: `Ignored malformed agent message ${file}: ${e.message}` }]);
           fs.rmSync(full, { force: true }); r.outboxSeen.delete(file); continue;
         }
@@ -171,8 +175,22 @@ class Engine extends EventEmitter {
   _inbox(r, text) {
     fs.appendFileSync(path.join(r.worktree, '.teamide', 'inbox.md'), `\n${text}\n`);
   }
-  async _scanSpawn(r) {
-    if (r.spawnScan) return r.spawnScan;
+  _armProtocol(r) {
+    if (!r.outboxTimer) {
+      r.outboxTimer = setInterval(() => this._scanOutbox(r).catch((e) => this._out(r, [{ kind: 'error', text: `Outbox scan failed: ${e.message}` }])), 1000);
+      r.outboxTimer.unref?.();
+    }
+    if (!r.spawnTimer) {
+      r.spawnTimer = setInterval(() => this._scanSpawn(r).catch((e) => this._out(r, [{ kind: 'error', text: `Spawn scan failed: ${e.message}` }])), 1000);
+      r.spawnTimer.unref?.();
+    }
+  }
+  async _scanSpawn(r, final = false) {
+    if (r.spawnScan) {
+      await r.spawnScan;
+      if (final) return this._scanSpawn(r, true);
+      return;
+    }
     r.spawnScan = (async () => {
       const dir = path.join(r.worktree, '.teamide', 'spawn');
       if (!fs.existsSync(dir)) return;
@@ -180,23 +198,49 @@ class Engine extends EventEmitter {
         const file = path.join(dir, name);
         let st;
         try { st = fs.lstatSync(file); } catch { continue; }
-        if (!st.isFile() || Date.now() - st.mtimeMs < 300) continue;
+        if (!st.isFile()) continue;
+        let m;
         try {
           if (st.size > 32 * 1024) throw new Error('request exceeds 32 KB');
-          const m = JSON.parse(fs.readFileSync(file, 'utf8'));
+          m = JSON.parse(fs.readFileSync(file, 'utf8'));
+        } catch (e) {
+          const seen = r.spawnSeen ||= new Map();
+          const prev = seen.get(name);
+          const now = Date.now();
+          if (!final && (!prev || prev.size !== st.size || prev.mtimeMs !== st.mtimeMs || now - prev.at < 300)) {
+            seen.set(name, { size: st.size, mtimeMs: st.mtimeMs, at: prev?.size === st.size && prev.mtimeMs === st.mtimeMs ? prev.at : now });
+            continue;
+          }
+          this._inbox(r, `Helper request ${name} refused: ${e.message}`);
+          fs.rmSync(file, { force: true });
+          seen.delete(name);
+          continue;
+        }
+        try {
           if (!['claude', 'codex', 'agy'].includes(m.agent)) throw new Error('agent must be claude, codex, or agy');
           if (typeof m.prompt !== 'string' || !m.prompt.trim() || m.prompt.length > 8000) throw new Error('prompt must be 1–8000 characters');
           if (m.files != null && (!Array.isArray(m.files) || m.files.length > 20 || m.files.some((f) => typeof f !== 'string' || !f || f.startsWith('/') || f.split('/').includes('..')))) throw new Error('invalid files');
           if (m.reason != null && (typeof m.reason !== 'string' || m.reason.length > 1000)) throw new Error('invalid reason');
           if (r.parent) throw new Error('a helper may not start helpers');
-          if (r.helpers >= 3) throw new Error('limit of 3 helpers per run');
-          if ([...this.runs.values()].filter((x) => ['pending', 'running'].includes(x.status)).length >= 6) throw new Error('limit of 6 running runs per person');
+          if (r.helpers + (r.helperPending || 0) >= 3) throw new Error('limit of 3 helpers per run');
+          const active = [...this.runs.values()].filter((x) => ['pending', 'running'].includes(x.status)).length;
+          const reserved = [...this.runs.values()].reduce((n, x) => n + (x.helperPending || 0), 0);
+          if (active + reserved >= 6) throw new Error('limit of 6 running runs per person');
           if (!listAgents(this.getConfig().customAgents).find((a) => a.id === m.agent)?.installed) throw new Error(`${m.agent} is not installed locally`);
-          r.helpers++;
-          try {
-            const id = await this.start({ sid: r.sid, agentId: m.agent, prompt: m.prompt, parent: r.id });
-            this._inbox(r, `Helper ${id} (${m.agent}) started for: ${m.prompt}`);
-          } catch (e) { r.helpers--; throw e; }
+          fs.rmSync(file, { force: true }); // consume before the approval wait
+          r.helperPending = (r.helperPending || 0) + 1;
+          Promise.resolve().then(() => this.start({ sid: r.sid, agentId: m.agent, prompt: m.prompt, parent: r.id }))
+            .then((id) => {
+              const child = this.runs.get(id);
+              if (child?.processStarted && child.base && fs.existsSync(child.worktree)) {
+                r.helpers++;
+                this._inbox(r, `Helper ${id} (${m.agent}) started for: ${m.prompt}`);
+              } else {
+                this._inbox(r, `Helper request ${name} refused: ${child?.status === 'stopped' ? 'Start was denied' : child?.log.at(-1)?.text || 'Could not start helper'}`);
+              }
+            })
+            .catch((e) => this._inbox(r, `Helper request ${name} refused: ${e.message}`))
+            .finally(() => { r.helperPending--; });
         } catch (e) { this._inbox(r, `Helper request ${name} refused: ${e.message}`); }
         finally { fs.rmSync(file, { force: true }); }
       }
@@ -208,10 +252,11 @@ class Engine extends EventEmitter {
     if (!r) throw new Error('This run is not yours or is unavailable on this machine');
     if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Message must be 1–8000 characters');
     if (!['running', 'done', 'stopped', 'failed'].includes(r.status)) throw new Error('This run cannot accept a follow-up');
+    if (!r.base || !fs.existsSync(r.worktree)) throw new Error('This run never started or its worktree is unavailable');
     const user = this.hub.state.you.name;
     if (!queued) {
-      this._out(r, [{ kind: 'user', text, user }]);
       await this.hub.request({ type: 'run.followup', runId, text });
+      this._out(r, [{ kind: 'user', text, user }]);
     }
     if (r.status === 'running') {
       this._inbox(r, `### Follow-up from ${user} at ${new Date().toISOString()}\n${text}`);
@@ -223,13 +268,12 @@ class Engine extends EventEmitter {
     const recap = `Continue the previous work in this same branch. Original prompt: ${r.prompt}\nPrevious work is already in this branch.\nNew request: ${text}`;
     const prompt = r.sessionId ? text : recap;
     const gitDir = path.resolve(this.getWorkspace().root, (await git(this.getWorkspace().root, ['rev-parse', '--git-common-dir'])).trim());
-    this._status(r, 'running');
     r.stopped = false;
     try { await this._launchTurn(r, prompt, agent, policy, gitDir); }
     catch (e) { this._out(r, [{ kind: 'error', text: e.message }]); this._status(r, 'failed', { summary: e.message }); throw e; }
     return true;
   }
-  list() { return [...this.runs.values()].map(({ proc, watcher, outboxTimer, spawnTimer, outboxSeen, outboxScan, spawnScan, deliveredMessages, pendingFollowups, ...r }) => ({ ...r, canFollowUp: !['merged', 'discarded', 'pending', 'awaiting-merge', 'conflict'].includes(r.status), touched: [...r.touched], log: undefined })); }
+  list() { return [...this.runs.values()].map(({ proc, watcher, outboxTimer, spawnTimer, outboxSeen, outboxScan, spawnSeen, spawnScan, deliveredMessages, pendingFollowups, ...r }) => ({ ...r, canFollowUp: ['running', 'done', 'stopped', 'failed'].includes(r.status) && !!r.base && fs.existsSync(r.worktree), touched: [...r.touched], log: undefined })); }
 
   async _approval(sid, runId, kind, detail) {
     const { approvalId } = await this.hub.request({ type: 'approval.request', sid, runId, kind, detail });
@@ -336,10 +380,6 @@ class Engine extends EventEmitter {
       fs.mkdirSync(path.join(worktree, '.teamide', 'outbox'), { recursive: true });
       fs.mkdirSync(path.join(worktree, '.teamide', 'spawn'), { recursive: true });
       fs.writeFileSync(path.join(worktree, '.teamide', 'inbox.md'), '# Agent inbox\n');
-      r.outboxTimer = setInterval(() => this._scanOutbox(r).catch((e) => this._out(r, [{ kind: 'error', text: `Outbox scan failed: ${e.message}` }])), 1000);
-      r.outboxTimer.unref?.();
-      r.spawnTimer = setInterval(() => this._scanSpawn(r).catch((e) => this._out(r, [{ kind: 'error', text: `Spawn scan failed: ${e.message}` }])), 1000);
-      r.spawnTimer.unref?.();
       const gitDir = path.resolve(ws.root, (await git(ws.root, ['rev-parse', '--git-common-dir'])).trim());
 
       const context = await this.buildContext(id).catch((e) => `# Team context unavailable (${e.message})`);
@@ -368,7 +408,12 @@ class Engine extends EventEmitter {
       r.turns++;
       this._status(r, 'running', { branch });
       this._out(r, [{ kind: 'meta', text: `${agent.label} on branch ${branch}${sandboxed ? ' (sandboxed)' : agent.ownSandbox ? ' (agent\'s own sandbox)' : ''}` }]);
+      this._armProtocol(r);
       const proc = spawn(command, args, { cwd: worktree, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
+      const started = new Promise((resolve, reject) => {
+        proc.once('spawn', () => { r.processStarted = true; resolve(); });
+        proc.once('error', reject);
+      });
       r.proc = proc;
       this._watch(r);
       const parseLine = createParser();
@@ -382,6 +427,7 @@ class Engine extends EventEmitter {
       proc.stderr.on('data', (d) => { errBuf += d; let i; while ((i = errBuf.indexOf('\n')) >= 0) { const l = errBuf.slice(0, i); errBuf = errBuf.slice(i + 1); if (l.trim()) this._out(r, [{ kind: 'stderr', text: l }]); } });
       proc.on('error', (e) => { this._out(r, [{ kind: 'error', text: `Could not start ${agent.command}: ${e.message}` }]); });
       proc.on('close', (code) => { if (buf.trim()) { r.sessionId ||= sessionId(buf); this._out(r, parseLine(buf)); } this._finish(r, code).catch((e) => this._out(r, [{ kind: 'error', text: e.message }])); });
+      await started;
   }
 
   // Report the agent's file edits live: touched files (for collision checks) and contents (for watchers).
@@ -414,10 +460,12 @@ class Engine extends EventEmitter {
   async _finish(r, code) {
     r.watcher?.close();
     r.proc = null;
+    clearInterval(r.outboxTimer); r.outboxTimer = null;
+    clearInterval(r.spawnTimer); r.spawnTimer = null;
     if (r.status === 'stopping') r.stopped = true;
     // Publish notes the agent left for the team.
-    await this._scanOutbox(r).catch(() => {});
-    await this._scanSpawn(r).catch(() => {});
+    await this._scanOutbox(r, true).catch(() => {});
+    await this._scanSpawn(r, true).catch(() => {});
     await this._publishOutbox(r).catch(() => {});
     const { changed, diffstat } = await this._queue(this.getWorkspace(), async () => {
       await git(r.worktree, ['add', '-A']);
@@ -432,7 +480,8 @@ class Engine extends EventEmitter {
       this._out(r, [{ kind: 'error', text: `${r.agentLabel} is not signed in on this laptop. Open a terminal, run "${resolveAgent(r.agent, this.getConfig().customAgents).command}" (or its login command, e.g. "codex login") and sign in with your own plan, then run again.` }]);
     }
     this._status(r, status, { summary: last ? last.text.slice(0, 500) : `exit ${code}`, diffstat });
-    if (r.pendingFollowups?.length && status !== 'stopped') {
+    if (status === 'stopped' || status === 'failed') r.pendingFollowups = [];
+    if (r.pendingFollowups?.length) {
       const next = r.pendingFollowups.shift();
       await this.followup({ runId: r.id, text: next }, true);
     }

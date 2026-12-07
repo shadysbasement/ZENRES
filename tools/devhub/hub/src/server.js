@@ -43,7 +43,8 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
   };
   const sessionsFor = (project) => all(db, 'SELECT * FROM sessions WHERE project = ? AND archived = 0 ORDER BY created', project)
     .map((s) => ({ ...s, policy: { ...DEFAULT_POLICY, ...json(s.policy, {}) } }));
-  const runRow = (r) => r && { ...r, touched: json(r.touched, []), canFollowUp: !['merged', 'discarded', 'pending', 'awaiting-merge', 'conflict'].includes(r.status) };
+  // Only the owner's local engine knows whether the worktree still exists.
+  const runRow = (r) => r && { ...r, touched: json(r.touched, []), canFollowUp: false };
   const activeRuns = (project) => all(db, `SELECT * FROM runs WHERE project = ? AND status IN ('pending','running') ORDER BY started`, project).map(runRow);
   const recentRuns = (project) => all(db, 'SELECT * FROM runs WHERE project = ? ORDER BY started DESC LIMIT 50', project).map(runRow);
   const noteRow = (n) => ({ ...n, files: json(n.files, {}) });

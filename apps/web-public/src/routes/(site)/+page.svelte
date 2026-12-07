@@ -8,7 +8,7 @@
 	import DomesticFlow from '$lib/components/DomesticFlow.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import Marquee from '$design/components/Marquee.svelte';
-	import { reveal, magnetic, parallax, scrollToTarget } from '$design/motion';
+	import { magnetic, scrollToTarget } from '$design/motion';
 	import HeroStage from '$lib/three/HeroStage.svelte';
 	import DocChaos from '$lib/components/DocChaos.svelte';
 	import Journey3D from '$lib/components/Journey3D.svelte';
@@ -30,13 +30,6 @@
 	});
 
 	const sectors = ['Home décor', 'Metalware', 'Handicrafts', 'Lighting', 'Furniture', 'Textiles', 'Industrial components'];
-
-	const trust = [
-		['Tenant isolation', 'PostgreSQL row-level security on every tenant-scoped table. Suppliers and job-workers never see each other.'],
-		['Argon2id credentials', 'Memory-hard password hashing, mandatory email verification and optional TOTP.'],
-		['Passkeys & Proton', 'WebAuthn passkeys tuned for Proton Pass, with PGP-encrypted login links via WKD.'],
-		['Tamper-evident audit', 'SHA-256 hash-chained evidence trail with selective off-chain anchoring.']
-	];
 </script>
 
 <Seo
@@ -199,33 +192,6 @@
 	</SectionHead>
 	<PricingMatrix defaultCurrency={domestic ? 'INR' : 'USD'} />
 	<p class="section-note">{DISCLAIMERS.reporting}</p>
-</section>
-
-<!-- ───────────────────────── TRUST ───────────────────────── -->
-<section class="trust-wrap on-dark">
-	<div class="section container-wide trust">
-		<div>
-			<span class="eyebrow" use:reveal><span class="idx">08</span> — Security</span>
-			<h2 class="trust-title" use:reveal={{ delay: 80 }}>Secure <span>by design.</span></h2>
-			<div class="trust-grid">
-				{#each trust as [title, body], i (title)}
-					<div class="trust-item" use:reveal={{ delay: i * 90 }}>
-						<span class="ti">0{i + 1}</span>
-						<h3>{title}</h3>
-						<p>{body}</p>
-					</div>
-				{/each}
-			</div>
-		</div>
-		<div class="trust-visual" aria-hidden="true">
-			<div class="tv-inner" use:parallax={0.06}>
-				<span>sha256 · 9f2c…e41a</span>
-				<span>rls · org_id = current_setting('app.current_org_id')</span>
-				<span>argon2id · t=3 m=64MiB p=4</span>
-				<span>webauthn · proton pass</span>
-			</div>
-		</div>
-	</div>
 </section>
 
 <style>
@@ -464,91 +430,6 @@
 		color: var(--ink-faint);
 	}
 
-	/* TRUST */
-	.trust-wrap {
-		background: #0e0e0f;
-	}
-	.trust {
-		display: grid;
-		grid-template-columns: 8fr 4fr;
-		gap: clamp(24px, 4vw, 64px);
-		align-items: stretch;
-	}
-	.trust-title {
-		margin: 18px 0 40px;
-		font-size: clamp(2.4rem, 4.4vw, 4.4rem);
-		letter-spacing: -0.05em;
-		line-height: 1;
-	}
-	.trust-title span {
-		color: var(--zr-steel);
-	}
-	.trust-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		border-top: 1px solid #2e3035;
-	}
-	.trust-item {
-		padding: 28px 28px 28px 0;
-		border-bottom: 1px solid #2e3035;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.trust-item:nth-child(odd) {
-		border-right: 1px solid #2e3035;
-	}
-	.trust-item:nth-child(even) {
-		padding-left: 28px;
-	}
-	.ti {
-		font-family: var(--font-mark);
-		font-size: 11px;
-		color: #8a8f98;
-	}
-	.trust-item h3 {
-		font-size: 1.35rem;
-	}
-	.trust-item p {
-		font-size: var(--fs-sm);
-		color: #8a8f98;
-	}
-	.trust-visual {
-		position: relative;
-		border-radius: var(--radius-lg);
-		overflow: hidden;
-		min-height: 280px;
-		background-color: #151618;
-		background-image: linear-gradient(#222428 1px, transparent 1px), linear-gradient(90deg, #222428 1px, transparent 1px);
-		background-size: 28px 28px;
-	}
-	.tv-inner {
-		position: absolute;
-		inset: 0;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: 14px;
-		padding: 28px;
-	}
-	.tv-inner span {
-		font-family: var(--font-mono);
-		font-size: 12px;
-		color: #dcdce0;
-		background: #0e0e0f;
-		border: 1px solid #2e3035;
-		padding: 8px 10px;
-		border-radius: 6px;
-		width: fit-content;
-	}
-	.tv-inner span:nth-child(2) {
-		margin-left: 18px;
-		color: var(--zr-sky);
-	}
-	.tv-inner span:nth-child(3) {
-		margin-left: 8px;
-	}
-
 	@media (max-width: 1100px) {
 		.hero-inner {
 			grid-template-columns: 1fr;
@@ -565,21 +446,7 @@
 			display: none;
 		}
 	}
-	@media (max-width: 900px) {
-		.trust {
-			grid-template-columns: 1fr;
-		}
-	}
 	@media (max-width: 600px) {
-		.trust-grid {
-			grid-template-columns: 1fr;
-		}
-		.trust-item:nth-child(odd) {
-			border-right: 0;
-		}
-		.trust-item:nth-child(even) {
-			padding-left: 0;
-		}
 		.hero {
 			padding-top: 104px;
 		}

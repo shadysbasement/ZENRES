@@ -57,6 +57,11 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       message: d.message, runUrl: d.run_url, urls: json(d.urls, {}), by: d.by_user, at: d.at }));
   const pendingApprovals = (project) => all(db, `SELECT a.* FROM approvals a JOIN sessions s ON s.id = a.session_id
                                                  WHERE s.project = ? AND a.status = 'pending' ORDER BY a.created`, project);
+  const messageRow = (m) => ({ type: 'agent.message', id: m.id, at: m.at, fromRun: m.from_run, fromAgent: m.from_agent,
+    fromUser: m.from_user, to: m.to_target, toRuns: json(m.to_runs, []),
+    toRun: json(m.to_runs, []).length === 1 ? json(m.to_runs, [])[0] : null,
+    toUser: m.to_user, text: m.text, re: m.reply_to, files: json(m.files, []) });
+  const messagesFor = (project) => all(db, 'SELECT * FROM agent_messages WHERE project = ? ORDER BY at DESC, rowid DESC LIMIT 200', project).map(messageRow);
 
   // Record an event in a session's log and push it to everyone on the project.
   function emit(sid, type, user, data = {}) {
@@ -83,7 +88,52 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     return { type: 'state', you: { id: c.id, name: c.user.name, role: c.user.role }, project: c.project,
       users: presence(c.project), sessions: sessionsFor(c.project), runs: recentRuns(c.project),
       notes: openNotes(c.project), approvals: pendingApprovals(c.project), defaultPolicy: DEFAULT_POLICY,
-      repo: latestRepo(c.project), deploys: latestDeploys(c.project) };
+      repo: latestRepo(c.project), deploys: latestDeploys(c.project), messages: messagesFor(c.project) };
+  }
+
+  function agentMessage(c, m) {
+    const source = m.fromRun ? one(db, 'SELECT * FROM runs WHERE id = ? AND project = ?', String(m.fromRun), c.project) : null;
+    if (m.fromRun && (!source || source.user !== c.user.name || !['running', 'done', 'stopped'].includes(source.status))) throw new Error('Not your agent');
+    const fromAgent = source?.agent || 'human';
+    const text = m.text;
+    if (typeof text !== 'string' || !text.trim() || text.length > 4000) throw new Error('Message must be 1–4000 characters');
+    const files = m.files == null ? [] : m.files;
+    if (!Array.isArray(files) || files.length > 20 || files.some((f) => typeof f !== 'string' || !f || f.length > 500 || f.startsWith('/') || f.split('/').includes('..'))) throw new Error('Invalid message files');
+    const target = String(m.to || '').trim();
+    if (target.length > 100) throw new Error('Invalid message recipient');
+    const running = activeRuns(c.project).filter((r) => r.status === 'running');
+    let recipients = [], toUser = null;
+    if (target === '*') recipients = running.filter((r) => r.id !== source?.id);
+    else if (/^@[\w.-]+\/[\w.-]+$/.test(target)) {
+      const [user, agent] = target.slice(1).split('/');
+      toUser = user;
+      recipients = running.filter((r) => r.user.toLowerCase() === user.toLowerCase() && r.agent.toLowerCase() === agent.toLowerCase());
+      if (!recipients.length) throw new Error(`No running ${agent} agent for ${user}`);
+    } else if (/^@[\w.-]+$/.test(target)) {
+      toUser = target.slice(1);
+      if (!one(db, 'SELECT id FROM users WHERE name = ?', toUser)) throw new Error('Unknown recipient');
+      recipients = running.filter((r) => r.user.toLowerCase() === toUser.toLowerCase());
+    } else {
+      const r = running.find((x) => x.id === target);
+      if (!r) throw new Error('Unknown running agent');
+      toUser = r.user; recipients = [r];
+    }
+    const sid = source?.session_id || m.sid || sessionsFor(c.project)[0]?.id;
+    const s = session(sid);
+    if (!s || s.project !== c.project) throw new Error('Unknown session');
+    const id = newId(8), at = Date.now(), toRuns = recipients.map((r) => r.id);
+    const replyTo = m.re == null ? null : String(m.re).slice(0, 100);
+    run(db, `INSERT INTO agent_messages(id,project,session_id,at,from_run,from_agent,from_user,to_target,to_runs,to_user,text,reply_to,files)
+      VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`, id, c.project, sid, at, source?.id || null, fromAgent, c.user.name,
+      target, JSON.stringify(toRuns), toUser, text, replyTo, JSON.stringify(files));
+    run(db, `DELETE FROM agent_messages WHERE project = ? AND rowid NOT IN
+      (SELECT rowid FROM agent_messages WHERE project = ? ORDER BY at DESC, rowid DESC LIMIT 500)`, c.project, c.project);
+    const msg = { type: 'agent.message', id, at, fromRun: source?.id || null, fromAgent, fromUser: c.user.name,
+      to: target, toRuns, toRun: toRuns.length === 1 ? toRuns[0] : null, toUser, text, ...(replyTo && { re: replyTo }), ...(files.length && { files }) };
+    toProject(c.project, msg);
+    emit(sid, 'agent.message', c.user.name, { id, at, fromRun: msg.fromRun, fromAgent, fromUser: c.user.name,
+      to: target, toRuns, toRun: msg.toRun, toUser, text, re: replyTo, files });
+    return { type: 'agent.sent', id, at };
   }
 
   // ---- live co-editing: one Y.Doc per open file, kept while anyone has it open ----
@@ -149,7 +199,16 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
         .map((e) => ({ id: e.id, t: e.t, type: e.type, user: e.user, ...json(e.data, {}) }));
       return { type: 'session.history', sid: s.id, events };
     },
-    chat: (c, m) => emit(m.sid, 'chat', c.user.name, { text: String(m.text).slice(0, 8000) }),
+    chat: (c, m) => {
+      const text = String(m.text || '');
+      const mention = text.match(/^@([\w.-]+(?:\/[\w.-]+)?)\s+([\s\S]+)$/);
+      if (mention) {
+        const target = mention[1], isRun = !!one(db, 'SELECT id FROM runs WHERE id = ? AND project = ?', target, c.project);
+        if (target.includes('/') || isRun) return agentMessage(c, { sid: m.sid, to: target.includes('/') ? `@${target}` : target, text: mention[2] });
+      }
+      return emit(m.sid, 'chat', c.user.name, { text: text.slice(0, 8000) });
+    },
+    'agent.msg': agentMessage,
     presence: (c, m) => {
       c.file = m.file || null; c.line = m.line ?? null;
       toProject(c.project, { type: 'presence', users: presence(c.project) });
@@ -267,7 +326,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     context: (c, m) => {
       const sessions = sessionsFor(c.project);
       const chats = all(db, `SELECT e.* FROM events e JOIN sessions s ON s.id = e.session_id
-                             WHERE s.project = ? AND e.type IN ('chat','handoff','note','approval.resolved','run.status')
+                             WHERE s.project = ? AND e.type IN ('chat','handoff','note','approval.resolved','run.status','agent.message')
                              ORDER BY e.id DESC LIMIT 60`, c.project).reverse()
         .map((e) => ({ t: e.t, type: e.type, user: e.user, session: sessions.find((s) => s.id === e.session_id)?.name, ...json(e.data, {}) }));
       const pushes = all(db, 'SELECT * FROM project_events WHERE project = ? ORDER BY id DESC LIMIT 30', c.project)

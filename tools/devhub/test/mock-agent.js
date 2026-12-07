@@ -3,10 +3,42 @@ const fs = require('node:fs');
 const prompt = process.argv[2] || '';
 const say = (o) => console.log(JSON.stringify(o));
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const outbox = '.teamide/outbox';
+const inbox = '.teamide/inbox.md';
+const sendMessage = (name, message) => {
+  fs.mkdirSync(outbox, { recursive: true });
+  fs.writeFileSync(`${outbox}/${name}.msg.json`, JSON.stringify(message));
+};
+async function waitForInbox(match, timeout = 20000) {
+  const until = Date.now() + timeout;
+  while (Date.now() < until) {
+    const text = fs.existsSync(inbox) ? fs.readFileSync(inbox, 'utf8') : '';
+    const found = match(text);
+    if (found) return found;
+    await sleep(100);
+  }
+  throw new Error('Timed out waiting for an agent message');
+}
 (async () => {
   say({ type: 'system', subtype: 'init', model: 'mock-1' });
   const sawContext = prompt.includes('# Team context from ZENRES Development Hub');
   say({ type: 'assistant', message: { content: [{ type: 'text', text: `Got it. Team context present: ${sawContext}` }] } });
+  if (prompt.startsWith('MOCK_ANSWER')) {
+    const question = await waitForInbox((text) => text.match(/### ([a-f0-9]+) from [^\n]* \(([a-f0-9]+)\) at [^\n]+\nWhich file should I edit\?/));
+    sendMessage('answer', { to: question[2], re: question[1], text: 'Edit src/app.js', files: ['src/app.js'] });
+    say({ type: 'result', subtype: 'success', result: 'Answered the other agent' });
+    return;
+  }
+  if (prompt.startsWith('MOCK_ASK:')) {
+    const target = prompt.split('\n')[0].slice('MOCK_ASK:'.length).trim();
+    fs.mkdirSync(outbox, { recursive: true });
+    fs.writeFileSync(`${outbox}/malformed.msg.json`, '{"to":');
+    sendMessage('question', { to: target, text: 'Which file should I edit?', files: ['src/app.js'] });
+    await waitForInbox((text) => text.includes('Edit src/app.js'));
+    fs.writeFileSync('src/agent-answer.txt', 'Edit src/app.js\n');
+    say({ type: 'result', subtype: 'success', result: 'Received agent reply' });
+    return;
+  }
   say({ type: 'assistant', message: { content: [{ type: 'tool_use', name: 'Edit', input: { file_path: 'src/app.js' } }] } });
   for (let i = 1; i <= 3; i++) { fs.appendFileSync('src/app.js', `// agent line ${i}\n`); await sleep(700); }
   // try to escape the sandbox: must fail when sandboxed
@@ -15,4 +47,4 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
   fs.mkdirSync('.teamide/outbox', { recursive: true });
   fs.writeFileSync('.teamide/outbox/app.md', 'files: src/app.js\n# app.js has agent lines\nThe agent appended marker lines to app.js.\n');
   say({ type: 'result', subtype: 'success', result: 'Added 3 lines to src/app.js' });
-})();
+})().catch((e) => { say({ type: 'result', subtype: 'error', result: e.message }); process.exitCode = 1; });

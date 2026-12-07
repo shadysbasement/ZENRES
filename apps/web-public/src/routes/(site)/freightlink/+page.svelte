@@ -26,9 +26,9 @@
 	<span class="eyebrow" use:reveal>FreightLink — Interactive corridor preview</span>
 	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Delivered is not' }], [{ text: 'the end of the road.' }], [{ text: 'No empty kilometres.', accent: true }]]} />
 	<div class="hero-row">
-		<p class="lede" use:reveal={{ delay: 200 }}>How FreightLink is designed to match freed truck or container capacity to nearby shipper loads — hard filters first, then ranked by pickup detour, availability, quote and reliability. Explore the interactive sample corridors below; live carrier and shipper onboarding is not open yet.</p>
+		<p class="lede" use:reveal={{ delay: 200 }}>A truck delivers your goods. Instead of heading home empty, it could pick up another shipper’s load nearby. Follow a sample journey to see how FreightLink is designed to make that connection. Live carrier and shipper onboarding is not open yet.</p>
 		<div class="ctas" use:reveal={{ delay: 300 }}>
-			<span use:magnetic><a class="btn btn-primary btn-lg" href="/signup?role=transporter">Create an account</a></span>
+			<span use:magnetic><a class="btn btn-primary btn-lg" href="#corridors">Try the interactive journey ↓</a></span>
 			<a class="btn btn-lg" href="/features">See feature availability</a>
 		</div>
 	</div>
@@ -40,7 +40,7 @@
 	</dl>
 </section>
 
-<section class="container-wide section" id="corridors">
+<section class="container-wide section" id="corridors" style="scroll-margin-top: 100px">
 	<FreightCorridor />
 </section>
 

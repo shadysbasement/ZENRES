@@ -1,6 +1,7 @@
 // Files, search and git for the opened folder. Every path is checked to stay inside the folder.
 const fs = require('node:fs');
 const path = require('node:path');
+const { watchTree } = require('./safe-watch');
 const crypto = require('node:crypto');
 const { execFile, spawn } = require('node:child_process');
 
@@ -81,14 +82,12 @@ class Workspace {
     this.watcher?.close();
     const timers = new Map();
     try {
-      this.watcher = fs.watch(this.root, { recursive: true }, (_e, f) => {
-        if (!f) return;
-        const rel = f.split(path.sep).join('/');
+      this.watcher = watchTree(this.root, (rel) => {
         if (rel.split('/').some((p) => IGNORE.has(p))) return;
         clearTimeout(timers.get(rel));
         timers.set(rel, setTimeout(() => { timers.delete(rel); cb(rel); }, 150));
       });
-    } catch { /* recursive watch unsupported */ }
+    } catch { /* cannot watch this folder */ }
   }
   close() { this.watcher?.close(); }
 

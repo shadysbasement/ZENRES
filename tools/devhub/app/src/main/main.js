@@ -1,5 +1,22 @@
 // Electron main process: window, IPC surface, and wiring of hub client, workspace and engine.
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+
+// Never interrupt people with "A JavaScript error occurred in the main process" dialogs: keep the app
+// running and write the error to ~/.config/teamide/errors.log (last 200 KB) for debugging.
+{
+  const fsx = require('node:fs'), px = require('node:path'), osx = require('node:os');
+  const logFile = px.join(process.env.TEAMIDE_HOME || px.join(osx.homedir(), '.config', 'teamide'), 'errors.log');
+  const record = (kind, e) => {
+    const line = `${new Date().toISOString()} ${kind}: ${(e && e.stack) || e}\n`;
+    console.error(line.trim());
+    try {
+      if (fsx.existsSync(logFile) && fsx.statSync(logFile).size > 200 * 1024) fsx.renameSync(logFile, logFile + '.1');
+      fsx.appendFileSync(logFile, line, { mode: 0o600 });
+    } catch {}
+  };
+  process.on('uncaughtException', (e) => record('uncaughtException', e));
+  process.on('unhandledRejection', (e) => record('unhandledRejection', e));
+}
 const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');

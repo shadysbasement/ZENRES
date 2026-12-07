@@ -3,6 +3,7 @@
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { watchTree } = require('./safe-watch');
 const crypto = require('node:crypto');
 const { spawn } = require('node:child_process');
 const { EventEmitter } = require('node:events');
@@ -311,9 +312,7 @@ class Engine extends EventEmitter {
   _watch(r) {
     const timers = new Map();
     try {
-      r.watcher = fs.watch(r.worktree, { recursive: true }, (_e, f) => {
-        if (!f) return;
-        const rel = f.split(path.sep).join('/');
+      r.watcher = watchTree(r.worktree, (rel) => {
         if (rel === '.git' || rel.startsWith('.git/') || rel.includes('node_modules/')) return;
         if (rel.startsWith('.teamide/outbox/')) { this._scanOutbox(r).catch(() => {}); return; }
         if (rel.startsWith('.teamide/')) return;

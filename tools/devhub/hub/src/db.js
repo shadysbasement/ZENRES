@@ -41,6 +41,15 @@ export function openDb(file) {
       id TEXT PRIMARY KEY, project TEXT NOT NULL, author TEXT NOT NULL, title TEXT NOT NULL,
       body TEXT NOT NULL, files TEXT NOT NULL DEFAULT '{}', to_user TEXT, kind TEXT NOT NULL DEFAULT 'memory',
       created INTEGER NOT NULL, resolved INTEGER NOT NULL DEFAULT 0);
+    CREATE TABLE IF NOT EXISTS repos (
+      project TEXT NOT NULL, branch TEXT NOT NULL, sha TEXT NOT NULL, by_user TEXT NOT NULL,
+      run_id TEXT, files TEXT NOT NULL, summary TEXT NOT NULL, at INTEGER NOT NULL,
+      PRIMARY KEY (project, branch));
+    CREATE TABLE IF NOT EXISTS deploys (
+      id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, branch TEXT NOT NULL,
+      sha TEXT NOT NULL, stage TEXT NOT NULL, status TEXT NOT NULL, message TEXT,
+      run_url TEXT, urls TEXT, at INTEGER NOT NULL);
+    CREATE INDEX IF NOT EXISTS deploys_project ON deploys(project, id DESC);
   `);
   return db;
 }

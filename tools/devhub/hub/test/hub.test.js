@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
+import crypto from 'node:crypto';
 import WebSocket from 'ws';
 import * as Y from 'yjs';
 import { createHub } from '../src/server.js';
@@ -104,4 +105,48 @@ test('hub end to end', async () => {
 
   for (const c of [a, b, other]) c.ws.close();
   server.close();
+});
+
+test('signed deploy webhook rejects bad signatures and persists status', async () => {
+  const secret = 'test-deploy-secret';
+  const { server, db } = createHub({ dbFile: path.join(tmp, 'deploy.db'), deploySecret: secret });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const port = server.address().port;
+    const user = createUser(db, 'webhook-user');
+    const c = await client(port, issueToken(db, user.id));
+    await c.next((m) => m.type === 'state');
+    const body = JSON.stringify({ project: 'zenres', branch: 'dev', sha: 'a'.repeat(40), stage: 'checks', status: 'passed' });
+    const url = `http://127.0.0.1:${port}/api/deploy`;
+    const bad = await fetch(url, { method: 'POST', headers: { 'x-devhub-signature': 'sha256=wrong' }, body });
+    assert.equal(bad.status, 401);
+    const signature = `sha256=${crypto.createHmac('sha256', secret).update(body).digest('hex')}`;
+    const good = await fetch(url, { method: 'POST', headers: { 'x-devhub-signature': signature }, body });
+    assert.equal(good.status, 200);
+    assert.equal((await c.next((m) => m.type === 'deploy.status')).status, 'passed');
+    const another = await client(port, issueToken(db, user.id));
+    assert.equal((await another.next((m) => m.type === 'state')).deploys[0].sha, 'a'.repeat(40));
+    c.ws.close(); another.ws.close();
+  } finally { server.close(); }
+});
+
+test('repo update is broadcast, logged in context, and restored on reconnect', async () => {
+  const { server, db } = createHub({ dbFile: path.join(tmp, 'repo.db') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const port = server.address().port;
+    const user = createUser(db, 'repo-user');
+    const token = issueToken(db, user.id);
+    const a = await client(port, token), b = await client(port, token);
+    await a.next((m) => m.type === 'state'); await b.next((m) => m.type === 'state');
+    a.send({ type: 'repo.pushed', branch: 'dev', sha: 'b'.repeat(40), runId: 'run-1', files: ['src/app.js'], summary: 'Add app line' });
+    assert.equal((await b.next((m) => m.type === 'repo.updated')).by, 'repo-user');
+    b.send({ type: 'context', reqId: 42 });
+    const ctx = await b.next((m) => m.type === 'context');
+    assert.equal(ctx.repo.sha, 'b'.repeat(40));
+    assert.ok(ctx.recent.some((e) => e.type === 'repo.pushed' && e.files.includes('src/app.js')));
+    const reconnect = await client(port, token);
+    assert.equal((await reconnect.next((m) => m.type === 'state')).repo.summary, 'Add app line');
+    a.ws.close(); b.ws.close(); reconnect.ws.close();
+  } finally { server.close(); }
 });

@@ -20,6 +20,7 @@ hub.on('message', (m) => toUI('hub:msg', m));
 hub.on('status', (s) => toUI('hub:status', s));
 engine.on('changed', (runs) => toUI('runs:changed', runs));
 engine.on('file', (f) => toUI('run:file', f));
+engine.on('repo.local', (status) => { toUI('hub:msg', status); toUI('repo:local', status); });
 
 function createWindow() {
   win = new BrowserWindow({
@@ -92,6 +93,8 @@ const handlers = {
   'git:checkout': ({ branch, create }) => need().gitCheckout(branch, create),
   'git:pull': () => need().gitPull(),
   'git:push': () => need().gitPush(),
+  'repo.status': () => engine.repoStatus(),
+  'repo.pullNow': () => engine.repoPullNow(),
 
   'term:run': (cmd) => { if (!term) throw new Error('Open a folder first'); term.run(cmd); },
   'term:kill': () => term?.kill(),

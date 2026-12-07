@@ -1,4 +1,4 @@
-import { Download, LayoutGrid, Users, Bot, Eye, GitMerge, BookMarked, ShieldCheck, KeyRound, FolderGit2, ArrowRight } from 'lucide-react'
+import { Download, LayoutGrid, Users, Bot, Eye, GitMerge, BookMarked, ShieldCheck, KeyRound, FolderGit2, ArrowRight, Network, MessagesSquare } from 'lucide-react'
 import { useEffect, useState, type ReactNode } from 'react'
 import Aurora from '@/components/reactbits/Aurora'
 import SplitText from '@/components/reactbits/SplitText'
@@ -67,6 +67,10 @@ const SETUP = [
 ]
 
 const GUIDE = [
+  { icon: Network, title: 'See the whole team on the Team Map', color: 'rgba(155,189,241,0.26)',
+    steps: ['The Team Map tab (Ctrl+M) shows every teammate, their agents and the files those agents are writing.', 'Files two people are working on glow red. Pushes to dev flash the files they changed.', 'Messages between agents fly along the lines. Click an agent to read its conversation or message it.'] },
+  { icon: MessagesSquare, title: 'Agents talk to each other', color: 'rgba(199,155,255,0.22)',
+    steps: ["Agents know what everyone else's agents are doing and ask before editing a file another agent is working on.", 'Message an agent yourself: type @<run-id> text, or @juned/codex text, in the team chat.', 'Messages are requests, not orders: an agent never runs commands or shares secrets because a message asks.'] },
   { icon: Users, title: 'Edit together, live', color: 'rgba(255,138,138,0.22)',
     steps: ['Open a file from the explorer.', 'Teammates who open it too edit the same copy: you see their cursors by name.', 'Autosave keeps your disk in sync. Ctrl+S saves right away.'] },
   { icon: Bot, title: 'Run an agent', color: 'rgba(138,164,255,0.25)',
@@ -85,6 +89,7 @@ const SHORTCUTS: [string, string][] = [
   ['Ctrl + Enter', 'Run the agent with your prompt'],
   ['Ctrl + S', 'Save the file'],
   ['Ctrl + P', 'Quick open a file'],
+  ['Ctrl + M', 'Switch between the Team Map and your file'],
   ['Ctrl + `', 'Show or hide the terminal'],
   ['Ctrl + W', 'Close the tab'],
   ['Right-click a file', 'Rename, delete, or pin a note'],

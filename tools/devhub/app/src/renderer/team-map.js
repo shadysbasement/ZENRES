@@ -117,6 +117,7 @@ export function createTeamMap(host, hooks) {
   function seedNear(id, E) { for (const e of E) { if (e.b === id && nodes.get(e.a)) return nodes.get(e.a); if (e.a === id && nodes.get(e.b)) return nodes.get(e.b); } return null; }
   function endpoint(m) { return m.fromRun ? 'a:' + m.fromRun : 'p:' + m.fromUser; }
   function endpoints(m) {
+    if (Array.isArray(m.toRuns) && m.toRuns.length) return m.toRuns.map((id) => 'a:' + id);
     if (m.toRun) return ['a:' + m.toRun];
     const t = String(m.to || '');
     if (t === '*') return [...nodes.keys()].filter((k) => k.startsWith('a:') && k !== endpoint(m));

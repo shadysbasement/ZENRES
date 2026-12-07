@@ -206,7 +206,7 @@ function onHub(m) {
       if (!S.sessions.some((s) => s.id === S.sid)) S.sid = S.sessions[0]?.id;
       if (m.repo !== undefined) onRepoUpdated(m.repo, { live: false });
       else { S.repo = null; renderRepoStrip(); }
-      S.messages = Array.isArray(m.messages) ? m.messages.slice(-200) : [];
+      S.messages = Array.isArray(m.messages) ? m.messages.map((x) => ({ ...x, at: parseTime(x.at) ?? x.at })).sort((a, b) => a.at - b.at).slice(-200) : [];
       if (Array.isArray(m.deploys)) seedDeploysFromState(m.deploys);
       else { S.deploys = []; renderDeploys(); }
       renderUsers(); renderLiveNow(); renderSessions(); renderRuns(); renderApprovals(); renderNotes(); openSession(S.sid); refreshMap();

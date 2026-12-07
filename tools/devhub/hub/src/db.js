@@ -91,13 +91,19 @@ export function userForToken(db, token) {
   return row || null;
 }
 export function createInvite(db, { role = 'member', createdBy = null, hours = 72 } = {}) {
-  const code = crypto.randomBytes(9).toString('base64url');
+  // No look-alike characters (I l 1 O 0), grouped for reading aloud: e.g. K7QM-4XPT-9HCW.
+  const ABC = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  const raw = [...crypto.randomBytes(12)].map((b) => ABC[b % ABC.length]).join('');
+  const code = raw.match(/.{4}/g).join('-');
   run(db, 'INSERT INTO invites (hash,role,created_by,created,expires) VALUES (?,?,?,?,?)',
     sha256(code), role, createdBy, Date.now(), Date.now() + hours * 3600e3);
   return code;
 }
 export function redeemInvite(db, code, name) {
-  const inv = one(db, 'SELECT * FROM invites WHERE hash = ?', sha256(code || ''));
+  const typed = String(code || '').trim();
+  const grouped = typed.toUpperCase().replace(/[\s-]+/g, '').match(/.{1,4}/g)?.join('-') || '';
+  // Old codes are case-sensitive and used as typed; new codes accept any case, spacing or dashes.
+  const inv = one(db, 'SELECT * FROM invites WHERE hash = ?', sha256(typed)) || one(db, 'SELECT * FROM invites WHERE hash = ?', sha256(grouped));
   if (!inv || inv.used_by || inv.expires < Date.now()) throw new Error('Invite is invalid, used or expired');
   if (!/^[\w.-]{2,32}$/.test(name || '')) throw new Error('Name must be 2-32 letters, digits, dot, dash or underscore');
   if (one(db, 'SELECT 1 FROM users WHERE name = ?', name)) throw new Error('That name is taken');

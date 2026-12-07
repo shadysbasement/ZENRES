@@ -249,7 +249,9 @@
 		<button class="btn btn-ghost btn-sm" onclick={() => (sent = null)}>Use a different address</button>
 	</div>
 {:else}
-	{#if prov.reachable && !prov.email_delivery}
+		{#if !prov.reachable && !DEMO}
+			<p class="signup-note" role="status">Sign-in is temporarily unavailable. Email <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a> for help.</p>
+		{:else if prov.reachable && !prov.email_delivery}
 		<p class="signup-note" role="status">Email sign-in codes are temporarily unavailable. {#if prov.passkeys}Passkey sign-in still works if you have one. {/if}Need help? <a href="mailto:{SUPPORT_EMAIL}">{SUPPORT_EMAIL}</a>.</p>
 	{/if}
 	{#if page.url.searchParams.get('error') === 'legal_signup_requires_email'}<p class="err" role="alert">{errors.legal_signup_requires_email}</p>{/if}

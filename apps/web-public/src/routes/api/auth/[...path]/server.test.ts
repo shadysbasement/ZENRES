@@ -40,4 +40,17 @@ describe('shared-domain sign-out', () => {
 		expect(response.status).toBe(403);
 		expect(forward).not.toHaveBeenCalled();
 	});
+
+	it.each([null, new Response('{"error":"csrf_failed"}', { status: 403 })])('clears shared cookies and redirects on upstream failure %s', async (upstream) => {
+		vi.mocked(forward).mockResolvedValueOnce(upstream);
+		const response = await GET(event());
+		expect(response.status).toBe(303);
+		expect(response.headers.get('location')).toBe('/login?signed_out=error');
+		const cookies = response.headers.getSetCookie();
+		for (const name of ['zv_session', 'zv_csrf']) {
+			expect(cookies).toContainEqual(expect.stringContaining(`${name}=; Max-Age=0`));
+			expect(cookies).toContainEqual(expect.stringContaining(`${name}=; Max-Age=0; Expires=Thu, 01 Jan 1970 00:00:00 GMT; Path=/; SameSite=Lax; Secure`));
+			expect(cookies.some((cookie) => cookie.startsWith(`${name}=`) && cookie.includes('Domain=zenres.in'))).toBe(true);
+		}
+	});
 });

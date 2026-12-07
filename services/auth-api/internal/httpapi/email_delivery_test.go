@@ -43,6 +43,24 @@ func TestMailCapabilitiesAndUnavailableRoutes(t *testing.T) {
 	}
 }
 
+func TestMFAStatusReflectsEmailDelivery(t *testing.T) {
+	s, h, mail := newMFAServer(t)
+	sess := signUp(t, h, mail, "status@deccanalloy.in")
+	for _, tc := range []struct {
+		mailer auth.Mailer
+		want   bool
+	}{
+		{mail, true},
+		{auth.LogMailer{}, false},
+	} {
+		s.Mail = tc.mailer
+		rec := do(t, h, "GET", "/api/v1/auth/mfa", nil, sess, nil)
+		if rec.Code != http.StatusOK || decode(t, rec)["email_otp"] != tc.want {
+			t.Fatalf("email OTP status with mailer %T: %d %s", tc.mailer, rec.Code, rec.Body)
+		}
+	}
+}
+
 func TestMailSendFailuresReachAuthClient(t *testing.T) {
 	s, h, mail := newMFAServer(t)
 	signUp(t, h, mail, "ananya@deccanalloy.in")

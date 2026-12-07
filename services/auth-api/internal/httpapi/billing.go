@@ -357,7 +357,7 @@ func (s *Server) billingConfirm(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	platform.JSON(w, 200, map[string]any{"status": "active", "tier": sub.Tier, "tier_label": planLabel[sub.Tier], "current_period_end": sub.CurrentPeriodEnd, "redirect": s.Cfg.AppURL + "/settings/billing?paid=1"})
+	platform.JSON(w, 200, map[string]any{"status": "active", "tier": sub.Tier, "tier_label": planLabel[sub.Tier], "current_period_end": sub.CurrentPeriodEnd, "redirect": s.Cfg.AppURL + "/settings?paid=1"})
 }
 
 // markPaid is idempotent: the browser confirmation and the webhook may both arrive.

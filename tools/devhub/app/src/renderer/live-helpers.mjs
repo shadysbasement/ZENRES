@@ -7,7 +7,9 @@ export const PALETTE = [
 
 export const DEPLOY_STAGES = ['checks', 'deploy', 'promote'];
 export const DEPLOY_STAGE_LABELS = { checks: 'Checks', deploy: 'Deploy', promote: 'Promote' };
-export const ACTIVE_RUN_STATUSES = new Set(['pending', 'running', 'stopping', 'awaiting-merge']);
+export const ACTIVE_RUN_STATUSES = new Set(['pending', 'running', 'stopping', 'awaiting-merge', 'conflict']);
+
+export const SHIP_CONSEQUENCE = 'Approve → pushes to dev → checks → deploys to production (www.zenres.in, app.zenres.in) → updates the live branch';
 
 export const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({
   '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
@@ -74,9 +76,32 @@ export function resolveRepoAgent(repo, runs = [], localRuns = []) {
   return match?.agent ? String(match.agent) : '';
 }
 
+export function checkCanPull(tabs = [], incomingFiles = null) {
+  const filter = Array.isArray(incomingFiles) ? new Set(incomingFiles.map(String)) : null;
+  if (filter && filter.size === 0) return { ok: true, files: [] };
+  const blocked = [];
+  for (const t of tabs) {
+    if (t?.kind !== 'file') continue;
+    if (filter && !filter.has(t.path)) continue;
+    const val = t.model?.getValue?.();
+    const unsaved = !!t.dirty || (typeof val === 'string' && val !== t.saved);
+    if (unsaved) blocked.push(t.path);
+  }
+  return blocked.length ? { ok: false, files: blocked } : { ok: true, files: [] };
+}
+
+export function extractConflictFiles(r, conflictMap) {
+  const fromMap = conflictMap instanceof Map ? conflictMap.get(r?.id) : null;
+  if (Array.isArray(fromMap) && fromMap.length) return fromMap;
+  if (Array.isArray(r?.files) && r.files.length) return r.files;
+  const m = String(r?.summary || '').match(/Merge conflict in ([^;]+)/i);
+  if (m) return m[1].split(',').map((s) => s.trim()).filter(Boolean);
+  return [];
+}
+
 export function computeRepoStripState({
   conn, info, repo, repoLocal, gitStatus, repoUnsupported,
-  autoPulledAt, runs = [], localRuns = [], now = Date.now(),
+  autoPulledAt, openEditsCount = 0, runs = [], localRuns = [], now = Date.now(),
 }) {
   const local = repoLocal || (gitStatus?.repo
     ? {
@@ -88,8 +113,10 @@ export function computeRepoStripState({
       }
     : null);
 
+  const targetBranch = repoLocal?.sharedBranch || repo?.branch || info?.sharedBranch || 'dev';
+
   // Shared repository summary text
-  let sharedBranch = repo?.branch || local?.branch || 'dev';
+  let sharedBranch = targetBranch;
   let sharedSha = shortSha(repo?.sha) || (repo ? '' : shortSha(local?.sha));
   let sharedHead = `${sharedBranch}${sharedSha ? ` @ ${sharedSha}` : ''}`;
   let sharedMeta = '';
@@ -140,13 +167,22 @@ export function computeRepoStripState({
     const behind = Number(local.behind || 0);
     const ahead = Number(local.ahead || 0);
     const dirty = !!local.dirty;
-    const justAutoPulled = !!(local.autoPulled || (autoPulledAt && (now - autoPulledAt) < 20000 && !behind && !dirty));
+    const hasBranch = typeof local.branch === 'string';
+    const wrongBranch = hasBranch && local.branch !== targetBranch;
+    const justAutoPulled = !wrongBranch && !!(local.autoPulled || (autoPulledAt && (now - autoPulledAt) < 20000 && !behind && !dirty));
 
-    if (local.branch && repo?.branch && local.branch !== repo.branch) {
-      localBranchNote = `on ${local.branch}`;
-    }
-
-    if (behind > 0 && dirty) {
+    if (wrongBranch) {
+      chip = { label: `On ${local.branch || 'detached HEAD'}, not ${targetBranch}`, tone: 'warn' };
+      pullDisabled = true;
+      pullReason = `Switch to ${targetBranch} to sync`;
+    } else if (local.blocked === 'open-edits') {
+      const count = Array.isArray(local.files) ? local.files.length
+        : Array.isArray(local.blockedFiles) ? local.blockedFiles.length
+          : (Number(local.openEditsCount) || openEditsCount || 1);
+      chip = { label: behind > 0 ? `Behind ${behind}, unsaved edits` : 'Unsaved live edits', tone: 'warn' };
+      pullDisabled = true;
+      pullReason = `Not pulled: you have unsaved live edits in ${count} ${count === 1 ? 'file' : 'files'}`;
+    } else if (behind > 0 && dirty) {
       chip = { label: `Behind ${behind}, local changes`, tone: 'warn' };
       pullDisabled = true;
       pullReason = local.message || 'Commit or discard local changes to pull';

@@ -73,9 +73,9 @@ const GUIDE = [
     steps: ['Team panel → Session → pick Claude Code, Codex or Antigravity.', 'Describe the task, press Ctrl+Enter.', 'It works on its own branch, in a sandbox, with a briefing on what the team is doing.'] },
   { icon: Eye, title: "Watch teammates' agents", color: 'rgba(110,214,214,0.22)',
     steps: ['Agents tab → Watch live on any running agent.', 'Each file it touches opens as a live diff.', 'You get a warning when an agent edits a file you have open.'] },
-  { icon: GitMerge, title: 'Review and merge', color: 'rgba(199,155,255,0.24)',
-    steps: ['When your agent finishes: Agents → Review changes.', 'Merge into my branch asks a teammate to approve.', 'Not happy? Discard removes the branch.'] },
-  { icon: BookMarked, title: 'Team memory and handoffs', color: 'rgba(245,200,106,0.2)',
+  { icon: GitMerge, title: 'Review and ship', color: 'rgba(199,155,255,0.24)',
+    steps: ['When your agent finishes: Agents → Review changes.', 'Request approval to ship… pushes approved work straight to dev, runs checks, and deploys to production.', 'Not happy? Discard removes the branch.'] },
+  { icon: BookMarked, title: 'Team memory and handoffs', color: 'rgba(155,189,241,0.2)',
     steps: ['Memory → New note: pin facts to files ("payments use idempotency keys").', 'Notes turn stale when those files change.', 'Hand a task to a teammate; they can start an agent on it.'] },
   { icon: ShieldCheck, title: 'Session rules', color: 'rgba(127,217,154,0.2)',
     steps: ['Session → ⛨ sets the rules for that session.', 'Approve before start, approve before merge, sandbox, shell commands.', 'Create a session per feature to keep feeds focused.'] },
@@ -248,7 +248,7 @@ export default function App() {
           <Reveal>
             <p data-reveal className="text-sm font-semibold text-phosphor">How to use it</p>
             <h2 data-reveal className="mt-2 text-3xl font-semibold tracking-tight text-white sm:text-4xl">Everything you do in ZENRES Development Hub</h2>
-            <p data-reveal className="mt-3 max-w-2xl text-zinc-400">The left side is a normal editor: files, search, git and a terminal. The right side is the team panel: sessions, agents, approvals and memory.</p>
+            <p data-reveal className="mt-3 max-w-2xl text-zinc-400">The left side is a normal editor: files, search, git and a terminal. The right side is the team panel: Live now, sessions, deploys, agents, approvals and memory.</p>
             <div className="mt-12 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
               {GUIDE.map((g) => (
                 <div data-reveal key={g.title}>
@@ -275,11 +275,11 @@ export default function App() {
               <h3 data-reveal className="text-2xl font-semibold text-white">A typical task, start to finish</h3>
               <ol className="mt-6 space-y-5">
                 {[
-                  ['Pull and branch', 'Source control → pull, then pick or create your branch.'],
+                  ['Stay synced on dev', 'Clean dev checkouts auto-pull in the background; the top strip shows shared commits and local status.'],
                   ['Ask your agent', 'Session tab: "Add a lock to bookSlot so two people can\'t book the same slot."'],
-                  ['Keep coding', 'The agent works on its own branch; your files stay untouched until you merge.'],
+                  ['Keep coding', 'The agent starts from latest origin/dev on its own branch; your files stay untouched until approved.'],
                   ['Review', 'Agents → Review changes opens each changed file as a diff.'],
-                  ['Merge and push', 'Merge into my branch → a teammate approves → push from Source control.'],
+                  ['Approve and ship to production', 'Request approval to ship… → a teammate approves → pushes to dev → checks → deploys to production (www.zenres.in, app.zenres.in) → updates the live branch. Follow progress live in Deploys.'],
                 ].map(([t, d], i) => (
                   <li data-reveal key={t} className="flex gap-4">
                     <span className="flex size-7 shrink-0 items-center justify-center rounded-full border border-white/15 font-mono text-xs text-zinc-300">{i + 1}</span>

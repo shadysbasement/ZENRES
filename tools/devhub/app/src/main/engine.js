@@ -18,13 +18,58 @@ class Engine extends EventEmitter {
     Object.assign(this, { hub, getWorkspace, getConfig });
     this.runs = new Map(); // runId -> local run state
     this.approvalWaiters = new Map(); // approvalId -> resolve
+    this.gitQueues = new Map();
     hub.on('message', (m) => this._onHub(m));
+    this.syncTimer = setInterval(() => this.repoStatus().catch(() => {}), 30000);
+    this.syncTimer.unref?.();
   }
 
   _onHub(m) {
     if (m.type === 'approval.result') { this.approvalWaiters.get(m.approvalId)?.(m.status === 'approved'); this.approvalWaiters.delete(m.approvalId); }
     if (m.type === 'run.stop') this.stop(m.runId, m.by);
+    if (m.type === 'state' || m.type === 'repo.updated') this.repoStatus().catch(() => {});
   }
+  _sharedBranch() { return this.getConfig().sharedBranch || 'dev'; }
+  _queue(ws, task) {
+    const key = ws.root, prev = this.gitQueues.get(key) || Promise.resolve();
+    const next = prev.catch(() => {}).then(task);
+    this.gitQueues.set(key, next);
+    next.finally(() => { if (this.gitQueues.get(key) === next) this.gitQueues.delete(key); }).catch(() => {});
+    return next;
+  }
+  async _fetch(ws) { return git(ws.root, ['fetch', 'origin', this._sharedBranch()], { allowFail: true }); }
+  async repoStatus() {
+    const ws = this.getWorkspace(); if (!ws || !(await ws.isRepo())) return null;
+    return this._queue(ws, async () => {
+      const branch = this._sharedBranch();
+      const fetch = await this._fetch(ws);
+      const current = (await git(ws.root, ['branch', '--show-current'])).trim();
+      const sha = (await git(ws.root, ['rev-parse', 'HEAD'])).trim();
+      const upstream = await git(ws.root, ['rev-parse', `origin/${branch}`], { allowFail: true });
+      const upstreamSha = typeof upstream === 'string' ? upstream.trim() : null;
+      const dirty = !!(await git(ws.root, ['status', '--porcelain=v1', '-uno'])).trim();
+      let ahead = 0, behind = 0, autoPulled = false, message;
+      if (upstreamSha) {
+        const counts = (await git(ws.root, ['rev-list', '--left-right', '--count', `HEAD...origin/${branch}`])).trim().split(/\s+/).map(Number);
+        [ahead, behind] = counts;
+      }
+      if (typeof fetch !== 'string') message = `Could not fetch origin/${branch}: ${(fetch.stderr || fetch.stdout || '').trim().slice(0, 300)}`;
+      else if (!upstreamSha) message = `origin/${branch} is unavailable`;
+      else if (current !== branch) message = `Checkout is on ${current || 'detached HEAD'}`;
+      else if (dirty) message = 'Local changes prevent automatic pull';
+      else if (ahead) message = 'Local commits prevent automatic pull';
+      else if (behind) {
+        const pulled = await git(ws.root, ['merge', '--ff-only', `origin/${branch}`], { allowFail: true });
+        if (typeof pulled === 'string') { autoPulled = true; behind = 0; }
+        else message = `Fast-forward failed: ${(pulled.stderr || pulled.stdout || '').trim().slice(0, 300)}`;
+      }
+      const local = { type: 'repo.local', branch: current, sha: autoPulled ? upstreamSha : sha,
+        upstreamSha, ahead, behind, dirty, autoPulled, ...(message && { message }) };
+      this.emit('repo.local', local);
+      return local;
+    });
+  }
+  repoPullNow() { return this.repoStatus(); }
   _status(r, status, extra = {}) { r.status = status; this.hub.send({ type: 'run.status', runId: r.id, status, ...extra }); this.emit('changed', this.list()); }
   _out(r, lines) {
     if (!lines.length) return;
@@ -68,8 +113,13 @@ class Engine extends EventEmitter {
         if (e.type === 'chat') L.push(`- ${e.user}: ${String(e.text).slice(0, 300)}`);
         else if (e.type === 'run.status' && ['done', 'merged', 'failed'].includes(e.status)) L.push(`- ${e.user}'s ${e.agent} run ${e.status}${e.summary ? `: ${String(e.summary).slice(0, 200)}` : ''}`);
         else if (e.type === 'handoff' || e.type === 'note') L.push(`- ${e.user} ${e.type === 'handoff' ? `handed off to ${e.to}` : 'noted'}: ${e.title}`);
+        else if (e.type === 'repo.pushed') L.push(`- dev updated by ${e.user}: ${String(e.summary || '').slice(0, 200)} (${(e.files || []).slice(0, 20).join(', ')})`);
       }
       L.push('');
+    }
+    if (ctx.deploys?.length) {
+      const d = ctx.deploys[0];
+      L.push(`Latest deploy: ${d.stage} ${d.status} for ${d.sha.slice(0, 12)}${d.message ? ` — ${d.message}` : ''}`, '');
     }
     L.push('## Leaving memory for the team',
       'To record a decision or fact teammates\' agents should know, write a markdown file to `.teamide/outbox/<short-name>.md`.',
@@ -105,8 +155,13 @@ class Engine extends EventEmitter {
           this._status(r, 'stopped', { summary: 'Start was denied' }); return id;
         }
       }
-      r.base = (await git(ws.root, ['rev-parse', 'HEAD'])).trim();
-      await git(ws.root, ['worktree', 'add', '-q', '-b', branch, worktree, r.base]);
+      await this._queue(ws, async () => {
+        const fetched = await this._fetch(ws);
+        const remote = typeof fetched === 'string' ? await git(ws.root, ['rev-parse', `origin/${this._sharedBranch()}`], { allowFail: true }) : null;
+        r.base = (typeof remote === 'string' ? remote : await git(ws.root, ['rev-parse', 'HEAD'])).trim();
+        if (typeof fetched !== 'string' || typeof remote !== 'string') this._out(r, [{ kind: 'meta', text: `origin/${this._sharedBranch()} unavailable; starting from local HEAD` }]);
+        await git(ws.root, ['worktree', 'add', '-q', '-b', branch, worktree, r.base]);
+      });
       const gitDir = path.resolve(ws.root, (await git(ws.root, ['rev-parse', '--git-common-dir'])).trim());
 
       const context = await this.buildContext(id).catch((e) => `# Team context unavailable (${e.message})`);
@@ -176,10 +231,12 @@ class Engine extends EventEmitter {
     if (r.status === 'stopping') r.stopped = true;
     // Publish notes the agent left for the team.
     await this._publishOutbox(r).catch(() => {});
-    await git(r.worktree, ['add', '-A']);
-    const changed = (await git(r.worktree, ['diff', '--cached', '--name-only'])).split('\n').filter(Boolean);
-    if (changed.length) await git(r.worktree, ['commit', '-q', '-m', `ZENRES Development Hub ${r.agentLabel}: ${r.prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${r.id}`]);
-    const diffstat = changed.length ? (await git(r.worktree, ['diff', '--shortstat', `${r.base}..HEAD`])).trim() : 'no changes';
+    const { changed, diffstat } = await this._queue(this.getWorkspace(), async () => {
+      await git(r.worktree, ['add', '-A']);
+      const changed = (await git(r.worktree, ['diff', '--cached', '--name-only'])).split('\n').filter(Boolean);
+      if (changed.length) await git(r.worktree, ['commit', '-q', '-m', `ZENRES Development Hub ${r.agentLabel}: ${r.prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${r.id}`]);
+      return { changed, diffstat: changed.length ? (await git(r.worktree, ['diff', '--shortstat', `${r.base}..HEAD`])).trim() : 'no changes' };
+    });
     r.changed = changed; r.diffstat = diffstat; r.exitCode = code;
     const last = [...r.log].reverse().find((l) => l.kind === 'result' || l.kind === 'text');
     const status = r.stopped ? 'stopped' : code === 0 ? 'done' : 'failed';
@@ -228,7 +285,7 @@ class Engine extends EventEmitter {
     return { base: await show(r.base), head: await show(r.branch) };
   }
 
-  // Merge the agent's branch into the branch checked out in this folder (approval first if the policy says so).
+  // Merge on a disposable worktree at origin/dev; only the resulting merge commit is pushed.
   async merge(runId) {
     const r = this.runs.get(runId); if (!r) throw new Error('Unknown run');
     if (!['done', 'stopped'].includes(r.status)) throw new Error('The run has not finished');
@@ -241,20 +298,61 @@ class Engine extends EventEmitter {
       const ok = await this._approval(r.sid, r.id, 'merge', `Merge ${r.branch} (${r.diffstat}): ${r.changed.slice(0, 30).join(', ')}`);
       if (!ok) { this._status(r, 'done', { summary: 'Merge was denied' }); return false; }
     }
-    const res = await git(ws.root, ['merge', '--no-ff', '--no-edit', r.branch], { allowFail: true });
-    if (typeof res !== 'string') {
-      await git(ws.root, ['merge', '--abort'], { allowFail: true });
-      this._status(r, 'done', { summary: 'Merge conflict: resolve it with git merge ' + r.branch });
-      throw new Error(`Merge failed: ${(res.stderr || res.stdout).trim().slice(0, 400)}`);
-    }
-    await this.cleanup(r, false);
-    this._status(r, 'merged');
-    return true;
+    return this._queue(ws, async () => {
+      const shared = this._sharedBranch();
+      let pushed = null, failure = '';
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const fetched = await this._fetch(ws);
+        if (typeof fetched !== 'string') {
+          failure = `Could not fetch origin/${shared}: ${(fetched.stderr || fetched.stdout || '').trim().slice(0, 300)}`;
+          break;
+        }
+        const remote = await git(ws.root, ['rev-parse', `origin/${shared}`], { allowFail: true });
+        if (typeof remote !== 'string') { failure = `origin/${shared} is unavailable; agent branch remains local`; break; }
+        const temp = path.join(DATA, 'worktrees', `merge-${r.id}-${attempt}`);
+        fs.mkdirSync(path.dirname(temp), { recursive: true });
+        try {
+          await git(ws.root, ['worktree', 'add', '--detach', temp, remote.trim()]);
+          const merged = await git(temp, ['merge', '--no-ff', '--no-edit', r.branch], { allowFail: true });
+          if (typeof merged !== 'string') {
+            const conflicts = (await git(temp, ['diff', '--name-only', '--diff-filter=U'], { allowFail: true }));
+            const files = typeof conflicts === 'string' ? conflicts.split('\n').filter(Boolean) : [];
+            failure = `Merge conflict${files.length ? ` in ${files.join(', ')}` : ''}`;
+            this._out(r, [{ kind: 'meta', text: failure }]);
+            this._status(r, 'conflict', { summary: failure, files });
+            return false;
+          }
+          const sha = (await git(temp, ['rev-parse', 'HEAD'])).trim();
+          const push = await git(temp, ['push', 'origin', `HEAD:${shared}`], { allowFail: true });
+          if (typeof push === 'string') { pushed = sha; break; }
+          failure = `Push to origin/${shared} failed: ${(push.stderr || push.stdout || '').trim().slice(0, 300)}`;
+          this._out(r, [{ kind: 'meta', text: `${failure} (attempt ${attempt}/3)` }]);
+        } finally {
+          await git(ws.root, ['worktree', 'remove', '--force', temp], { allowFail: true });
+        }
+      }
+      if (!pushed) {
+        this._out(r, [{ kind: 'meta', text: `${failure}; agent branch remains local` }]);
+        this._status(r, 'done', { summary: `${failure}; agent branch remains local` });
+        return false;
+      }
+      this.hub.send({ type: 'repo.pushed', branch: shared, sha: pushed, runId: r.id,
+        files: r.changed, summary: r.prompt.split('\n')[0].slice(0, 500) });
+      await this.cleanup(r, false);
+      this._status(r, 'merged', { summary: `Pushed ${pushed.slice(0, 12)} to origin/${shared}` });
+      this.repoStatus().catch(() => {});
+      return true;
+    }).catch((e) => {
+      const message = `Could not merge into origin/${this._sharedBranch()}: ${e.message}; agent branch remains local`;
+      this._out(r, [{ kind: 'meta', text: message }]);
+      this._status(r, 'done', { summary: message });
+      return false;
+    });
   }
   async discard(runId) {
     const r = this.runs.get(runId); if (!r) throw new Error('Unknown run');
     if (r.proc) throw new Error('Stop the run first');
-    await this.cleanup(r, true);
+    await this._queue(this.getWorkspace(), () => this.cleanup(r, true));
     this._status(r, 'discarded');
   }
   async cleanup(r, deleteBranch) {

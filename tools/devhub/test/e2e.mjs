@@ -1,6 +1,7 @@
 // End-to-end: a real hub, two ZENRES Development Hub apps (two teammates, two clones), driven over Chrome DevTools.
 // Usage: node test/e2e.mjs [workdir]   (runs Electron headless)
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -31,7 +32,8 @@ const hubCli = path.join(ROOT, 'hub', 'src', 'cli.js');
 const db = path.join(E, 'hub.db');
 const tokA = sh('node', [hubCli, 'init', NAME_A, '--db', db]).match(/tide_\S+/)[0];
 const code = sh('node', [hubCli, 'invite', '--db', db]).trim().split('\n').pop().trim();
-const hub = spawn('node', [hubCli, 'serve', '--port', String(PORT), '--db', db], { stdio: 'inherit' }); procs.push(hub);
+const DEPLOY_SECRET = 'e2e-deploy-secret';
+const hub = spawn('node', [hubCli, 'serve', '--port', String(PORT), '--db', db], { stdio: 'inherit', env: { ...process.env, TEAMIDE_DEPLOY_SECRET: DEPLOY_SECRET } }); procs.push(hub);
 await until(() => fetch(`http://127.0.0.1:${PORT}/health`).then((r) => r.ok), 'hub up');
 const joined = await (await fetch(`http://127.0.0.1:${PORT}/api/join`, { method: 'POST', body: JSON.stringify({ code, name: NAME_B }) })).json();
 const tokB = joined.token;
@@ -46,11 +48,13 @@ fs.mkdirSync(path.join(seed, 'src'));
 fs.writeFileSync(path.join(seed, 'README.md'), '# ZENRES\n');
 fs.writeFileSync(path.join(seed, 'src', 'app.js'), 'console.log("zenres");\n');
 for (const [k, v] of [['user.name', 'seed'], ['user.email', 'seed@example.com']]) sh('git', ['config', k, v], seed);
-sh('git', ['add', '-A'], seed); sh('git', ['commit', '-q', '-m', 'init'], seed); sh('git', ['push', '-q', 'origin', 'main'], seed);
+sh('git', ['checkout', '-q', '-b', 'dev'], seed);
+sh('git', ['add', '-A'], seed); sh('git', ['commit', '-q', '-m', 'init'], seed); sh('git', ['push', '-q', 'origin', 'dev'], seed);
 const repo = {};
 for (const who of ['a', 'b']) {
   repo[who] = path.join(E, `zen-${who}`);
   sh('git', ['clone', '-q', origin, repo[who]]);
+  sh('git', ['checkout', '-q', '-b', 'dev', 'origin/dev'], repo[who]);
   sh('git', ['config', 'user.name', who], repo[who]); sh('git', ['config', 'user.email', `${who}@example.com`], repo[who]);
 }
 
@@ -90,6 +94,8 @@ async function cdp(port) {
 try {
   launch('a', tokA, NAME_A, 9301); launch('b', tokB, NAME_B, 9302);
   const A = await cdp(9301), B = await cdp(9302);
+  await A.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); return true`);
+  await B.ev(`window.__seen = []; window.tide.on('hub:msg', (m) => window.__seen.push(m)); return true`);
   await until(async () => (await A.ev('return __tide.S.conn')) === 'connected' && (await B.ev('return __tide.S.conn')) === 'connected', 'both apps connected');
   await until(async () => (await A.ev('return __tide.S.users.length')) === 2, 'ana sees 2 people online');
   check((await A.ev('return __tide.S.info.project')) === 'zenres', 'project derived from git remote: zenres');
@@ -127,6 +133,9 @@ try {
   check(out.includes('escape write blocked') && !fs.existsSync(escapeTarget), 'sandbox blocked a write outside the worktree');
   check(!fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line'), 'ana\'s checkout untouched until merge');
   await until(() => B.ev(`return __tide.S.notes.some((n) => n.title === 'app.js has agent lines')`), 'agent\'s memory note published to the team');
+  // Restore co-edited README so both dev checkouts meet the clean auto-pull rule.
+  sh('git', ['checkout', '--', 'README.md'], repo.a);
+  sh('git', ['checkout', '--', 'README.md'], repo.b);
 
   // merge needs bo's approval
   await A.ev(`window.__merge = window.tide.call('run:merge', '${runId}'); return true`);
@@ -136,14 +145,36 @@ try {
   await B.ev(`await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: __tide.S.approvals[0].id, approved: true })`);
   const merged = await A.ev('return await window.__merge');
   check(merged === true, 'merge completed after bo approved');
-  check(fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'agent\'s work is in ana\'s branch');
-  check(sh('git', ['log', '--oneline', '-3'], repo.a).includes('Merge branch'), 'merge commit recorded');
+  check(sh('git', ['show', 'dev:src/app.js'], origin).includes('agent line 3'), 'approved change reached origin/dev');
+  await until(() => fs.readFileSync(path.join(repo.b, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'bo auto-pulled origin/dev', 5000);
+  await until(() => fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'ana auto-pulled origin/dev', 5000);
+  check(sh('git', ['log', '--oneline', '-3'], repo.b).includes('Merge branch'), 'merge commit recorded on bo\'s checkout');
 
   // stale memory: pinned file changed after merge? note pinned to agent's version, which now matches ana's disk
   const stale = await A.ev(`const n = __tide.S.notes.find((n) => n.title === 'app.js has agent lines'); const h = await window.tide.call('fs:hash', Object.keys(n.files)); return Object.entries(n.files).some(([f, x]) => h[f] !== x)`);
   check(stale === false, 'note is fresh on ana\'s machine after the merge');
   const staleB = await B.ev(`const n = __tide.S.notes.find((n) => n.title === 'app.js has agent lines'); const h = await window.tide.call('fs:hash', Object.keys(n.files)); return Object.entries(n.files).some(([f, x]) => h[f] !== x)`);
-  check(staleB === true, 'same note is flagged stale on bo\'s machine (his app.js differs)');
+  check(staleB === false, 'same note is fresh on bo\'s machine after auto-pull');
+
+  // A tracked local edit blocks a later shared update.
+  fs.appendFileSync(path.join(repo.b, 'src', 'app.js'), '// bo local edit\n');
+  sh('git', ['fetch', '-q', 'origin', 'dev'], seed);
+  sh('git', ['reset', '--hard', 'origin/dev'], seed);
+  fs.writeFileSync(path.join(seed, 'src', 'next.js'), 'export const next = true;\n');
+  sh('git', ['add', 'src/next.js'], seed); sh('git', ['commit', '-q', '-m', 'next'], seed); sh('git', ['push', '-q', 'origin', 'dev'], seed);
+  const nextSha = sh('git', ['rev-parse', 'HEAD'], seed).trim();
+  await A.ev(`await window.tide.call('hub:send', { type: 'repo.pushed', branch: 'dev', sha: '${nextSha}', files: ['src/next.js'], summary: 'next' })`);
+  await until(() => B.ev(`return window.__seen.some((m) => m.type === 'repo.local' && m.dirty && m.behind > 0)`), 'dirty bo checkout reports behind');
+  check(!fs.existsSync(path.join(repo.b, 'src', 'next.js')), 'dirty bo checkout was not pulled');
+
+  const deploy = JSON.stringify({ project: 'zenres', branch: 'dev', sha: nextSha, stage: 'checks', status: 'passed', runUrl: 'https://example.test/run' });
+  const badDeploy = await fetch(`http://127.0.0.1:${PORT}/api/deploy`, { method: 'POST', headers: { 'x-devhub-signature': 'sha256=bad' }, body: deploy });
+  check(badDeploy.status === 401, 'bad deploy signature rejected');
+  const sig = `sha256=${crypto.createHmac('sha256', DEPLOY_SECRET).update(deploy).digest('hex')}`;
+  const goodDeploy = await fetch(`http://127.0.0.1:${PORT}/api/deploy`, { method: 'POST', headers: { 'x-devhub-signature': sig }, body: deploy });
+  check(goodDeploy.status === 200, 'signed deploy webhook accepted');
+  await until(async () => (await A.ev(`return window.__seen.some((m) => m.type === 'deploy.status' && m.sha === '${nextSha}')`)) &&
+    (await B.ev(`return window.__seen.some((m) => m.type === 'deploy.status' && m.sha === '${nextSha}')`)), 'deploy.status reached both apps');
 
   // context preview shows teammates' work
   const ctx = await B.ev(`return await window.tide.call('run:context')`);

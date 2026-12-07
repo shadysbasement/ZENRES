@@ -7,7 +7,7 @@ const DIR = process.env.TEAMIDE_HOME || path.join(os.homedir(), '.config', 'team
 const FILE = path.join(DIR, 'config.json');
 const DATA = process.env.TEAMIDE_DATA || path.join(os.homedir(), '.local', 'share', 'teamide');
 
-const DEFAULTS = { hubUrl: '', token: '', name: '', recent: [], autosave: true, customAgents: [] };
+const DEFAULTS = { hubUrl: '', token: '', name: '', recent: [], autosave: true, sharedBranch: 'dev', customAgents: [] };
 
 function load() {
   try { return { ...DEFAULTS, ...JSON.parse(fs.readFileSync(FILE, 'utf8')) }; } catch { return { ...DEFAULTS }; }

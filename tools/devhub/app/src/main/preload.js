@@ -1,7 +1,7 @@
 // The only bridge between the UI and the system: a fixed list of calls and events.
 const { contextBridge, ipcRenderer } = require('electron');
 
-const EVENTS = ['hub:msg', 'hub:status', 'fs:changed', 'term:data', 'runs:changed', 'run:file', 'ws:opened'];
+const EVENTS = ['hub:msg', 'hub:status', 'fs:changed', 'term:data', 'runs:changed', 'run:file', 'ws:opened', 'repo:local'];
 
 contextBridge.exposeInMainWorld('tide', {
   call: async (channel, arg) => {

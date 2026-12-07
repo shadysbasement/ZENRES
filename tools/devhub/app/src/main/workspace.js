@@ -9,7 +9,7 @@ const MAX_READ = 5 * 1024 * 1024;
 
 function git(cwd, args, { input, allowFail } = {}) {
   return new Promise((resolve, reject) => {
-    const p = execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
+    const p = execFile('git', args, { cwd, maxBuffer: 64 * 1024 * 1024, timeout: 30000, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } }, (err, stdout, stderr) => {
       if (err && !allowFail) return reject(new Error((stderr || err.message).trim()));
       resolve(err ? { code: err.code, stdout, stderr } : stdout);
     });

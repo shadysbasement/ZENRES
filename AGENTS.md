@@ -50,7 +50,7 @@ Run these from the repo root unless noted:
 
 ## Working as a team (Claude + Codex + Antigravity in herdr)
 
-`scripts/team/start.sh` opens the team in herdr. Claude, the **lead**, is on the left. **Codex** (GPT-6-Sol, high reasoning) and **Antigravity** (`agy`, Gemini 4 Hydrogen, xhigh effort) are the partner engineers on the right. The user types into one input box along the bottom, and it goes to Claude. Claude's playbook is `.claude/skills/team/SKILL.md`, and the models and flags are in `scripts/team/lib.sh`. All agents follow these rules:
+`zenres-team` (a link to `scripts/team/start.sh`) opens the team in herdr as three equal columns, each headed by its logo and live status. Claude, the **lead**, is on the left. **Codex** (GPT-6-Sol, high reasoning) and **Antigravity** (`agy`, Gemini 4 Hydrogen, xhigh effort) are the partner engineers in the other two columns. The user types into one input box along the bottom, and it goes to Claude. Claude's playbook is `.claude/skills/team/SKILL.md`, and the models and flags are in `scripts/team/lib.sh`. All agents follow these rules:
 
 1. **One board.** The lead keeps the plan at `.team/<slug>/BOARD.md` in the main checkout (gitignored). It holds the goal, acceptance criteria, shared contracts, tracks, who owns which files, status and decisions. Read it before starting, and treat it as the source of truth.
 2. **Own your files.** Each track lists the paths its owner may change. Don't edit paths you don't own. If you need a change outside your paths, write it under "Requests" in your report and the lead will handle it. Build against the board's contracts.

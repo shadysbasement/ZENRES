@@ -1,5 +1,6 @@
 // Electron main process: window, IPC surface, and wiring of hub client, workspace and engine.
 const { app, BrowserWindow, ipcMain, dialog, shell, Menu } = require('electron');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const fs = require('node:fs');
 const config = require('./config');
@@ -13,14 +14,32 @@ if (process.env.TEAMIDE_USERDATA) app.setPath('userData', process.env.TEAMIDE_US
 
 let win = null, ws = null, term = null;
 const hub = new HubClient();
-const engine = new Engine({ hub, getWorkspace: () => ws, getConfig: () => config.load() });
+const pendingPulls = new Map();
+function askRendererCanPull({ files }) {
+  if (!win || win.isDestroyed() || win.webContents.isLoading()) return Promise.resolve({ ok: true });
+  return new Promise((resolve) => {
+    const id = crypto.randomUUID();
+    const timer = setTimeout(() => { pendingPulls.delete(id); resolve({ ok: true }); }, 2000);
+    pendingPulls.set(id, (answer) => { clearTimeout(timer); pendingPulls.delete(id); resolve(answer); });
+    win.webContents.send('repo.canPull', { id, files });
+  });
+}
+ipcMain.handle('repo.canPull:reply', (event, answer) => {
+  if (!win || event.sender !== win.webContents || typeof answer?.id !== 'string') return { ok: true, value: false };
+  const pending = pendingPulls.get(answer.id);
+  if (!pending) return { ok: true, value: false };
+  pending({ ok: answer.ok !== false, files: Array.isArray(answer.files) ? answer.files.map(String).slice(0, 100) : [] });
+  return { ok: true, value: true };
+});
+const engine = new Engine({ hub, getWorkspace: () => ws, getConfig: () => config.load(), canPull: askRendererCanPull });
 const toUI = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
 
 hub.on('message', (m) => toUI('hub:msg', m));
 hub.on('status', (s) => toUI('hub:status', s));
 engine.on('changed', (runs) => toUI('runs:changed', runs));
 engine.on('file', (f) => toUI('run:file', f));
-engine.on('repo.local', (status) => { toUI('hub:msg', status); toUI('repo:local', status); });
+engine.on('repo.local', (status) => toUI('repo.local', status));
+engine.on('repo.pulled', (detail) => toUI('repo.pulled', detail));
 
 function createWindow() {
   win = new BrowserWindow({
@@ -46,6 +65,11 @@ async function openFolder(dir) {
 }
 
 const need = () => { if (!ws) throw new Error('Open a folder first'); return ws; };
+async function gitMutation(task) {
+  const result = await task();
+  await engine.repoStatus().catch(() => {});
+  return result;
+}
 const handlers = {
   'config:get': () => config.publicView(),
   'config:set': (p) => config.publicView(config.save({
@@ -86,12 +110,12 @@ const handlers = {
   'git:show': ({ ref, path: p }) => need().gitShow(ref, p),
   'git:stage': (paths) => need().gitStage(paths),
   'git:unstage': (paths) => need().gitUnstage(paths),
-  'git:discard': (paths) => need().gitDiscard(paths),
-  'git:commit': (msg) => need().gitCommit(msg),
+  'git:discard': (paths) => gitMutation(() => need().gitDiscard(paths)),
+  'git:commit': (msg) => gitMutation(() => need().gitCommit(msg)),
   'git:log': () => need().gitLog(),
   'git:branches': () => need().gitBranches(),
-  'git:checkout': ({ branch, create }) => need().gitCheckout(branch, create),
-  'git:pull': () => need().gitPull(),
+  'git:checkout': ({ branch, create }) => gitMutation(() => need().gitCheckout(branch, create)),
+  'git:pull': () => gitMutation(() => need().gitPull()),
   'git:push': () => need().gitPush(),
   'repo.status': () => engine.repoStatus(),
   'repo.pullNow': () => engine.repoPullNow(),

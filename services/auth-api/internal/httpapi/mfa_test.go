@@ -31,11 +31,11 @@ func newMFAServer(t *testing.T) (*Server, http.Handler, *capture) {
 func (c *capture) code() string {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	m := regexp.MustCompile(`\b(\d{3}) (\d{3})\b`).FindStringSubmatch(c.last)
-	if m == nil {
+	m := regexp.MustCompile(`(?m)^\d{6}$`).FindString(c.last)
+	if m == "" {
 		return ""
 	}
-	return m[1] + m[2]
+	return m
 }
 
 func decode(t *testing.T, rec *httptest.ResponseRecorder) map[string]any {
@@ -73,6 +73,9 @@ func signUp(t *testing.T, h http.Handler, mail *capture, email string) []*http.C
 	if !strings.Contains(mail.last, "verification code") {
 		t.Fatalf("expected a verification code email, got %q", mail.last)
 	}
+	if !strings.HasPrefix(mail.subject, mail.code()+" is your ZENRES verification code") || !strings.Contains(mail.html, mail.code()) {
+		t.Fatalf("verification subject or HTML missing code: %q", mail.subject)
+	}
 	rec = do(t, h, "POST", "/api/v1/auth/mfa/verify", map[string]string{"challenge": ch, "method": "email", "code": mail.code()}, nil, nil)
 	if rec.Code != 200 {
 		t.Fatalf("verify signup code: %d %s", rec.Code, rec.Body)
@@ -91,6 +94,9 @@ func TestSignupCodeThenLoginNeedsEmailOTP(t *testing.T) {
 	out := decode(t, rec)
 	if out["mfa_required"] != true || out["email_sent"] != true {
 		t.Fatalf("expected emailed second factor, got %v", out)
+	}
+	if !strings.HasPrefix(mail.subject, mail.code()+" is your ZENRES sign-in code") {
+		t.Fatalf("sign-in subject must start with unspaced code: %q", mail.subject)
 	}
 	if hint := out["email_hint"].(string); strings.Contains(hint, "ananya@") {
 		t.Fatalf("email hint should be masked: %s", hint)

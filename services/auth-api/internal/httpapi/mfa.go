@@ -11,6 +11,7 @@ import (
 	"time"
 
 	"github.com/shadysbasement/zevra/services/auth-api/internal/auth"
+	"github.com/shadysbasement/zevra/services/auth-api/internal/emails"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/store"
 	"github.com/shadysbasement/zevra/services/internal/platform"
 )
@@ -80,16 +81,25 @@ func (s *Server) sendEmailCode(ctx context.Context, u *store.User, c *store.MFAC
 	if err := s.MFA.SetMFAEmailCode(ctx, c.ID, auth.HashCode(tok, code), s.Now()); err != nil {
 		return err
 	}
-	var subject, body string
-	pretty := code[:3] + " " + code[3:]
+	var subject string
+	view := emails.View{Code: code, CodeNote: "This code expires in 10 minutes.", Greeting: "Hi " + u.FullName + ","}
 	if c.Purpose == "verify_email" {
-		subject = pretty + " is your ZENRES verification code"
-		body = fmt.Sprintf("Hello %s,\n\nYour ZENRES verification code is:\n\n    %s\n\nIt expires in 10 minutes. Enter it on the sign-up screen to activate your workspace.\n\nIf you did not create a ZENRES account, ignore this email.\n— ZENRES", u.FullName, pretty)
+		subject = code + " is your ZENRES verification code"
+		view.Title = "Verify your email"
+		view.Preheader = "Your ZENRES verification code expires in 10 minutes."
+		view.Lines = []string{"Your ZENRES verification code is below. Enter it on the sign-up screen to verify your email."}
+		view.SecurityNote = "If you did not create a ZENRES account, you can ignore this email."
 	} else {
-		subject = pretty + " is your ZENRES sign-in code"
-		body = fmt.Sprintf("Hello %s,\n\nSomeone (hopefully you) signed in to ZENRES with your password. Your one-time sign-in code is:\n\n    %s\n\nIt expires in 10 minutes. If this wasn't you, change your password now — your account is still protected because the code is required.\n— ZENRES", u.FullName, pretty)
+		subject = code + " is your ZENRES sign-in code"
+		view.Title = "Sign in to ZENRES"
+		view.Preheader = "Your one-time sign-in code expires in 10 minutes."
+		view.Lines = []string{"Use this one-time code to finish signing in to ZENRES."}
+		if line := locationLine(ctx); line != "" {
+			view.Lines = append(view.Lines, line)
+		}
+		view.SecurityNote = "If you didn't request this, change your password and contact support. ZENRES will never ask for this code by phone, chat or email."
 	}
-	if err := s.Mail.Send(ctx, u.Email, subject, body, nil); err != nil {
+	if err := s.sendView(ctx, u.Email, subject, view, nil); err != nil {
 		return fmt.Errorf("%w: %v", errMailSend, err)
 	}
 	return nil
@@ -369,7 +379,11 @@ func (s *Server) totpEnable(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	_, _ = s.MFA.AdvanceTOTPStep(r.Context(), u.ID, step)
-	_ = s.Mail.Send(r.Context(), u.Email, "Two-factor authentication is on", fmt.Sprintf("Hello %s,\n\nAn authenticator app was just connected to your ZENRES account. From now on, signing in needs a code from that app.\n\nIf this wasn't you, contact support immediately.\n— ZENRES", u.FullName), nil)
+	_ = s.sendView(r.Context(), u.Email, "Two-factor authentication is on", emails.View{
+		Title: "Authenticator app enabled", Greeting: "Hi " + u.FullName + ",",
+		Lines:        []string{"An authenticator app was connected to your ZENRES account. You can use it as a second step when signing in."},
+		SecurityNote: "If this was not you, contact support immediately.",
+	}, nil)
 	platform.JSON(w, 200, map[string]any{"status": "enabled", "backup_codes": codes})
 }
 
@@ -404,7 +418,11 @@ func (s *Server) totpDisable(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	_ = s.Mail.Send(r.Context(), u.Email, "Two-factor authentication was turned off", fmt.Sprintf("Hello %s,\n\nThe authenticator app was removed from your ZENRES account. Sign-ins now fall back to emailed one-time codes.\n\nIf this wasn't you, reset your password and contact support.\n— ZENRES", u.FullName), nil)
+	_ = s.sendView(r.Context(), u.Email, "Two-factor authentication was turned off", emails.View{
+		Title: "Authenticator app removed", Greeting: "Hi " + u.FullName + ",",
+		Lines:        []string{"The authenticator app was removed from your ZENRES account. From now on, we'll email you a one-time code when you sign in with your password."},
+		SecurityNote: "If this was not you, reset your password and contact support.",
+	}, nil)
 	platform.JSON(w, 200, map[string]string{"status": "disabled"})
 }
 

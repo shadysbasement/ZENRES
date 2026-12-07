@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/shadysbasement/zevra/services/auth-api/internal/auth"
+	"github.com/shadysbasement/zevra/services/auth-api/internal/emails"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/pgp"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/store"
 	"github.com/shadysbasement/zevra/services/internal/platform"
@@ -81,7 +82,7 @@ func (s *Server) Routes() http.Handler {
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { platform.JSON(w, 200, map[string]string{"status": "ok"}) })
 
 	r.Route("/api/v1/auth", func(r chi.Router) {
-		r.Use(s.csrf)
+		r.Use(s.csrf, clientLocation)
 		r.Post("/register", s.register)
 		r.Post("/verify-email", s.verifyEmail)
 		r.Post("/login", s.login)
@@ -333,8 +334,20 @@ func (s *Server) sendToken(ctx context.Context, u *store.User, purpose string, t
 		return err
 	}
 	path := "/auth/verify-email?purpose=" + purpose + "&token=" + url.QueryEscape(tok)
-	body := fmt.Sprintf("Hello %s,\n\nUse this single-use link within %s:\n%s%s\n\nIf you did not request this, ignore this email.\n— ZENRES", u.FullName, ttl, s.Cfg.PublicURL, path)
-	if err := s.Mail.Send(ctx, u.Email, subject, body, nil); err != nil {
+	link := s.Cfg.PublicURL + path
+	expiry := "24 hours"
+	title, action := "Verify your email", "Verify email"
+	if purpose == "password_reset" {
+		expiry, title, action = "1 hour", "Reset your password", "Reset password"
+	}
+	view := emails.View{
+		Preheader: "Your ZENRES link expires in " + expiry + ".", Title: title, Greeting: "Hi " + u.FullName + ",",
+		Lines:     []string{"Use this single-use link within " + expiry + "."},
+		ButtonURL: link, ButtonLabel: action,
+		AfterLines:   []string{"If the button does not work, copy and paste this URL into your browser:", link},
+		SecurityNote: "If you did not request this, you can ignore this email.",
+	}
+	if err := s.sendView(ctx, u.Email, subject, view, nil); err != nil {
 		return fmt.Errorf("%w: %v", errMailSend, err)
 	}
 	return nil
@@ -608,7 +621,13 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := fmt.Sprintf("%s/auth/verify-email?purpose=proton_magic&token=%s", s.Cfg.PublicURL, url.QueryEscape(tok))
-	body := "Sign in to ZENRES with this single-use link (valid 15 minutes):\n" + link + "\n\nAfter signing in you can save a passkey to Proton Pass."
+	view := emails.View{
+		Preheader: "Your sign-in link expires in 15 minutes.", Title: "Sign in to ZENRES",
+		Lines:     []string{"Use this single-use link to sign in. It expires in 15 minutes."},
+		ButtonURL: link, ButtonLabel: "Sign in to ZENRES",
+		AfterLines:   []string{"If the button does not work, copy and paste this URL into your browser:", link, "After signing in, you can save a passkey to Proton Pass."},
+		SecurityNote: "If you did not request this link, you can ignore this email.",
+	}
 	var key *crypto.Key
 	if in.Encrypt {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -617,7 +636,7 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 			key = k
 		}
 	}
-	if err := s.Mail.Send(r.Context(), email, "Your ZENRES sign-in link", body, key); err != nil {
+	if err := s.sendView(r.Context(), email, "Your ZENRES sign-in link", view, key); err != nil {
 		s.mailError(w, fmt.Errorf("%w: %v", errMailSend, err))
 		return
 	}

@@ -17,6 +17,7 @@ import (
 	"github.com/google/uuid"
 
 	"github.com/shadysbasement/zevra/services/auth-api/internal/auth"
+	"github.com/shadysbasement/zevra/services/auth-api/internal/emails"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/store"
 	"github.com/shadysbasement/zevra/services/internal/platform"
 )
@@ -245,9 +246,16 @@ func (s *Server) billingCheckout(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		details := strings.TrimSpace(os.Getenv("BANK_TRANSFER_DETAILS"))
-		body := fmt.Sprintf("Hello %s,\n\nInvoice %s for %s (%s) — %s %s.\n\nPay by NEFT / RTGS / IMPS (India) or SWIFT (international) using the invoice number as the payment reference:\n\n%s\n\nYour workspace stays on its current plan and switches to %s as soon as the transfer is reconciled.\n— ZENRES accounts",
-			u.FullName, pay.ProviderRef, planLabel[in.Plan], in.Cycle, in.Currency, formatMinor(q.TotalMinor), details, planLabel[in.Plan])
-		emailErr := s.Mail.Send(r.Context(), u.Email, "ZENRES invoice "+pay.ProviderRef, body, nil)
+		view := emails.View{
+			Preheader: "Bank transfer details for invoice " + pay.ProviderRef, Title: "Your ZENRES invoice", Greeting: "Hi " + u.FullName + ",",
+			Lines: []string{
+				"Invoice " + pay.ProviderRef + " for " + planLabel[in.Plan] + " (" + in.Cycle + "): " + in.Currency + " " + formatMinor(q.TotalMinor) + ".",
+				"Pay by NEFT, RTGS, IMPS or SWIFT using the invoice number as your payment reference.",
+			},
+			AfterLines:   append(strings.Split(details, "\n"), "Your workspace stays on its current plan until the transfer is reconciled."),
+			SecurityNote: "If you did not request this invoice, contact support.",
+		}
+		emailErr := s.sendView(r.Context(), u.Email, "ZENRES invoice "+pay.ProviderRef, view, nil)
 		if emailErr != nil {
 			slog.Error("bank transfer invoice email failed", "err", emailErr)
 		}
@@ -390,9 +398,12 @@ func (s *Server) markPaid(ctx context.Context, pay *store.Payment, providerPayme
 		return nil, err
 	}
 	if u, err := s.userForPayment(ctx, pay); err == nil {
-		body := fmt.Sprintf("Hello %s,\n\nPayment received — thank you.\n\nPlan: %s (%s)\nAmount: %s %s (incl. %s %s tax)\nMethod: %s\nReference: %s\nPaid until: %s\n\nA GST tax invoice is available under Settings → Billing.\n— ZENRES",
-			u.FullName, planLabel[pay.Plan], pay.Cycle, pay.Currency, formatMinor(pay.AmountMinor), pay.Currency, formatMinor(pay.TaxMinor), method, providerPaymentID, end.Format("2 Jan 2006"))
-		_ = s.Mail.Send(ctx, u.Email, "ZENRES receipt — "+planLabel[pay.Plan], body, nil)
+		view := emails.View{
+			Preheader: "Payment received for " + planLabel[pay.Plan], Title: "Payment received", Greeting: "Hi " + u.FullName + ",",
+			Lines:        []string{"Thank you for your payment.", "Plan: " + planLabel[pay.Plan] + " (" + pay.Cycle + ")", "Amount: " + pay.Currency + " " + formatMinor(pay.AmountMinor) + " (including " + pay.Currency + " " + formatMinor(pay.TaxMinor) + " tax)", "Method: " + method, "Reference: " + providerPaymentID, "Paid until: " + end.Format("2 Jan 2006")},
+			SecurityNote: "Keep this receipt for your records. Contact support if you need help with an invoice.",
+		}
+		_ = s.sendView(ctx, u.Email, "ZENRES receipt — "+planLabel[pay.Plan], view, nil)
 	}
 	return sub, nil
 }

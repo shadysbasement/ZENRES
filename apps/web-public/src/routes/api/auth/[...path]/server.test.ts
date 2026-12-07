@@ -53,4 +53,28 @@ describe('shared-domain sign-out', () => {
 			expect(cookies.some((cookie) => cookie.startsWith(`${name}=`) && cookie.includes('Domain=zenres.in'))).toBe(true);
 		}
 	});
+
+	it('forwards Vercel location headers to auth without trusting client-provided Zenres headers', async () => {
+		const fetchMock = vi.fn(async (_target: string, init: RequestInit) => {
+			const headers = new Headers(init.headers);
+			expect(headers.get('x-zenres-client-city')).toBe('Greater%20Noida');
+			expect(headers.get('x-zenres-client-region')).toBe('UP');
+			expect(headers.get('x-zenres-client-country')).toBe('IN');
+			return new Response('{}', { status: 200 });
+		});
+		vi.stubGlobal('fetch', fetchMock);
+		try {
+			const e = event();
+			const request = new Request(e.request, { headers: {
+				cookie: 'zv_session=secret; zv_csrf=token',
+				'x-vercel-ip-city': 'Greater%20Noida', 'x-vercel-ip-country-region': 'UP', 'x-vercel-ip-country': 'IN',
+				'x-zenres-client-city': 'forged'
+			} });
+			const response = await GET({ ...e, request } as Parameters<typeof GET>[0]);
+			expect(response.status).toBe(303);
+			expect(fetchMock).toHaveBeenCalledOnce();
+		} finally {
+			vi.unstubAllGlobals();
+		}
+	});
 });

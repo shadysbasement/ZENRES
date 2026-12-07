@@ -15,6 +15,7 @@ import (
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
+	"github.com/shadysbasement/zevra/services/auth-api/internal/emails"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/store"
 	"github.com/shadysbasement/zevra/services/internal/platform"
 )
@@ -597,7 +598,15 @@ func (s *Server) supportAdminUpdate(w http.ResponseWriter, r *http.Request) {
 		var email string
 		var number int64
 		if e := s.SupportDB.QueryRow(r.Context(), `SELECT u.email::text,t.ticket_no FROM support_tickets t JOIN users u ON u.id=t.requester_user_id WHERE t.id=$1`, id).Scan(&email, &number); e == nil {
-			if e := s.Mail.Send(r.Context(), email, fmt.Sprintf("ZENRES support update · ZEN-%d", number), fmt.Sprintf("Your support ticket ZEN-%d has a new reply. Sign in at %s/support to read it.\n\n— ZENRES Support", number, s.Cfg.PublicURL), nil); e != nil {
+			link := s.Cfg.PublicURL + "/support"
+			view := emails.View{
+				Preheader: fmt.Sprintf("New reply on support ticket ZEN-%d", number), Title: "Your support ticket has a reply",
+				Lines:     []string{fmt.Sprintf("There is a new reply on ticket ZEN-%d. Sign in to read it.", number)},
+				ButtonURL: link, ButtonLabel: "Open support centre",
+				AfterLines:   []string{"If the button does not work, copy and paste this URL into your browser:", link},
+				SecurityNote: "For your privacy, the reply is available only after sign-in.",
+			}
+			if e := s.sendView(r.Context(), email, fmt.Sprintf("ZENRES support update · ZEN-%d", number), view, nil); e != nil {
 				slog.Warn("support notification failed", "err", e)
 			}
 		}

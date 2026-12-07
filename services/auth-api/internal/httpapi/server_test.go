@@ -24,14 +24,18 @@ import (
 )
 
 type capture struct {
-	mu   sync.Mutex
-	last string
+	mu      sync.Mutex
+	last    string
+	subject string
+	html    string
 }
 
-func (c *capture) Send(_ context.Context, _, _, body string, _ *crypto.Key) error {
+func (c *capture) Send(_ context.Context, _ string, m auth.Message, _ *crypto.Key) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.last = body
+	c.last = m.Text
+	c.subject = m.Subject
+	c.html = m.HTML
 	return nil
 }
 

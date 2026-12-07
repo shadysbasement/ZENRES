@@ -14,7 +14,7 @@ import (
 
 type failingMailer struct{}
 
-func (failingMailer) Send(context.Context, string, string, string, *crypto.Key) error {
+func (failingMailer) Send(context.Context, string, auth.Message, *crypto.Key) error {
 	return errors.New("delivery rejected")
 }
 

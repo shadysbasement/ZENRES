@@ -18,6 +18,19 @@
   <button id="tbSettings" class="icon" title="Settings">⚙</button>
 </div>
 
+<div id="repostrip" aria-label="Shared repository status">
+  <button id="repoShared" class="repo-shared" type="button" title="Shared repository details">
+    <span id="repoPulse" class="repo-pulse" aria-hidden="true"></span>
+    <span id="repoSharedText" class="repo-shared-text">dev · waiting for hub</span>
+  </button>
+  <div id="repoLocal" class="repo-local">
+    <span id="repoLocalBranch" class="repo-branch-diff" hidden></span>
+    <span id="repoLocalChip" class="repo-chip offline">Offline</span>
+    <span id="repoPullReason" class="repo-reason" hidden></span>
+    <button id="repoPullBtn" class="repo-pull-btn" disabled title="Offline — connect to hub">Pull now</button>
+  </div>
+</div>
+
 <div id="body">
   <nav id="activity">
     <button data-view="files" class="active" title="Explorer">☰</button>
@@ -59,8 +72,20 @@
   </main>
 
   <aside id="team">
+    <section id="liveNowSection" aria-label="Live now">
+      <div class="live-head">
+        <span class="live-title"><span id="livePulse" class="live-dot" aria-hidden="true"></span>Live now</span>
+        <span id="liveSummary" class="dim small"></span>
+        <button id="liveToggle" class="icon small" title="Collapse or expand Live now">▾</button>
+      </div>
+      <div id="liveNow" class="scroll"></div>
+    </section>
+
+    <button id="deployMini" class="deploy-mini" type="button" hidden title="View full deploy feed"></button>
+
     <div id="teamTabs">
       <button data-tab="session" class="active">Session</button>
+      <button data-tab="deploys">Deploys <b id="cntDeploys"></b></button>
       <button data-tab="runs">Agents <b id="cntRuns"></b></button>
       <button data-tab="approvals">Approvals <b id="cntAppr"></b></button>
       <button data-tab="memory">Memory <b id="cntNotes"></b></button>
@@ -70,10 +95,17 @@
       <div id="feed" class="scroll"></div>
       <div id="composer">
         <div class="row"><select id="agentSel"></select><button id="ctxPreview" class="icon" title="Preview the team context agents get">ⓘ</button></div>
-        <textarea id="prompt" rows="3" placeholder="Ask your agent… (Ctrl+Enter to run)"></textarea>
+        <textarea id="prompt" rows="2" placeholder="Ask your agent… (Ctrl+Enter to run)"></textarea>
         <div class="row"><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
         <div class="row"><input id="chatIn" placeholder="Message the team (agents see this too)"><button id="chatBtn">Send</button></div>
       </div>
+    </section>
+    <section id="tab-deploys" class="tpane" hidden>
+      <div class="deploys-head">
+        <span class="deploys-title">Deploys</span>
+        <span id="deploysSummary" class="dim small"></span>
+      </div>
+      <div id="deployFeed" class="scroll"></div>
     </section>
     <section id="tab-runs" class="tpane scroll" hidden></section>
     <section id="tab-approvals" class="tpane scroll" hidden></section>

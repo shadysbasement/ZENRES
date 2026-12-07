@@ -40,10 +40,10 @@
 </script>
 
 <Seo
-	title="ZENRES — Export & manufacturing operating system for Indian manufacturers"
+	title="ZENRES — Export & Manufacturing OS for Indian Factories"
 	description={domestic
-		? 'ZENRES runs domestic manufacturing for Indian factories: Tally-connected production, a live 3D factory twin, GST e-invoice and e-way bill dispatch, and FreightLink backhaul.'
-		: 'ZENRES automates the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of the Tally books you already keep.'}
+		? 'ZENRES runs domestic manufacturing for Indian factories — Tally-linked production, a live 3D factory twin, GST e-invoices, e-way bills and FreightLink.'
+		: 'ZENRES automates exports for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of your Tally books.'}
 	path="/"
 	jsonLd={[softwareJsonLd(TIERS)]}
 />

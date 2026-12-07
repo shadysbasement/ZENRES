@@ -41,13 +41,13 @@
 	];
 </script>
 
-<Seo title="ZENRES features — export, GST dispatch, 3D factory twin & FreightLink" description="See every ZENRES feature for Indian manufacturers — export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — and which are live, in pilot or in development." />
+<Seo title="ZENRES Features — Export Docs, GST Dispatch & Factory Twin" description="Every ZENRES feature in one place — export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — with live status for each." />
 
 <div class="container-wide feature-page">
 	<header class="intro">
 		<span class="eyebrow" use:reveal>Platform / Feature availability</span>
-		<h1 use:reveal={{ delay: 80 }}>Explore the product.<br /><span>Know what is live.</span></h1>
-		<p use:reveal={{ delay: 160 }}>ZENRES is an early product. The public workspace shows how business records, carbon evidence, traceability and freight could work together. This page marks the current availability of each part.</p>
+		<h1 use:reveal={{ delay: 80 }}>Every part of ZENRES.<br /><span>Clear about what is live.</span></h1>
+		<p use:reveal={{ delay: 160 }}>Export documents, GST dispatch, Tally sync, the 3D factory twin, QR passports and FreightLink — built to work together for Indian manufacturers. Each feature below is marked as an interactive demo, ready for pilot or in development, so you know exactly what you can use today.</p>
 		<div class="actions" use:reveal={{ delay: 220 }}>
 			<a class="btn btn-primary btn-lg" href="https://zenres-app.vercel.app/dashboard">Open sample workspace <span aria-hidden="true">↗</span></a>
 			<a class="btn btn-lg" href="/pricing">View proposed plans</a>

@@ -5,7 +5,7 @@
 	const authLabel = $derived(data.auth === 'operational' ? 'Responding' : data.auth === 'unavailable' ? 'Not responding' : 'Not configured');
 </script>
 
-<Seo title="ZENRES service status" description="Current reachability of the ZENRES public site and authentication service." />
+<Seo title="ZENRES Service Status" description="Current reachability of the ZENRES public site and authentication service." />
 
 <div class="container-wide status-page">
 	<header use:reveal>

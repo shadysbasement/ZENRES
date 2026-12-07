@@ -160,7 +160,7 @@
 	}
 </script>
 
-<Seo title="ZENRES support centre — guides, tickets & help in English and Hindi" description="ZENRES support: reviewed guides for Tally, GST, carbon reporting, traceability and freight in English and Hindi, plus tickets, callbacks and service status." />
+<Seo title="ZENRES Support — Guides & Help in English and Hindi" description="ZENRES support: reviewed guides for Tally, GST, carbon reporting, traceability and freight in English and Hindi, plus tickets, callbacks and service status." />
 
 <div class="support container-wide">
 	<section class="hero" use:reveal>

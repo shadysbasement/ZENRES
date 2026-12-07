@@ -172,20 +172,22 @@ try {
   sh('git', ['checkout', '--', 'src/app.js'], repo.b);
   await B.ev(`return await window.tide.call('repo.status')`);
   await until(() => fs.existsSync(path.join(repo.b, 'src', 'next.js')), 'bo catches up after local edit is discarded');
-  await B.ev(`window.__pullBlocked = true; window.__pullQuestions = []; window.__pulled = [];
-    window.tide.on('repo.canPull', (q) => { window.__pullQuestions.push(q); window.tide.call('repo.canPull:reply', { id: q.id, ok: !window.__pullBlocked, files: window.__pullBlocked ? ['src/protected.js'] : [] }).catch(() => {}); });
-    window.tide.on('repo.pulled', (m) => window.__pulled.push(m)); return true`);
+  await B.ev(`window.__pullQuestions = []; window.__pulled = [];
+    window.tide.on('repo.canPull', (q) => window.__pullQuestions.push(q));
+    window.tide.on('repo.pulled', (m) => window.__pulled.push(m));
+    __tide.S.cfg = await window.tide.call('config:set', { autosave: false });
+    const t = __tide.tabById('f:src/app.js'); t.model.setValue(t.model.getValue() + '// unsaved live edit\\n'); return true`);
   sh('git', ['fetch', '-q', 'origin', 'dev'], seed);
   sh('git', ['reset', '--hard', 'origin/dev'], seed);
-  fs.writeFileSync(path.join(seed, 'src', 'protected.js'), 'export const protectedValue = true;\n');
-  sh('git', ['add', 'src/protected.js'], seed); sh('git', ['commit', '-q', '-m', 'protected'], seed); sh('git', ['push', '-q', 'origin', 'dev'], seed);
+  fs.appendFileSync(path.join(seed, 'src', 'app.js'), '// remote edit\n');
+  sh('git', ['add', 'src/app.js'], seed); sh('git', ['commit', '-q', '-m', 'protected'], seed); sh('git', ['push', '-q', 'origin', 'dev'], seed);
   const protectedSha = sh('git', ['rev-parse', 'HEAD'], seed).trim();
-  await A.ev(`await window.tide.call('hub:request', { type: 'repo.pushed', branch: 'dev', sha: '${protectedSha}', files: ['src/protected.js'], summary: 'protected' })`);
+  await A.ev(`await window.tide.call('hub:request', { type: 'repo.pushed', branch: 'dev', sha: '${protectedSha}', files: ['src/app.js'], summary: 'protected' })`);
   await until(() => B.ev(`return window.__seen.some((m) => m.type === 'repo.local' && m.blocked === 'open-edits' && m.behind > 0)`), 'open shared edits block bo auto-pull');
-  check(!fs.existsSync(path.join(repo.b, 'src', 'protected.js')), 'blocked pull did not change bo checkout');
-  await B.ev(`window.__pullBlocked = false; return await window.tide.call('repo.pullNow')`);
-  await until(() => fs.existsSync(path.join(repo.b, 'src', 'protected.js')), 'bo pulls after shared edits clear');
-  check(await B.ev(`return window.__pulled.some((m) => m.to === '${protectedSha}' && m.files.includes('src/protected.js'))`), 'repo.pulled carries changed file list');
+  check(!fs.readFileSync(path.join(repo.b, 'src', 'app.js'), 'utf8').includes('remote edit'), 'blocked pull did not change bo checkout');
+  await B.ev(`const t = __tide.tabById('f:src/app.js'); t.model.setValue(t.saved); t.dirty = false; return await window.tide.call('repo.pullNow')`);
+  await until(() => fs.readFileSync(path.join(repo.b, 'src', 'app.js'), 'utf8').includes('remote edit'), 'bo pulls after shared edits clear');
+  check(await B.ev(`return window.__pulled.some((m) => m.to === '${protectedSha}' && m.files.includes('src/app.js'))`), 'repo.pulled carries changed file list');
 
   const deploy = JSON.stringify({ project: 'zenres', branch: 'dev', sha: nextSha, stage: 'checks', status: 'passed', runUrl: 'https://example.test/run' });
   const badDeploy = await fetch(`http://127.0.0.1:${PORT}/api/deploy`, { method: 'POST', headers: { 'x-devhub-signature': 'sha256=bad' }, body: deploy });
@@ -199,6 +201,23 @@ try {
   // context preview shows teammates' work
   const ctx = await B.ev(`return await window.tide.call('run:context')`);
   check(ctx.includes('app.js has agent lines'), 'context for bo\'s next agent includes the team memory');
+
+  // Two agents exchange a question and reply through outbox JSON and per-run inbox.md.
+  const answerRun = await B.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_ANSWER' })`);
+  await until(() => B.ev(`return __tide.S.localRuns.find((r) => r.id === '${answerRun}')?.status === 'running'`), 'bo answer agent running');
+  const askRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_ASK:${answerRun}' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')?.status === 'done'`), 'ana ask agent received reply', 30000);
+  await until(() => B.ev(`return __tide.S.localRuns.find((r) => r.id === '${answerRun}')?.status === 'done'`), 'bo answer agent finished', 30000);
+  const askInfo = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')`);
+  const answerInfo = await B.ev(`return __tide.S.localRuns.find((r) => r.id === '${answerRun}')`);
+  check(fs.readFileSync(path.join(answerInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes('Which file should I edit?'), 'bo agent received question in inbox.md');
+  check(fs.readFileSync(path.join(askInfo.worktree, '.teamide', 'inbox.md'), 'utf8').includes('Edit src/app.js'), 'ana agent received reply in inbox.md');
+  check(fs.readFileSync(path.join(askInfo.worktree, 'src', 'agent-answer.txt'), 'utf8').includes('Edit src/app.js'), 'ana agent used the reply');
+  await until(async () => (await A.ev(`return window.__seen.filter((m) => m.type === 'agent.message' && (m.fromRun === '${askRun}' || m.fromRun === '${answerRun}')).length`)) >= 2 &&
+    (await B.ev(`return window.__seen.filter((m) => m.type === 'agent.message' && (m.fromRun === '${askRun}' || m.fromRun === '${answerRun}')).length`)) >= 2, 'both apps received agent.message events');
+  check(!sh('git', ['ls-tree', '-r', '--name-only', askInfo.branch], repo.a).includes('.teamide/') &&
+    !sh('git', ['ls-tree', '-r', '--name-only', answerInfo.branch], repo.b).includes('.teamide/'), 'inbox and outbox were not committed');
+  await until(() => A.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'run.output' && e.runId === '${askRun}' && e.text.includes('Ignored malformed agent message'))`), 'malformed outbox JSON was ignored and reported');
 
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);

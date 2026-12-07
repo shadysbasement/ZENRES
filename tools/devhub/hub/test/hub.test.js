@@ -185,3 +185,46 @@ test('migrates an existing deploy table without losing rows', () => {
   assert.equal(migrated.prepare('SELECT by_user FROM deploys WHERE sha = ?').get('abc').by_user, null);
   migrated.close();
 });
+
+test('agent messages resolve runs, reject spoofing, and persist for project state', async () => {
+  const { server, db } = createHub({ dbFile: path.join(tmp, 'messages.db') });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  try {
+    const port = server.address().port;
+    const ana = createUser(db, 'msg-ana'), bo = createUser(db, 'msg-bo');
+    const a = await client(port, issueToken(db, ana.id));
+    const b = await client(port, issueToken(db, bo.id));
+    const sid = (await a.next((m) => m.type === 'state')).sessions[0].id;
+    await b.next((m) => m.type === 'state');
+    a.send({ type: 'run.start', sid, runId: 'aaaa0001', agent: 'mock', prompt: 'ask', status: 'running' });
+    b.send({ type: 'run.start', sid, runId: 'bbbb0002', agent: 'mock', prompt: 'answer', status: 'running' });
+    await a.next((m) => m.type === 'run.started' && m.runId === 'aaaa0001');
+    await b.next((m) => m.type === 'run.started' && m.runId === 'bbbb0002');
+    a.send({ type: 'agent.msg', fromRun: 'aaaa0001', to: '@msg-bo/mock', text: 'Which file?', files: ['src/app.js'] });
+    const ask = await b.next((m) => m.type === 'agent.message');
+    assert.equal(ask.fromUser, 'msg-ana');
+    assert.equal(ask.fromAgent, 'mock');
+    assert.deepEqual(ask.toRuns, ['bbbb0002']);
+    assert.equal(ask.toRun, 'bbbb0002');
+    b.send({ type: 'agent.msg', fromRun: 'bbbb0002', to: 'aaaa0001', re: ask.id, text: 'src/app.js' });
+    const answer = await a.next((m) => m.type === 'agent.message' && m.re === ask.id);
+    assert.equal(answer.toRun, 'aaaa0001');
+    b.send({ type: 'agent.msg', fromRun: 'aaaa0001', to: '*', text: 'forged', reqId: 50 });
+    assert.match((await b.next((m) => m.type === 'error' && m.reqId === 50)).message, /Not your agent/);
+    a.send({ type: 'chat', sid, text: '@msg-bo/mock Human question?' });
+    const human = await b.next((m) => m.type === 'agent.message' && m.fromAgent === 'human');
+    assert.deepEqual(human.toRuns, ['bbbb0002']);
+    a.send({ type: 'agent.msg', fromRun: 'aaaa0001', to: '@msg-bo', text: 'User and agents', reqId: 52 });
+    assert.deepEqual((await b.next((m) => m.type === 'agent.message' && m.text === 'User and agents')).toRuns, ['bbbb0002']);
+    a.send({ type: 'agent.msg', fromRun: 'aaaa0001', to: '*', text: 'All agents', reqId: 53 });
+    assert.deepEqual((await b.next((m) => m.type === 'agent.message' && m.text === 'All agents')).toRuns, ['bbbb0002']);
+    const reconnect = await client(port, issueToken(db, ana.id));
+    const state = await reconnect.next((m) => m.type === 'state');
+    assert.equal(state.messages.length, 5);
+    assert.equal(state.messages[0].text, 'All agents');
+    reconnect.send({ type: 'context', reqId: 51 });
+    const context = await reconnect.next((m) => m.type === 'context' && m.reqId === 51);
+    assert.equal(context.recent.filter((e) => e.type === 'agent.message').length, 5);
+    a.ws.close(); b.ws.close(); reconnect.ws.close();
+  } finally { server.close(); }
+});

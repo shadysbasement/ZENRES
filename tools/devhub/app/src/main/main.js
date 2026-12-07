@@ -24,13 +24,15 @@ function askRendererCanPull({ files }) {
     win.webContents.send('repo.canPull', { id, files });
   });
 }
-ipcMain.handle('repo.canPull:reply', (event, answer) => {
+function acceptPullReply(event, answer) {
   if (!win || event.sender !== win.webContents || typeof answer?.id !== 'string') return { ok: true, value: false };
   const pending = pendingPulls.get(answer.id);
   if (!pending) return { ok: true, value: false };
   pending({ ok: answer.ok !== false, files: Array.isArray(answer.files) ? answer.files.map(String).slice(0, 100) : [] });
   return { ok: true, value: true };
-});
+}
+ipcMain.handle('repo.canPull', acceptPullReply); // Renderer protocol, also used by older builds.
+ipcMain.handle('repo.canPull:reply', acceptPullReply);
 const engine = new Engine({ hub, getWorkspace: () => ws, getConfig: () => config.load(), canPull: askRendererCanPull });
 const toUI = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
 

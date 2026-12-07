@@ -33,6 +33,12 @@ export function openDb(file) {
       id INTEGER PRIMARY KEY AUTOINCREMENT, project TEXT NOT NULL, t INTEGER NOT NULL,
       type TEXT NOT NULL, user TEXT, data TEXT NOT NULL);
     CREATE INDEX IF NOT EXISTS project_events_project ON project_events(project, id DESC);
+    CREATE TABLE IF NOT EXISTS agent_messages (
+      id TEXT PRIMARY KEY, project TEXT NOT NULL, session_id TEXT, at INTEGER NOT NULL,
+      from_run TEXT, from_agent TEXT NOT NULL, from_user TEXT NOT NULL,
+      to_target TEXT NOT NULL, to_runs TEXT NOT NULL DEFAULT '[]', to_user TEXT,
+      text TEXT NOT NULL, reply_to TEXT, files TEXT NOT NULL DEFAULT '[]');
+    CREATE INDEX IF NOT EXISTS agent_messages_project ON agent_messages(project, at DESC);
     CREATE TABLE IF NOT EXISTS runs (
       id TEXT PRIMARY KEY, session_id TEXT NOT NULL, project TEXT NOT NULL, user TEXT NOT NULL,
       agent TEXT NOT NULL, prompt TEXT NOT NULL, status TEXT NOT NULL, branch TEXT,

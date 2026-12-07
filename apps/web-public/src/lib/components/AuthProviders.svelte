@@ -41,8 +41,12 @@
 
 	// Only show buttons that can actually work. If the auth service is unreachable (local demo) keep them for the demo flow.
 	const prov = page.data.providers ?? { google: false, apple: false, proton: true, passkeys: false, totp: false, email_delivery: false, billing: false, reachable: false };
-	const showGoogle = !prov.reachable ? DEMO : prov.google;
-	const showApple = !prov.reachable ? DEMO : prov.apple;
+	// Google and Apple are always offered. Until the auth service has them configured the button explains that instead of failing.
+	const oauth = [
+		{ id: 'google', name: 'Google', on: !prov.reachable ? DEMO : prov.google },
+		{ id: 'apple', name: 'Apple', on: !prov.reachable ? DEMO : prov.apple }
+	] as const;
+	let soon = $state<'google' | 'apple' | null>(null);
 	const emailActionsAvailable = prov.email_delivery || (!prov.reachable && DEMO);
 	const passwordLoginAvailable = emailActionsAvailable || prov.totp;
 
@@ -66,7 +70,6 @@
 	// Proton flow
 	let protonEmail = $state(page.url.searchParams.get('email') ?? '');
 	let wkd = $state<'idle' | 'checking' | 'found' | 'none'>('idle');
-	let wkdFingerprint = $state('');
 	let encryptEmail = $state(true);
 	let customDomain = $state<'unknown' | 'proton' | 'not_proton'>('unknown');
 	let insist = $state(false);
@@ -163,7 +166,6 @@
 			if (r.ok) {
 				customDomain = r.data.proton ? 'proton' : 'not_proton';
 				wkd = r.data.wkd_key ? 'found' : 'none';
-				wkdFingerprint = r.data.fingerprint ?? '';
 			} else {
 				customDomain = isProtonDomain(addr) ? 'proton' : 'unknown';
 				wkd = 'none';
@@ -235,13 +237,13 @@
 	<div class="sent">
 		<div class="env" aria-hidden="true">
 			<svg viewBox="0 0 64 48"><rect x="1" y="1" width="62" height="46" rx="4" /><path d="M2 3l30 22L62 3" /></svg>
-			{#if sent.encrypted}<span class="lock mono">PGP</span>{/if}
+			{#if sent.encrypted}<span class="lock mono">Locked</span>{/if}
 		</div>
 		<h2>{sent.demo ? 'Continue the demo' : 'Check your inbox'}</h2>
 		<p>
 			{sent.demo ? 'This is a demo; no email was sent to' : `We sent a single-use ${method === 'proton' ? 'sign-in link (valid 15 minutes)' : 'verification link (valid 24 hours)'} to`}
 			<strong>{sent.email}</strong>.
-			{#if sent.encrypted && !sent.demo}It is end-to-end encrypted to your Proton public key found via Web Key Directory.{/if}
+			{#if sent.encrypted && !sent.demo}It is encrypted so only you can read it.{/if}
 		</p>
 		{#if sent.demo}
 			<a class="btn btn-dark" href="/auth/verify-email?purpose={method === 'proton' ? 'proton_magic' : 'email_verify'}&demo=1&role={role}{next ? `&next=${encodeURIComponent(next)}` : ''}">Open demo link <span class="arrow">→</span></a>
@@ -257,20 +259,25 @@
 	{#if page.url.searchParams.get('error') === 'legal_signup_requires_email'}<p class="err" role="alert">{errors.legal_signup_requires_email}</p>{/if}
 	{#if mode === 'signup' && legalPublished}<p class="signup-note">For now, create a new account with work email. Other sign-in methods remain available for existing accounts.</p>{/if}
 	{#if mode !== 'signup' || !legalPublished}
-	<div class="providers">
-		{#if showGoogle}<a class="prov" href="/api/auth/oauth/google/start{next ? `?next=${encodeURIComponent(next)}` : ''}">
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" /></svg>
-			Continue with Google
-		</a>{/if}
-		{#if showApple}<a class="prov" href="/api/auth/oauth/apple/start{next ? `?next=${encodeURIComponent(next)}` : ''}">
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></svg>
-			Continue with Apple
-		</a>{/if}
-		<button class="prov proton" class:active={method === 'proton'} onclick={() => (method = method === 'proton' ? 'email' : 'proton')} aria-expanded={method === 'proton'}>
-			<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#6D4AFF" d="M4 3h9.2a6.3 6.3 0 0 1 0 12.6H9.6V21H4V3Z" /><path fill="#fff" fill-opacity=".9" d="M9.6 8h3.4a1.7 1.7 0 0 1 0 3.4H9.6z" /></svg>
-			Continue with Proton
+	<div class="providers" role="group" aria-label="Continue with">
+		{#each oauth as o (o.id)}
+			{#if o.on}
+				<a class="prov" href="/api/auth/oauth/{o.id}/start{next ? `?next=${encodeURIComponent(next)}` : ''}" aria-label="Continue with {o.name}">
+					{@render logo(o.id)}<span>{o.name}</span>
+				</a>
+			{:else}
+				<button type="button" class="prov" class:soon={soon === o.id} aria-label="Continue with {o.name}" aria-describedby={soon === o.id ? 'prov-soon' : undefined} onclick={() => (soon = soon === o.id ? null : o.id)}>
+					{@render logo(o.id)}<span>{o.name}</span>
+				</button>
+			{/if}
+		{/each}
+		<button class="prov proton" class:active={method === 'proton'} onclick={() => { soon = null; method = method === 'proton' ? 'email' : 'proton'; }} aria-expanded={method === 'proton'} aria-label="Continue with Proton">
+			{@render logo('proton')}<span>Proton</span>
 		</button>
 	</div>
+	{#if soon}
+		<p class="soon-note" id="prov-soon" role="status">{soon === 'google' ? 'Google' : 'Apple'} sign-in is being switched on. For now, use your work email or Proton.</p>
+	{/if}
 	{/if}
 
 	{#if mode === 'signup'}
@@ -283,33 +290,33 @@
 	{#if method === 'proton'}
 		<form class="proton-panel" onsubmit={submitProton}>
 			<div class="pp-head">
-				<span class="eyebrow">Privacy-first Proton identity</span>
-				<span class="pill pill-outline">Magic link · WKD · Passkey</span>
+				<span class="eyebrow">Sign in with Proton</span>
+				<span class="pp-sub">We'll email you a one-tap sign-in link.</span>
 			</div>
 			<label class="field">
 				<span class="label">Proton email address</span>
 				<input class="input" type="email" bind:value={protonEmail} placeholder="you@proton.me" autocomplete="email" required />
 				<span class="hint">
-					{#if wkd === 'checking'}Checking domain & Web Key Directory…
-					{:else if customDomain === 'not_proton'}<span class="text-terracotta">MX records don't point to Proton.</span>
+					{#if wkd === 'checking'}Checking your address…
+					{:else if customDomain === 'not_proton'}<span class="text-terracotta">This doesn't look like a Proton address.</span>
 						<button type="button" class="linkbtn" onclick={() => (insist = !insist)}>{insist ? 'Undo override' : 'Continue anyway'}</button>
-					{:else if customDomain === 'proton' || isProtonDomain(protonEmail)}<span class="text-emerald">Proton-hosted domain recognised.</span>
-					{:else}Supports @proton.me, @protonmail.com, @pm.me, @protonmail.ch and custom Proton domains.{/if}
+					{:else if customDomain === 'proton' || isProtonDomain(protonEmail)}<span class="text-emerald">Proton address recognised.</span>
+					{:else}Works with any Proton address, including your own domain.{/if}
 				</span>
 			</label>
 			<label class="toggle" class:disabled={wkd !== 'found'}>
 				<input type="checkbox" bind:checked={encryptEmail} disabled={wkd !== 'found'} />
 				<span class="sw" aria-hidden="true"></span>
 				<span>
-					<span class="label">PGP-encrypt login email</span>
+					<span class="label">Encrypt my sign-in email</span>
 					<span class="hint">
-						{#if wkd === 'found'}Public key found via WKD · <span class="mono">{wkdFingerprint.slice(-16)}</span>{:else}Available when your domain publishes a WKD key.{/if}
+						{#if wkd === 'found'}Only you will be able to read it.{:else}Available for Proton addresses that support it.{/if}
 					</span>
 				</span>
 			</label>
 			<button class="btn btn-primary btn-lg full" disabled={busy || !emailActionsAvailable}>{busy ? 'Sending…' : 'Email me a sign-in link'}</button>
 			{#if mode === 'login'}
-				<button type="button" class="btn btn-lg full" onclick={passkey} disabled={busy}>Sign in with passkey (Proton Pass)</button>
+				<button type="button" class="btn btn-lg full" onclick={passkey} disabled={busy}>Sign in with a passkey</button>
 			{/if}
 		</form>
 	{:else}
@@ -354,22 +361,47 @@
 	{#if error}<p class="err" role="alert">{error}</p>{/if}
 {/if}
 
+{#snippet logo(id: 'google' | 'apple' | 'proton')}
+	{#if id === 'google'}
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.48 10.92v3.28h7.84c-.24 1.84-.853 3.187-1.787 4.133-1.147 1.147-2.933 2.4-6.053 2.4-4.827 0-8.6-3.893-8.6-8.72s3.773-8.72 8.6-8.72c2.6 0 4.507 1.027 5.907 2.347l2.307-2.307C18.747 1.44 16.133 0 12.48 0 5.867 0 .307 5.387.307 12s5.56 12 12.173 12c3.573 0 6.267-1.173 8.373-3.36 2.16-2.16 2.84-5.213 2.84-7.667 0-.76-.053-1.467-.173-2.053H12.48z" /></svg>
+	{:else if id === 'apple'}
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" d="M12.152 6.896c-.948 0-2.415-1.078-3.96-1.04-2.04.027-3.91 1.183-4.961 3.014-2.117 3.675-.546 9.103 1.519 12.09 1.013 1.454 2.208 3.09 3.792 3.039 1.52-.065 2.09-.987 3.935-.987 1.831 0 2.35.987 3.96.948 1.637-.026 2.676-1.48 3.676-2.948 1.156-1.688 1.636-3.325 1.662-3.415-.039-.013-3.182-1.221-3.22-4.857-.026-3.04 2.48-4.494 2.597-4.559-1.429-2.09-3.623-2.324-4.39-2.376-2-.156-3.675 1.09-4.61 1.09zM15.53 3.83c.843-1.012 1.4-2.427 1.245-3.83-1.207.052-2.662.805-3.532 1.818-.78.896-1.454 2.338-1.273 3.714 1.338.104 2.715-.688 3.559-1.701" /></svg>
+	{:else}
+		<svg viewBox="0 0 24 24" aria-hidden="true"><path fill="#6D4AFF" d="M4 3h9.2a6.3 6.3 0 0 1 0 12.6H9.6V21H4V3Z" /><path fill="#fff" fill-opacity=".9" d="M9.6 8h3.4a1.7 1.7 0 0 1 0 3.4H9.6z" /></svg>
+	{/if}
+{/snippet}
+
 <style>
 	.legal-choice { display: flex; align-items: flex-start; gap: 10px; margin: 14px 0; font-size: 13px; line-height: 1.5; }
 	.legal-choice input { margin-top: 3px; accent-color: #6ab8ff; flex: none; }
 	.legal-choice a { text-decoration: underline; text-underline-offset: 2px; }
 	.signup-note { font-size: 13px; color: var(--ink-muted); margin-bottom: 16px; }
 	.providers {
-		display: flex;
-		flex-direction: column;
-		gap: 8px;
+		display: grid;
+		grid-template-columns: repeat(3, 1fr);
+		gap: 10px;
+	}
+	@media (max-width: 380px) {
+		.providers {
+			grid-template-columns: 1fr;
+		}
+	}
+	.soon-note {
+		margin-top: 10px;
+		padding: 10px 12px;
+		font-size: var(--fs-xs);
+		color: var(--ink-muted);
+		background: var(--surface-sunken);
+		border-radius: var(--radius-sm);
+		animation: open 400ms var(--ease-expo);
 	}
 	.prov {
 		display: flex;
 		align-items: center;
 		justify-content: center;
 		gap: 10px;
-		height: 46px;
+		height: 50px;
+		padding: 0 10px;
 		border: var(--hairline);
 		background: var(--surface-card);
 		border-radius: var(--radius-sm);
@@ -381,13 +413,20 @@
 	.prov:hover {
 		border-color: var(--border-strong);
 		background: var(--surface-canvas);
+		transform: translateY(-1px);
+		box-shadow: 0 6px 16px -10px rgba(41, 52, 72, 0.35);
+	}
+	.prov.soon {
+		border-color: var(--border-strong);
+		background: var(--surface-canvas);
 	}
 	.prov:active {
 		transform: translateY(1px);
 	}
 	.prov svg {
-		width: 17px;
-		height: 17px;
+		width: 18px;
+		height: 18px;
+		flex: none;
 	}
 	.prov.proton.active {
 		border-color: #6d4aff;
@@ -438,10 +477,12 @@
 	}
 	.pp-head {
 		display: flex;
-		justify-content: space-between;
-		align-items: center;
-		gap: 8px;
-		flex-wrap: wrap;
+		flex-direction: column;
+		gap: 4px;
+	}
+	.pp-sub {
+		font-size: var(--fs-xs);
+		color: var(--ink-muted);
 	}
 	.label-row {
 		display: flex;

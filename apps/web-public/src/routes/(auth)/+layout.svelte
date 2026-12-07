@@ -4,44 +4,40 @@
 
 	let { children, data } = $props();
 
-	/** Only advertise sign-in methods the auth service actually has switched on. */
-	const methods = $derived(
-		[
-			[data.providers?.google, 'Google'],
-			[data.providers?.apple, 'Apple']
-		].filter(([on]) => on).map(([, n]) => n) as string[]
-	);
-	const foot = $derived(
-		['ZV-AUTH', methods.length ? `OIDC (${methods.join(', ')})` : '', data.providers?.email_delivery && data.providers?.proton !== false ? 'Proton magic link + WKD' : '', data.providers?.passkeys ? 'Passkeys' : '', data.providers?.email_delivery ? 'Email + Argon2id' : '']
-			.filter(Boolean)
-			.join(' · ')
-	);
-
-	const guarantees = [
-		['Tenant isolation', 'Row-level security on every tenant-scoped table'],
-		['Argon2id', 't=3 · 64 MiB · p=4 · 16-byte salt'],
-		['Sessions', 'Opaque 256-bit tokens · HttpOnly · SameSite'],
-		['Passkeys', 'WebAuthn — optimised for Proton Pass'],
-		['Audit', 'Immutable auth event log']
+	const points = [
+		['Private to your company', 'Only the people you invite can see your workspace.'],
+		['Sign in your way', 'Use the account you already trust, or your work email.'],
+		['Right where you left off', 'Your orders, documents and dashboards, waiting for you.']
 	];
 </script>
 
 <svelte:head><meta name="robots" content="noindex, follow" /></svelte:head>
 
 <div class="auth">
-	<aside class="spec" aria-label="Security specification">
-		<div class="spec-grid" aria-hidden="true">{#each Array(8) as _, i (i)}<span style="--i:{i}"></span>{/each}</div>
+	<aside class="spec" aria-label="About ZENRES">
+		<div class="glow" aria-hidden="true"></div>
+		<svg class="route" viewBox="0 0 400 260" aria-hidden="true">
+			<circle class="ring" cx="92" cy="182" r="46" />
+			<circle class="ring r2" cx="92" cy="182" r="78" />
+			<path class="arc" id="auth-arc" d="M92 182 C 150 40, 290 30, 340 92" />
+			<circle class="node" cx="92" cy="182" r="6" />
+			<circle class="node far" cx="340" cy="92" r="5" />
+			<circle class="pulse" r="4"><animateMotion dur="4.8s" repeatCount="indefinite" calcMode="spline" keyTimes="0;1" keySplines="0.45 0 0.2 1"><mpath href="#auth-arc" /></animateMotion></circle>
+		</svg>
 		<a href="/" class="brand"><Brand size={24} inverse /></a>
 		<div class="spec-body">
-			<span class="eyebrow">Security specification</span>
-			<SplitText tag="p" class="spec-title" lines={[[{ text: 'Your factory data,' }], [{ text: 'isolated by design.', serif: true }]]} />
-			<dl class="specs">
-				{#each guarantees as [k, v], i (k)}
-					<div style="--i:{i}"><dt class="mono">{k}</dt><dd>{v}</dd></div>
+			<span class="eyebrow">Welcome to ZENRES</span>
+			<SplitText tag="p" class="spec-title" lines={[[{ text: 'Your factory,' }], [{ text: 'ready for the world.', serif: true }]]} />
+			<ul class="points">
+				{#each points as [k, v], i (k)}
+					<li style="--i:{i}">
+						<span class="tick" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg></span>
+						<span><strong>{k}</strong><span class="sub">{v}</span></span>
+					</li>
 				{/each}
-			</dl>
+			</ul>
 		</div>
-		<p class="spec-foot mono">{foot}</p>
+		<p class="spec-foot">Built for Indian manufacturers · zenres.in</p>
 	</aside>
 	<main class="pane">
 		<div class="pane-top">
@@ -64,36 +60,88 @@
 		top: 0;
 		height: 100dvh;
 		background: var(--obsidian);
-		color: #8f8f8f;
+		color: #b9c3d3;
 		padding: 36px clamp(28px, 4vw, 56px);
 		display: flex;
 		flex-direction: column;
 		justify-content: space-between;
 		overflow: hidden;
+		isolation: isolate;
 	}
-	.spec-grid {
+	.glow {
 		position: absolute;
-		inset: 0;
-		display: grid;
-		grid-template-columns: repeat(8, 1fr);
-		pointer-events: none;
+		inset: -20% -30% auto auto;
+		width: 80%;
+		aspect-ratio: 1;
+		background: radial-gradient(closest-side, rgba(155, 189, 241, 0.22), transparent);
+		filter: blur(10px);
+		z-index: -1;
+		animation: drift 14s ease-in-out infinite alternate;
 	}
-	.spec-grid span {
-		border-left: 1px solid var(--obsidian-line);
-		opacity: 0.6;
-		animation: grow 1.6s var(--ease-expo) both;
-		animation-delay: calc(var(--i) * 60ms);
-		transform-origin: top;
-	}
-	@keyframes grow {
-		from {
-			transform: scaleY(0);
+	@keyframes drift {
+		to {
+			transform: translate(-12%, 14%) scale(1.1);
 		}
 	}
-	.brand,
-	.spec-body,
-	.spec-foot {
-		position: relative;
+	.route {
+		position: absolute;
+		right: -6%;
+		top: 9%;
+		width: min(78%, 440px);
+		z-index: -1;
+		opacity: 0.9;
+	}
+	.ring {
+		fill: none;
+		stroke: var(--obsidian-line);
+		stroke-width: 1;
+		animation: breathe 5s ease-in-out infinite;
+		transform-origin: 92px 182px;
+	}
+	.ring.r2 {
+		animation-delay: 1.2s;
+		opacity: 0.6;
+	}
+	@keyframes breathe {
+		50% {
+			transform: scale(1.06);
+			opacity: 0.35;
+		}
+	}
+	.arc {
+		fill: none;
+		stroke: var(--vault-phosphor);
+		stroke-width: 1.2;
+		stroke-dasharray: 3 6;
+		opacity: 0.55;
+		animation: dash 1.6s linear infinite;
+	}
+	@keyframes dash {
+		to {
+			stroke-dashoffset: -18;
+		}
+	}
+	.node {
+		fill: var(--vault-phosphor);
+	}
+	.node.far {
+		fill: none;
+		stroke: var(--vault-phosphor);
+		stroke-width: 1.5;
+	}
+	.pulse {
+		fill: var(--ink-inverse);
+		filter: drop-shadow(0 0 6px var(--vault-phosphor));
+	}
+	@media (prefers-reduced-motion: reduce) {
+		.glow,
+		.ring,
+		.arc {
+			animation: none;
+		}
+		.pulse {
+			display: none;
+		}
 	}
 	.spec-body {
 		display: flex;
@@ -118,37 +166,62 @@
 		letter-spacing: -0.03em;
 		line-height: 1.05;
 	}
-	.specs {
+	.points {
+		list-style: none;
+		margin: 8px 0 0;
+		padding: 0;
 		display: flex;
 		flex-direction: column;
-		border-top: 1px solid var(--obsidian-line);
+		gap: 18px;
+		max-width: 380px;
 	}
-	.specs div {
+	.points li {
 		display: grid;
-		grid-template-columns: 130px 1fr;
-		gap: 12px;
-		padding: 12px 0;
-		border-bottom: 1px solid var(--obsidian-line);
-		font-size: var(--fs-xs);
-		animation: fade 600ms var(--ease-expo) both;
-		animation-delay: calc(var(--i) * 50ms + 120ms);
+		grid-template-columns: 28px 1fr;
+		gap: 14px;
+		align-items: start;
+		animation: fade 700ms var(--ease-expo) both;
+		animation-delay: calc(var(--i) * 90ms + 200ms);
 	}
 	@keyframes fade {
 		from {
 			opacity: 0;
-			transform: translateY(8px);
+			transform: translateY(10px);
 		}
 	}
-	.specs dt {
+	.points strong {
+		display: block;
 		color: var(--ink-inverse);
-		font-size: 11px;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		font-weight: 500;
+		font-size: var(--fs-sm);
+	}
+	.points .sub {
+		display: block;
+		margin-top: 2px;
+		font-size: var(--fs-xs);
+		line-height: 1.5;
+	}
+	.tick {
+		display: grid;
+		place-items: center;
+		width: 28px;
+		height: 28px;
+		border-radius: 50%;
+		background: rgba(155, 189, 241, 0.12);
+		border: 1px solid rgba(155, 189, 241, 0.28);
+	}
+	.tick svg {
+		width: 14px;
+		height: 14px;
+		fill: none;
+		stroke: var(--vault-phosphor);
+		stroke-width: 1.8;
+		stroke-linecap: round;
+		stroke-linejoin: round;
 	}
 	.spec-foot {
-		font-size: 11px;
-		color: #b9bec8;
-		letter-spacing: 0.04em;
+		font-size: var(--fs-xs);
+		color: #8f9bb0;
 	}
 	.pane {
 		display: flex;

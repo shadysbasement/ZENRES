@@ -5,16 +5,13 @@
  */
 
 export const NAV_LINKS = [
-	{ label: 'Cooling OEMs', href: '/solutions/critical-cooling' },
-	{ label: 'Export operations', href: '/solutions/export-operations' },
-	{ label: 'Feature status', href: '/features' },
-	{ label: 'Pilot & pricing', href: '/pricing' },
+	{ label: 'Export OS', href: '/#lifecycle' },
+	{ label: 'Platform', href: '/#platform' },
+	{ label: 'Features', href: '/features' },
+	{ label: 'FreightLink', href: '/freightlink' },
+	{ label: 'Pricing', href: '/pricing' },
 	{ label: 'Support', href: '/support' }
 ] as const;
-
-/** Where every "Request a pilot" call to action points. `from` records which CTA sent the visitor. */
-export const pilotHref = (from: string, segment?: 'critical-cooling' | 'export' | 'other') =>
-	`/request-pilot?from=${encodeURIComponent(from)}${segment ? `&segment=${segment}` : ''}`;
 
 /* ------------------------------------------------------------------ */
 /* Disclaimers (verbatim wording used across the site)                 */

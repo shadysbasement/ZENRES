@@ -1,15 +1,17 @@
 <script lang="ts">
 	import AuthProviders from '$lib/components/AuthProviders.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
-	import { pilotHref } from '$lib/content';
+	import { page } from '$app/state';
+	const plan = page.url.searchParams.get('plan');
+	const planName: Record<string, string> = { starter: 'MSME Starter', growth: 'MSME Growth', importer_hub: 'Export Enterprise' };
 </script>
 
-<svelte:head><title>ZENRES | Create a sample workspace account</title></svelte:head>
+<svelte:head><title>Create your workspace — ZENRES</title></svelte:head>
 
 <div class="head">
-	<span class="eyebrow">Create an account</span>
-	<SplitText tag="h1" class="auth-title" lines={[[{ text: 'Explore with ' }, { text: 'sample data.', serif: true }]]} />
-	<p class="sub">An account opens a workspace filled with simulated sample data. Nothing is for sale yet. Want ZENRES on your own work orders? <a href={pilotHref('signup')} class="link-u text-emerald">Request a pilot conversation</a>.</p>
+	<span class="eyebrow">Create workspace {#if plan && planName[plan]}· <span class="text-emerald">{planName[plan]}</span>{/if}</span>
+	<SplitText tag="h1" class="auth-title" lines={[[{ text: 'Start with a ' }, { text: '14-day sandbox.', serif: true }]]} />
+	<p class="sub">No card required. Pick a plan during onboarding — or keep exploring with seeded pilot data.</p>
 </div>
 <AuthProviders mode="signup" />
 <p class="switch">Already have an account? <a href="/login" class="link-u text-emerald">Sign in</a></p>

@@ -20,16 +20,15 @@
 	];
 </script>
 
-<Seo title="ZENRES FreightLink | Backhaul concept preview" description="FreightLink is a concept preview: sample Indian backhaul corridors and matching rules. It is not an operating freight network and takes no bookings." />
+<Seo title="ZENRES FreightLink — Truck Backhaul Corridor Preview" description="Interactive preview of ZENRES FreightLink — sample Indian backhaul corridors, matching rules, QR pickup and digital POD. Live onboarding is not open yet." />
 
 <section class="hero container-wide">
-	<p class="concept" role="note"><strong>Concept preview.</strong> FreightLink is not an operating freight network. It takes no bookings, quotes or carrier sign-ups, and every figure on this page is illustrative.</p>
-	<span class="eyebrow" use:reveal>FreightLink — Concept preview</span>
+	<span class="eyebrow" use:reveal>FreightLink — Interactive corridor preview</span>
 	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Delivered is not' }], [{ text: 'the end of the road.' }], [{ text: 'No empty kilometres.', accent: true }]]} />
 	<div class="hero-row">
-		<p class="lede" use:reveal={{ delay: 200 }}>A truck delivers your goods. Instead of heading home empty, it could pick up another shipper’s load nearby. Follow a sample journey to see the idea. We will only build the network once carrier supply, insurance, liability and the economics are proven.</p>
+		<p class="lede" use:reveal={{ delay: 200 }}>A truck delivers your goods. Instead of heading home empty, it could pick up another shipper’s load nearby. Follow a sample journey to see how FreightLink is designed to make that connection. Live carrier and shipper onboarding is not open yet.</p>
 		<div class="ctas" use:reveal={{ delay: 300 }}>
-			<span use:magnetic><a class="btn btn-primary btn-lg" href="#corridors">Try the sample journey ↓</a></span>
+			<span use:magnetic><a class="btn btn-primary btn-lg" href="#corridors">Try the interactive journey ↓</a></span>
 			<a class="btn btn-lg" href="/features">See feature availability</a>
 		</div>
 	</div>
@@ -47,8 +46,8 @@
 
 <section class="container-wide section split">
 	<div>
-		<span class="eyebrow" use:reveal>Concept: how transporters might join</span>
-		<h2 use:reveal={{ delay: 80 }}>Not open yet. <span class="serif">Verified without pay-to-rank.</span></h2>
+		<span class="eyebrow" use:reveal>Planned transporter onboarding</span>
+		<h2 use:reveal={{ delay: 80 }}>Planned onboarding. <span class="serif">Verified without pay-to-rank.</span></h2>
 	</div>
 	<ol class="steps" role="list">
 		{#each onboarding as [t, b], i (t)}
@@ -71,17 +70,6 @@
 </section>
 
 <style>
-	.concept {
-		margin-bottom: 28px;
-		padding: 14px 18px;
-		border: 1px solid var(--border-strong);
-		border-radius: 12px;
-		background: var(--surface-subtle);
-		font-size: var(--fs-sm);
-		line-height: 1.5;
-		max-width: 80ch;
-		color: var(--ink-primary);
-	}
 	.hero {
 		padding-top: 150px;
 		padding-bottom: 40px;

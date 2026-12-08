@@ -25,13 +25,13 @@
 		'Give the empty truck its next opportunity.',
 		'Find another shipper nearby.',
 		'The right load meets the right truck.',
-		'Review the sample quote. In this concept nothing is booked.',
+		'Review the quote. Then choose to book.',
 		'New cargo. Same truck. Back on the road.',
 		'Delivered again. Proof in one place.'
 	];
 	let corridorIdx = $state(0);
 	let stage = $state(0);
-	const truckStatus = $derived(stage < 2 ? 'Carrying your shipment' : stage < 5 ? 'Empty · available for a new load' : stage === 5 ? 'Sample match accepted (concept demo)' : stage === 6 ? 'Carrying the next load' : 'Next delivery complete');
+	const truckStatus = $derived(stage < 2 ? 'Carrying your shipment' : stage < 5 ? 'Empty · available for a new load' : stage === 5 ? 'Booking accepted in this demo' : stage === 6 ? 'Carrying the next load' : 'Next delivery complete');
 	const c = $derived(CORRIDORS[corridorIdx]);
 	const s = $derived(FREIGHT_STAGES[stage]);
 

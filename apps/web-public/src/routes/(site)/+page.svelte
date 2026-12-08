@@ -1,65 +1,61 @@
 <script lang="ts">
 	import Seo from '$lib/seo/Seo.svelte';
 	import { softwareJsonLd } from '$lib/seo/site';
-	import { pilotHref } from '$lib/content';
-	import { APP_URL } from '$lib/auth';
+	import { TIERS } from '$lib/content';
+	import { onMount } from 'svelte';
 	import ConveyorPreloader from '$lib/components/ConveyorPreloader.svelte';
+	import ModeGateway from '$lib/components/ModeGateway.svelte';
+	import DomesticFlow from '$lib/components/DomesticFlow.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import Marquee from '$design/components/Marquee.svelte';
-	import { magnetic, reveal, scrollToTarget } from '$design/motion';
+	import { magnetic, scrollToTarget } from '$design/motion';
 	import HeroStage from '$lib/three/HeroStage.svelte';
+	import DocChaos from '$lib/components/DocChaos.svelte';
+	import Journey3D from '$lib/components/Journey3D.svelte';
+	import ExportFlow from '$lib/components/ExportFlow.svelte';
+	import PillarTabs from '$lib/components/PillarTabs.svelte';
+	import FreightCorridor from '$lib/components/FreightCorridor.svelte';
+	import PricingMatrix from '$lib/components/PricingMatrix.svelte';
+	import QrPassportDemo from '$lib/components/QrPassportDemo.svelte';
 	import SectionHead from '$lib/components/SectionHead.svelte';
 	import ScrollText from '$lib/components/ScrollText.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
+	import { DISCLAIMERS } from '$lib/content';
 
-	const equipment = ['Air handling units', 'Fan wall units', 'CRAH / CRAC units', 'Coolant distribution units', 'Chilled-water coils', 'Close-control units', 'Export manufacturers'];
+	let showGateway = $state(false);
+	const domestic = $derived(ui.mode === 'domestic');
 
-	const paths = [
-		{
-			id: 'cooling',
-			eyebrow: 'Critical cooling equipment',
-			title: 'Engineering release to tested, serialised unit.',
-			text: 'For OEMs building AHUs, fan walls, CRAH/CRAC units, CDUs and coils: work orders, shop-floor stages, factory test records, rework and a handover pack per serial.',
-			href: '/solutions/critical-cooling',
-			cta: 'See the cooling workflow'
-		},
-		{
-			id: 'export',
-			eyebrow: 'Export operations',
-			title: 'Orders that cross a border.',
-			text: 'A document checklist and handoff view for export orders, with carbon and QR passport previews. Most export automation is still on the roadmap, and the page says which parts.',
-			href: '/solutions/export-operations',
-			cta: 'See export operations'
-		}
-	];
+	onMount(() => {
+		ui.initMode(new URLSearchParams(location.search));
+	});
 
-	const flow = [
-		['Engineering release', 'Approved drawing and BOM revision tied to the work order.'],
-		['Materials', 'Material and lot references against the BOM.'],
-		['Build', 'Fabrication and assembly stages, with who moved each unit and when.'],
-		['Factory test', 'Results against agreed limits, instrument reference and sign-off.'],
-		['Exceptions', 'Failed tests, rework and disposition, closed with a retest.'],
-		['Unit record', 'One serial linked to revision, materials, tests and deviations.'],
-		['Dispatch', 'Packing, shipment and proof of delivery.'],
-		['Site handover', 'Installation and customer acceptance evidence in one pack.']
-	];
-
-	const pilot = [
-		['One plant', 'and one product family.'],
-		['One or two workflows', 'such as order-to-test or test-to-handover.'],
-		['A fixed set of work orders', 'historical or live, agreed up front.'],
-		['Named success measures', 'and a decision date, set with your sponsor.']
-	];
+	const sectors = ['Home décor', 'Metalware', 'Handicrafts', 'Lighting', 'Furniture', 'Textiles', 'Industrial components'];
 </script>
 
 <Seo
-	title="ZENRES | Plant execution and evidence for manufacturers"
-	description="ZENRES helps manufacturers run work orders, quality tests, serial records and handover packs. Explore a labelled sample workspace, then scope a pilot."
+	title="ZENRES — Export & Manufacturing OS for Indian Factories"
+	description={domestic
+		? 'Interactive previews of the ZENRES manufacturing workspace — sample Tally-linked production, 3D plant twin, GST dispatch and FreightLink corridor flows.'
+		: 'ZENRES export & manufacturing platform for Indian factories — interactive Tally, carbon and QR previews plus the staged export lifecycle roadmap.'}
 	path="/"
-	jsonLd={[softwareJsonLd()]}
+	jsonLd={[softwareJsonLd(TIERS)]}
 />
 
-<ConveyorPreloader ondone={() => (ui.ready = true)} />
+<ConveyorPreloader
+	ondone={() => {
+		if (!ui.modeChosen) showGateway = true;
+		else ui.ready = true;
+	}}
+/>
+
+<ModeGateway
+	open={showGateway}
+	onselect={(mode) => {
+		ui.setMode(mode);
+		showGateway = false;
+		ui.ready = true;
+	}}
+/>
 
 <!-- ───────────────────────── HERO ───────────────────────── -->
 <section class="hero" class:ready={ui.ready}>
@@ -70,108 +66,130 @@
 		<div class="hero-copy">
 			<div class="hero-meta">
 				<span class="dot-live"></span>
-				Pre-launch · pilots being scoped · sample workspace uses fictional data
+				{domestic ? 'Interactive preview · Tally · 3D factory twin · FreightLink' : 'Interactive pilot preview · Export platform for Indian manufacturers'}
 			</div>
-			<SplitText
-				tag="h1"
-				class="hero-title"
-				manual
-				play={ui.ready}
-				delay={120}
-				lines={[[{ text: 'From engineering' }], [{ text: 'release to' }], [{ text: 'tested unit.', accent: true }]]}
-			/>
+			{#key ui.mode}
+				<SplitText
+					tag="h1"
+					class="hero-title"
+					manual
+					play={ui.ready}
+					delay={120}
+					lines={domestic
+						? [[{ text: 'From plant' }], [{ text: 'to dispatch.' }], [{ text: 'One flow.', accent: true }]]
+						: [[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'One flow.', accent: true }]]}
+				/>
+			{/key}
 			<p class="hero-lede">
-				ZENRES helps manufacturers coordinate work orders, quality tests, serial-level records and site handover. Explore a clearly
-				labelled sample workspace, then scope a pilot with your plant team.
+				{#if domestic}
+					Explore interactive 3D factory twin and sample Tally production previews today — alongside our staged roadmap for floor QC, GST dispatch and FreightLink backhaul.
+				{:else}
+					Built on the Tally books you already keep — explore sample factory, carbon and QR passport previews today alongside our staged export lifecycle roadmap.
+				{/if}
 			</p>
 			<div class="hero-ctas">
-				<span use:magnetic><a href={pilotHref('home-hero')} class="btn btn-primary btn-lg" data-cursor="Pilot">Request a pilot conversation <span class="arrow">→</span></a></span>
-				<a class="btn btn-lg btn-outline" href="{APP_URL}/dashboard">Explore the sample workflow <span aria-hidden="true">↗</span></a>
+				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Create an account <span class="arrow">→</span></a></span>
+				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the {domestic ? 'dispatch preview' : 'lifecycle roadmap'}</button>
 			</div>
 			<dl class="hero-stats">
-				<div><dt>Pilot scope</dt><dd>1 plant</dd></div>
-				<div><dt>Product family</dt><dd>1</dd></div>
-				<div><dt>Workflows</dt><dd>1–2</dd></div>
+				{#if domestic}
+					<div><dt>Planned dispatch stages</dt><dd>05</dd></div>
+					<div><dt>Tally parser dedupe (pilot)</dt><dd>100%</dd></div>
+					<div><dt>FreightLink sample lanes</dt><dd>02</dd></div>
+				{:else}
+					<div><dt>Planned lifecycle stages</dt><dd>08</dd></div>
+					<div><dt>Export docs mapped</dt><dd>28</dd></div>
+					<div><dt>Planned QC checkpoints</dt><dd>03</dd></div>
+				{/if}
 			</dl>
 		</div>
 		<div class="hero-stage">
 			<HeroStage play={ui.ready} />
 		</div>
 	</div>
-	<button class="scroll-cue" onclick={() => scrollToTarget('#paths', -100)} aria-label="Scroll to the next section">
+	<button class="scroll-cue" onclick={() => scrollToTarget(domestic ? '#lifecycle' : '#chaos-title', -140)} aria-label="Scroll to the next section">
 		<span>Scroll</span><i aria-hidden="true"></i>
 	</button>
 </section>
 
-<!-- ───────────────────────── EQUIPMENT BAND ───────────────────────── -->
+<!-- ───────────────────────── SECTOR BAND ───────────────────────── -->
 <section class="band" aria-label="Who ZENRES is built for">
 	<Marquee speed={42}>
-		{#each equipment as s (s)}
+		{#each sectors as s (s)}
 			<span class="band-item">{s}</span><span class="band-sep" aria-hidden="true"></span>
 		{/each}
 	</Marquee>
 </section>
 
-<!-- ───────────────────────── AUDIENCE PATHS ───────────────────────── -->
-<section class="section container-wide" id="paths">
-	<SectionHead index="01" label="Start here" title="What do you" serif="make and ship?">
-		Pick the path that matches your work. Shipping in India or abroad is a detail of each order, not a separate product.
-	</SectionHead>
-	<div class="paths">
-		{#each paths as p, i (p.id)}
-			<a class="card path" href={p.href} use:reveal={{ delay: i * 80 }}>
-				<span class="eyebrow">{p.eyebrow}</span>
-				<h3>{p.title}</h3>
-				<p>{p.text}</p>
-				<span class="path-cta">{p.cta} <span aria-hidden="true">→</span></span>
-			</a>
-		{/each}
-	</div>
-</section>
+{#if !domestic}
+	<!-- ───────────────────────── THE PROBLEM ───────────────────────── -->
+	<DocChaos />
+{/if}
 
 <!-- ───────────────────────── MANIFESTO ───────────────────────── -->
 <section class="manifesto container">
 	<ScrollText
-		text="Build milestones slip in spreadsheets. Test results sit in folders. Customers wait for a handover pack someone assembles by hand. ZENRES keeps the *order*, the *unit* and its *evidence* in one record."
+		text={domestic
+			? 'Indian factories already trust Tally. Running the plant asks for zone visibility, GST dispatch docs and return freight that never drives home *empty.* ZENRES is built to connect Tally, a *3D twin* and FreightLink.'
+			: 'Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES is designed to turn those records into one *flow* — starting with interactive *previews* today.'}
 	/>
 </section>
 
-<!-- ───────────────────────── ORDER TO HANDOVER ───────────────────────── -->
-<section class="section container-wide" id="flow">
-	<SectionHead index="02" label="Order to handover" title="One work order," serif="one traceable unit.">
-		The sample workspace walks a fictional cooling order through these steps. In a pilot, the fields, test limits and sign-offs come from
-		your own templates.
+{#if domestic}
+	<!-- ───────────────────────── DOMESTIC 5-STAGE FLOW ───────────────────────── -->
+	<DomesticFlow />
+{:else}
+	<!-- ───────────────────────── LIFECYCLE (3D) ───────────────────────── -->
+	<Journey3D />
+
+	<!-- ───────────────────────── STAGE BY STAGE ───────────────────────── -->
+	<ExportFlow />
+{/if}
+
+<!-- ───────────────────────── PLATFORM ───────────────────────── -->
+<section class="section container-wide" id="platform">
+	<SectionHead
+		index={domestic ? '02' : '04'}
+		label="The platform"
+		title={domestic ? 'Tally, 3D twin' : 'Plus everything'}
+		serif={domestic ? 'and FreightLink.' : 'you already run on.'}
+	>
+		{#if domestic}
+			Your accounting stays in Tally.ERP 9. Explore interactive previews of the 3D plant twin, Tally ledger views and sample FreightLink
+			corridors built on one data model.
+		{:else}
+			Interactive previews for business records, the 3D plant twin, carbon estimation, sample batch passports, FreightLink corridors
+			and buyer discovery — designed on one tenant-isolated data model.
+		{/if}
 	</SectionHead>
-	<ol class="flow">
-		{#each flow as [title, text], i (title)}
-			<li use:reveal={{ delay: i * 45 }}>
-				<span class="mono">{String(i + 1).padStart(2, '0')}</span>
-				<h3>{title}</h3>
-				<p>{text}</p>
-			</li>
-		{/each}
-	</ol>
-	<p class="section-note">
-		Sample workspace: simulated data for a fictional manufacturer. Live connectors, imports and evidence storage are not launched yet;
-		<a class="link-u" href="/features">see the feature status page</a>.
-	</p>
+	<PillarTabs mode={ui.mode} />
 </section>
 
-<!-- ───────────────────────── PILOT ───────────────────────── -->
-<section class="section container-wide" id="pilot">
-	<SectionHead index="03" label="How a pilot works" title="Small, bounded" serif="and measured.">
-		We don't sell the whole roadmap. A pilot covers one workflow you care about, with success measures and a decision date agreed before
-		any data is loaded. Fees are agreed per pilot after a discovery call.
+<!-- ───────────────────────── FREIGHTLINK ───────────────────────── -->
+<section class="section container-wide" id="freightlink">
+	<SectionHead index={domestic ? '03' : '05'} label="FreightLink preview" title="No empty" serif="kilometres.">
+		An interactive sample corridor showing how freed container capacity can match the next shipper’s load instead of running back empty.
+		Live carrier and shipper onboarding is not open yet.
 	</SectionHead>
-	<div class="pilot">
-		{#each pilot as [lead, rest], i (lead)}
-			<div class="card pilot-item" use:reveal={{ delay: i * 60 }}><strong>{lead}</strong> <span>{rest}</span></div>
-		{/each}
-	</div>
-	<div class="pilot-ctas">
-		<a href={pilotHref('home-pilot')} class="btn btn-primary btn-lg">Request a pilot conversation <span class="arrow">→</span></a>
-		<a href="/pricing" class="btn btn-lg">How pilots are priced</a>
-	</div>
+	<FreightCorridor />
+</section>
+
+<!-- ───────────────────────── TRACEABILITY ───────────────────────── -->
+<section class="section container-wide" id="traceability">
+	<SectionHead index={domestic ? '04' : '06'} label="Batch passport preview" title="One container." serif="Every batch inside it.">
+		Interactive demo: sample container ZV-001 links to production batches A-101, A-102 and A-103. Each scanner view previews role-based visibility.
+	</SectionHead>
+	<QrPassportDemo />
+</section>
+
+<!-- ───────────────────────── PRICING ───────────────────────── -->
+<section class="section container-wide" id="pricing">
+	<SectionHead index={domestic ? '05' : '07'} label="Illustrative pricing" title="From first order" serif="to full scale.">
+		Illustrative plan tiers for future customer launch — checkout and live billing are not active yet. Every tier is designed as a complete
+		workspace without feature padlocks.
+	</SectionHead>
+	<PricingMatrix defaultCurrency={domestic ? 'INR' : 'USD'} />
+	<p class="section-note">{DISCLAIMERS.reporting}</p>
 </section>
 
 <style>
@@ -433,104 +451,6 @@
 		.hero-stats > div {
 			padding-right: 18px;
 			margin-right: 18px;
-		}
-	}
-	/* AUDIENCE PATHS */
-	.paths {
-		display: grid;
-		grid-template-columns: repeat(2, minmax(0, 1fr));
-		gap: var(--gap);
-	}
-	.path {
-		display: flex;
-		flex-direction: column;
-		align-items: flex-start;
-		gap: 14px;
-		padding: clamp(24px, 3vw, 40px);
-		min-height: 300px;
-		color: inherit;
-		transition: transform 400ms var(--ease-expo), box-shadow 400ms var(--ease-out);
-	}
-	.path:hover {
-		transform: translateY(-5px);
-		box-shadow: 0 14px 38px #53668a12;
-	}
-	.path h3 {
-		font-size: var(--fs-h2, 1.8rem);
-		letter-spacing: var(--tracking-display);
-		color: var(--ink-primary);
-		max-width: 18ch;
-	}
-	.path p {
-		max-width: 52ch;
-		line-height: 1.6;
-	}
-	.path-cta {
-		margin-top: auto;
-		font-weight: 600;
-		color: var(--ink-primary);
-	}
-	/* ORDER TO HANDOVER */
-	.flow {
-		list-style: none;
-		padding: 0;
-		margin: 0;
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		border-top: var(--hairline);
-	}
-	.flow li {
-		padding: 22px 20px 26px 0;
-		border-bottom: var(--hairline);
-	}
-	.flow .mono {
-		font: 12px var(--font-mono);
-		color: var(--brand-emerald);
-	}
-	.flow h3 {
-		margin-top: 14px;
-		font-size: 1.15rem;
-		color: var(--ink-primary);
-	}
-	.flow p {
-		margin-top: 6px;
-		font-size: var(--fs-sm);
-		line-height: 1.55;
-		max-width: 30ch;
-	}
-	/* PILOT */
-	.pilot {
-		display: grid;
-		grid-template-columns: repeat(4, minmax(0, 1fr));
-		gap: var(--gap);
-	}
-	.pilot-item {
-		padding: 22px;
-		line-height: 1.5;
-	}
-	.pilot-item strong {
-		display: block;
-		color: var(--ink-primary);
-		font-size: 1.1rem;
-		margin-bottom: 6px;
-	}
-	.pilot-ctas {
-		display: flex;
-		flex-wrap: wrap;
-		gap: 10px;
-		margin-top: 32px;
-	}
-	@media (max-width: 1000px) {
-		.flow,
-		.pilot {
-			grid-template-columns: repeat(2, minmax(0, 1fr));
-		}
-	}
-	@media (max-width: 650px) {
-		.paths,
-		.flow,
-		.pilot {
-			grid-template-columns: 1fr;
 		}
 	}
 </style>

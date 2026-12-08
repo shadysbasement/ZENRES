@@ -2,6 +2,7 @@
 	import { onMount } from 'svelte';
 	import type { Component } from 'svelte';
 	import { webglAvailable } from './shared';
+	import { ui } from '$lib/stores/ui.svelte';
 	import type { HotspotId } from './HeroScene.svelte';
 
 	interface Props {
@@ -10,41 +11,77 @@
 	let { play }: Props = $props();
 
 	type Hotspot = { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string };
-	/** The four stations of the scene, told as one manufacturing order from build to site handover. */
-	const HOTSPOTS: Record<HotspotId, Hotspot> = {
+	const EXPORT_HOTSPOTS: Record<HotspotId, { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string }> = {
 		factory: {
 			n: '01',
-			pillar: 'Work order · Build · Test',
-			title: 'Built to the released revision',
-			body: 'Each work order points to its drawing and BOM revision. Build stages and factory test results are recorded against the unit’s serial.',
-			stat: ['8', 'steps from engineering release to site acceptance'],
-			href: '#flow'
+			pillar: 'Costing · Production · QC',
+			title: 'Built around your plant',
+			body: 'Planned costing quotes, T&A milestones and three-tier inspections built on top of Tally records and floor logs.',
+			stat: ['3', 'planned inspections per order — inline, midline, final'],
+			href: '#lifecycle'
 		},
 		container: {
 			n: '02',
-			pillar: 'Unit record · Evidence',
-			title: 'One record per serial',
-			body: 'Revision, material lots, test results, deviations and sign-offs stay linked to the unit they belong to.',
-			stat: ['1', 'record per serial, in the sample workspace'],
-			href: '#flow'
+			pillar: 'Compliance · Documents',
+			title: 'Unified export paperwork',
+			body: 'Designed so one order prepares your invoice, packing list, e-way bill and shipping bill — paired with QR passport previews.',
+			stat: ['28', 'export documents mapped in the lifecycle'],
+			href: '#lifecycle'
 		},
 		freight: {
 			n: '03',
-			pillar: 'Dispatch',
-			title: 'Shipped with its evidence',
-			body: 'Packing, shipment and proof of delivery join the same record. Export paperwork is an optional workflow for orders that cross a border.',
-			stat: ['0', 'separate spreadsheets in the target workflow'],
-			href: '#flow'
+			pillar: 'FreightLink network',
+			title: 'No empty kilometres',
+			body: 'Sample corridor model showing how freed container capacity can match the next shipper’s load in the network.',
+			stat: ['0', 'target empty runs back to base (sample model)'],
+			href: '#freightlink'
 		},
 		port: {
 			n: '04',
-			pillar: 'Installation · Acceptance',
-			title: 'A handover pack the customer can accept',
-			body: 'Installation, commissioning and acceptance records close the pack. In a pilot, the criteria come from your own templates.',
-			stat: ['1–2', 'workflows in a first pilot'],
-			href: '#pilot'
+			pillar: 'Shipping · Payment',
+			title: 'From port to paid',
+			body: 'Planned tracking from FOB on board and B/L release through e-BRC, RoDTEP and drawback reconciliation.',
+			stat: ['$51,456', 'sample order value in preview'],
+			href: '#lifecycle'
 		}
 	};
+
+	/** The same four stations, told for a factory that sells within India. */
+	const DOMESTIC_HOTSPOTS: Record<HotspotId, Hotspot> = {
+		factory: {
+			n: '01',
+			pillar: 'Tally · Production · QC',
+			title: 'Your plant, previewed in 3D',
+			body: 'Explore sample orders, machines, crews and stock from Tally records and the shop floor in an interactive 3D twin preview.',
+			stat: ['1', 'interactive 3D twin preview with sample plant data'],
+			href: '#lifecycle'
+		},
+		container: {
+			n: '02',
+			pillar: 'GST · Dispatch documents',
+			title: 'Unified GST dispatch docs',
+			body: 'Designed so one sales order prepares your tax invoice, e-invoice IRN, e-way bill and delivery challan — with QR passport previews.',
+			stat: ['4', 'GST documents mapped per dispatch'],
+			href: '#lifecycle'
+		},
+		freight: {
+			n: '03',
+			pillar: 'FreightLink India',
+			title: 'No empty kilometres',
+			body: 'Sample corridor model showing how freed truck capacity can match the next shipper’s load on domestic lanes.',
+			stat: ['0', 'target empty runs back to base (sample model)'],
+			href: '#freightlink'
+		},
+		port: {
+			n: '04',
+			pillar: 'Delivery · Collection',
+			title: 'From dispatch to paid',
+			body: 'Planned digital proof of delivery, invoice tracking and payment reconciliation workflows linked back toward Tally.',
+			stat: ['₹4.28 L', 'sample dispatch value in preview'],
+			href: '#lifecycle'
+		}
+	};
+	const HOTSPOTS = $derived<Record<HotspotId, Hotspot>>(ui.mode === 'domestic' ? DOMESTIC_HOTSPOTS : EXPORT_HOTSPOTS);
 
 	let host: HTMLDivElement;
 	let Canvas: Component<Record<string, unknown>> | null = $state(null);

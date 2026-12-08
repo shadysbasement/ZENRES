@@ -7,7 +7,7 @@ import { env } from '$env/dynamic/public';
 export const SITE_ORIGIN = (env.PUBLIC_CANONICAL_ORIGIN || 'https://www.zenres.in').replace(/\/$/, '');
 export const SITE_NAME = 'ZENRES';
 export const DEFAULT_DESCRIPTION =
-	'ZENRES helps Indian manufacturers run work orders, quality tests, serial records and handover packs. Explore a labelled sample workspace, then scope a pilot.';
+	'ZENRES export & manufacturing platform for Indian factories — interactive Tally, 3D twin, carbon and QR previews plus a staged lifecycle roadmap.';
 export const OG_IMAGE = '/og-zenres.png';
 
 /** Hosts that serve the site but must not compete with the canonical domain in search. */
@@ -44,8 +44,8 @@ export function orgJsonLd() {
 	};
 }
 
-/** Product structured data for the home page. No offers: pricing is agreed per pilot, nothing is on sale yet. */
-export function softwareJsonLd() {
+/** Product structured data for the home page. Prices mirror the public pricing tiers (USD). */
+export function softwareJsonLd(tiers: { name: string; monthly: number }[]) {
 	return {
 		'@context': 'https://schema.org',
 		'@type': 'SoftwareApplication',
@@ -55,7 +55,8 @@ export function softwareJsonLd() {
 		operatingSystem: 'Web',
 		url: `${SITE_ORIGIN}/`,
 		description: DEFAULT_DESCRIPTION,
-		publisher: { '@id': `${SITE_ORIGIN}/#organization` }
+		publisher: { '@id': `${SITE_ORIGIN}/#organization` },
+		offers: tiers.map((t) => ({ '@type': 'Offer', name: t.name, price: t.monthly, priceCurrency: 'USD', url: `${SITE_ORIGIN}/pricing` }))
 	};
 }
 

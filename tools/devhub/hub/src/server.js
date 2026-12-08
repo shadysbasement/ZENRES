@@ -11,7 +11,7 @@ import { openDb, one, all, run, newId, userForToken, redeemInvite, createInvite,
 const DEFAULT_POLICY = {
   approveStart: false,      // a teammate must approve before an agent starts
   approveMerge: true,       // a teammate must approve before an agent's branch is merged
-  allowSelfApprove: false,  // may the requester approve their own request?
+  allowSelfApprove: true,   // may the requester approve their own request? (teammates always can)
   sandbox: true,            // run agents in a bubblewrap filesystem sandbox
   allowCommands: true,      // may agents run shell commands (passed to each agent's own permission flags)
 };

@@ -67,15 +67,28 @@ test('hub end to end', async () => {
   const ctx = await b.next((m) => m.type === 'context');
   assert.equal(ctx.active[0].id, runId);
 
-  // approvals: requester cannot self-approve; teammate can
+  // approvals: by default the requester may approve their own request
+  assert.equal(sa.sessions[0].policy.allowSelfApprove, true);
+  a.send({ type: 'approval.request', sid, runId, kind: 'merge', detail: 'merge branch', reqId: 20 });
+  const { approvalId: own } = await a.next((m) => m.type === 'approval.created' && m.reqId === 20);
+  a.send({ type: 'approval.resolve', approvalId: own, approved: true, reqId: 21 });
+  const ownResult = await a.next((m) => m.type === 'approval.result' && m.approvalId === own);
+  assert.equal(ownResult.status, 'approved');
+  assert.equal(ownResult.by, 'ana');
+
+  // a session can still require a teammate: then the requester cannot self-approve; a teammate can
+  a.send({ type: 'session.policy', sid, policy: { allowSelfApprove: false }, reqId: 22 });
+  await a.next((m) => m.type === 'sessions');
   a.send({ type: 'approval.request', sid, runId, kind: 'merge', detail: 'merge branch', reqId: 2 });
-  const { approvalId } = await a.next((m) => m.type === 'approval.created');
+  const { approvalId } = await a.next((m) => m.type === 'approval.created' && m.reqId === 2);
   a.send({ type: 'approval.resolve', approvalId, approved: true, reqId: 3 });
   const err = await a.next((m) => m.type === 'error' && m.reqId === 3);
   assert.match(err.message, /teammate/);
   b.send({ type: 'approval.resolve', approvalId, approved: true });
-  const result = await a.next((m) => m.type === 'approval.result');
+  const result = await a.next((m) => m.type === 'approval.result' && m.approvalId === approvalId);
   assert.equal(result.status, 'approved');
+  a.send({ type: 'session.policy', sid, policy: { allowSelfApprove: true }, reqId: 23 });
+  await a.next((m) => m.type === 'sessions');
 
   // notes + handoff
   a.send({ type: 'note.create', title: 'Auth uses JWT', body: 'see auth.js', files: { 'auth.js': 'abc' }, to: 'bo', sid });

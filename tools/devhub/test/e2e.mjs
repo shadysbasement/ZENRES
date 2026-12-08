@@ -139,6 +139,10 @@ try {
   sh('git', ['checkout', '--', 'README.md'], repo.a);
   sh('git', ['checkout', '--', 'README.md'], repo.b);
 
+  // Self-approval is the default; this part checks a session that requires a teammate.
+  check(await A.ev(`return __tide.S.sessions.find((s) => s.id === '${sid}').policy.allowSelfApprove === true`), 'people may approve their own runs by default');
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { allowSelfApprove: false } }); return true`);
+  await until(() => A.ev(`return __tide.S.sessions.find((s) => s.id === '${sid}').policy.allowSelfApprove === false`), 'session switched to teammate-only approval');
   // merge needs bo's approval
   await A.ev(`window.__merge = window.tide.call('run:merge', '${runId}'); return true`);
   await until(() => B.ev('return __tide.S.approvals.length === 1'), 'bo gets the merge approval request');
@@ -147,6 +151,7 @@ try {
   await B.ev(`await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: __tide.S.approvals[0].id, approved: true })`);
   const merged = await A.ev('return await window.__merge');
   check(merged === true, 'merge completed after bo approved');
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { allowSelfApprove: true } }); return true`);
   check(sh('git', ['show', 'dev:src/app.js'], origin).includes('agent line 3'), 'approved change reached origin/dev');
   await until(() => fs.readFileSync(path.join(repo.b, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'bo auto-pulled origin/dev', 5000);
   await until(() => fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'ana auto-pulled origin/dev', 5000);

@@ -69,6 +69,15 @@ export function openDb(file) {
   const runColumns = db.prepare('PRAGMA table_info(runs)').all().map((c) => c.name);
   if (!runColumns.includes('parent')) db.exec('ALTER TABLE runs ADD COLUMN parent TEXT');
   if (!runColumns.includes('turns')) db.exec('ALTER TABLE runs ADD COLUMN turns INTEGER NOT NULL DEFAULT 0');
+  // v1: people may approve their own requests by default. Sessions saved under the old default
+  // stored allowSelfApprove:false explicitly, so switch those over once.
+  if (db.prepare('PRAGMA user_version').get().user_version < 1) {
+    for (const s of db.prepare('SELECT id, policy FROM sessions').all()) {
+      let p; try { p = JSON.parse(s.policy || '{}'); } catch { continue; }
+      if (p.allowSelfApprove === false) { p.allowSelfApprove = true; db.prepare('UPDATE sessions SET policy = ? WHERE id = ?').run(JSON.stringify(p), s.id); }
+    }
+    db.exec('PRAGMA user_version = 1');
+  }
   return db;
 }
 

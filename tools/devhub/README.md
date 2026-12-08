@@ -32,7 +32,7 @@ server shares what everyone is doing, so the agents and the people work as one t
 | Collision warnings | When an agent touches a file another agent touched or a person has open, both sides are warned and it is logged in the session. |
 | Memory | Notes pinned to files by content hash; flagged **stale** when those files change. Agents can leave notes by writing `.teamide/outbox/*.md`. |
 | Handoffs | A note addressed to a teammate, with "Start an agent on this". |
-| Approvals | Per-session rules: approve before an agent starts, approve before shipping to `dev` and production (on by default), no self-approval. |
+| Approvals | Per-session rules: approve before an agent starts, approve before shipping to `dev` and production (on by default). You can approve your own request, and any teammate can approve it for you; a session can switch to teammate-only in its rules. |
 | Sandbox | Agents run in bubblewrap: the system is read-only and only the run's worktree (plus the agent's own login folder) is writable. Codex uses its own sandbox (`-s workspace-write`). |
 | Crash-safe runs | Each run is saved to `~/.local/share/teamide/runs/<id>/run.json`. If the app quits, crashes or the PC loses power, finished runs come back on the next start (marked **recovered**) with **Review changes** and **Ship**; anything the agent wrote but never committed is committed to its branch first. A ship request that a teammate approves while you were offline still ships. |
 | Self-update | Settings → **Updates** checks the hub for a newer app and installs it in one click; with **Install updates automatically** on (default) it downloads in the background and a **Restart to update** button appears in the title bar. |

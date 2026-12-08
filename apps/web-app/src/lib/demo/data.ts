@@ -1,9 +1,6 @@
 /**
- * Seed data for the FläktGroup India · Greater Noida pilot workspace.
- *
- * Plant facts (areas, cells, machines, certifications, sensor platforms) come from the
- * December 2026 facility research dossier. Orders, readings, people other than the plant
- * director, and test results are SAMPLE records so the MVP can be explored end to end.
+ * Fictional sample OEM and plant data for the public workspace.
+ * All company, site, person, product, and certification records are examples.
  */
 
 export type MachineState = 'run' | 'idle' | 'setup' | 'down' | 'off';
@@ -203,35 +200,38 @@ const now = Date.now();
 const H = 3600e3;
 const D = 86400e3;
 
+export const DEMO_OEM = { name: 'Kaveri Thermal', suffix: '(fictional sample OEM)' } as const;
+export const SAMPLE_SNAPSHOT = '8 Dec 2026, 09:00 IST';
+
 export const ORG = {
-	name: 'FläktGroup India Pvt. Ltd.',
-	short: 'FläktGroup India',
-	parent: 'A Samsung Electronics company since November 2025',
-	site: 'Unit 1 · Plot 87, Ecotech-1 Ext-1',
-	city: 'Greater Noida, Uttar Pradesh 201310',
+	name: DEMO_OEM.name,
+	short: DEMO_OEM.name,
+	parent: DEMO_OEM.suffix,
+	site: 'Kaveri Park · Unit 1',
+	city: 'Sample City, India',
 	plotM2: 10000,
 	shopFloorM2: 4847,
 	officeM2: 750,
 	builtUpM2: '~5,1xx',
 	mezzM2: '~8xx',
 	people: 450,
-	certs: ['ISO 9001:2015', 'ISO 14001:2015', 'ISO 45001:2018', 'ISO 50001:2018', 'AHRI coil', 'AMCA 210 / 300', 'Eurovent EN 1886', 'Great Place To Work'],
+	certs: ['Sample ISO 9001 controls', 'Sample ISO 14001 controls', 'Sample ISO 45001 controls', 'Sample ISO 50001 controls'],
 	gridEf: 0.727 // kgCO₂/kWh, India CEA grid emission factor used across the workspace
 };
 
 export const SITES = [
-	{ id: 'u1', name: 'Unit 1 & India HQ', address: 'Plot 87, Ecotech-1 Ext-1, Greater Noida 201310', area: '10,000 m² plot · 4,847 m² shop floor', role: 'HQ, EXPO Center, AHU cells 1–6, Multi-DENCO, fans, AHRI coil line, CCU lab', status: 'live' as const, lat: 28.47, lon: 77.53 },
-	{ id: 'u2', name: 'Unit 2', address: 'Plot B-12/A, Ecotech-1 Ext, Greater Noida 201308', area: 'Part of >22,000 m² India footprint', role: 'Additional manufacturing, warehousing and sub-assembly', status: 'onboarding' as const, lat: 28.48, lon: 77.55 },
-	{ id: 'pune', name: 'Pune · Project GAGAN', address: 'Pune, Maharashtra (inaugurated May–Aug 2026)', area: '13,826 m² shop floor · 6,500 units/yr', role: 'Data-centre cooling: AHUs, FWUs, CRAH/CRAC, CDUs, coils for India & SEA', status: 'planned' as const, lat: 18.52, lon: 73.86 }
+	{ id: 'u1', name: 'Kaveri Park · Unit 1', address: 'Sample City, India', area: 'Example: 10,000 m² plot · 4,847 m² shop floor', role: 'Sample AHU, close-control unit, fan, and coil cells', status: 'live' as const, lat: 28.47, lon: 77.53 },
+	{ id: 'u2', name: 'Kaveri Park · Unit 2', address: 'Sample City, India', area: 'Illustrative expansion site', role: 'Example warehousing and sub-assembly', status: 'onboarding' as const, lat: 28.48, lon: 77.55 },
+	{ id: 'pune', name: 'South Campus', address: 'Sample South City, India', area: 'Illustrative planned site', role: 'Example CRAH, FWU, CDU, AHU, and coil production', status: 'planned' as const, lat: 18.52, lon: 73.86 }
 ];
 
 export const PRODUCTS: ProductLine[] = [
-	{ id: 'eqm', name: 'eQ Master', family: 'Modular AHU', cell: 'ahu', unit: 'unit', bom: { steel: 1480, aluminium: 120, copper: 95, insulation: 210, electronics: 18, other: 60 }, kwh: 640, taktH: 22, certs: ['Eurovent EN 1886', 'ISYteq 4.0 controls'] },
-	{ id: 'cair', name: 'CAIRplus', family: 'Hygienic / pharma AHU', cell: 'ahu', unit: 'unit', bom: { steel: 1760, aluminium: 140, copper: 110, insulation: 240, electronics: 22, other: 80 }, kwh: 760, taktH: 28, certs: ['Eurovent EN 1886', 'Hygienic design'] },
-	{ id: 'denco', name: 'Multi-DENCO', family: 'Precision close-control unit', cell: 'ccu', unit: 'unit', bom: { steel: 310, aluminium: 42, copper: 58, insulation: 22, electronics: 26, other: 34 }, kwh: 210, taktH: 9, certs: ['C5-12 controller', 'EC plug fans'] },
-	{ id: 'jm', name: 'JM Aerofoil', family: 'Axial fan (160JM)', cell: 'fab', unit: 'unit', bom: { steel: 260, aluminium: 38, copper: 14, insulation: 0, electronics: 3, other: 12 }, kwh: 95, taktH: 5, certs: ['AMCA 210', 'AMCA 300'] },
-	{ id: 'jt', name: 'JT Jet Fan', family: 'Car-park / tunnel jet fan', cell: 'fab', unit: 'unit', bom: { steel: 95, aluminium: 12, copper: 8, insulation: 0, electronics: 2, other: 6 }, kwh: 38, taktH: 2.5, certs: ['AMCA 210'] },
-	{ id: 'coil', name: 'Fin-tube coil', family: 'Cu/Al heat-exchanger coil', cell: 'coil', unit: 'coil', bom: { steel: 18, aluminium: 46, copper: 62, insulation: 0, electronics: 0, other: 2 }, kwh: 44, taktH: 3, certs: ['AHRI', 'Immersion leak tested'] }
+	{ id: 'eqm', name: 'air handling unit', family: 'Modular AHU', cell: 'ahu', unit: 'unit', bom: { steel: 1480, aluminium: 120, copper: 95, insulation: 210, electronics: 18, other: 60 }, kwh: 640, taktH: 22, certs: ['Example EN 1886 method', 'sample AHU controls'] },
+	{ id: 'cair', name: 'hygienic air handling unit', family: 'Hygienic / pharma AHU', cell: 'ahu', unit: 'unit', bom: { steel: 1760, aluminium: 140, copper: 110, insulation: 240, electronics: 22, other: 80 }, kwh: 760, taktH: 28, certs: ['Example EN 1886 method', 'Hygienic design'] },
+	{ id: 'ccu', name: 'Close-control unit', family: 'Precision close-control unit', cell: 'ccu', unit: 'unit', bom: { steel: 310, aluminium: 42, copper: 58, insulation: 22, electronics: 26, other: 34 }, kwh: 210, taktH: 9, certs: ['Sample controller', 'EC plug fans'] },
+	{ id: 'jm', name: 'Axial fan unit', family: 'Industrial axial fan', cell: 'fab', unit: 'unit', bom: { steel: 260, aluminium: 38, copper: 14, insulation: 0, electronics: 3, other: 12 }, kwh: 95, taktH: 5, certs: ['Example AMCA 210 method', 'Example AMCA 300 method'] },
+	{ id: 'jt', name: 'jet fan unit', family: 'Car-park / tunnel jet fan', cell: 'fab', unit: 'unit', bom: { steel: 95, aluminium: 12, copper: 8, insulation: 0, electronics: 2, other: 6 }, kwh: 38, taktH: 2.5, certs: ['Example AMCA 210 method'] },
+	{ id: 'coil', name: 'Fin-tube coil', family: 'Cu/Al heat-exchanger coil', cell: 'coil', unit: 'coil', bom: { steel: 18, aluminium: 46, copper: 62, insulation: 0, electronics: 0, other: 2 }, kwh: 44, taktH: 3, certs: ['Example AHRI method', 'Immersion leak tested'] }
 ];
 export const productById = (id: string) => PRODUCTS.find((p) => p.id === id);
 
@@ -251,11 +251,11 @@ export const MACHINES: Machine[] = [
 	{ id: 'm-bav', code: 'FAB-ROLL', name: 'Fan casing rolling', model: 'three-roll bender', maker: 'BAV', zone: 'fab', state: 'idle', detail: 'Waiting for 3 mm casing blanks', availability: 0.86, performance: 0.78, quality: 0.992, kw: 1, ratedKw: 22, cycles: 41200, mtbfH: 620, lastPm: now - 16 * D, pmEveryDays: 45, protocol: 'Modbus RTU', criticality: 'B' },
 	{ id: 'm-frame', code: 'FAB-FRM', name: 'Fabrication · frames', model: 'assembly jig', maker: 'Frame', zone: 'fab', state: 'run', availability: 0.94, performance: 0.85, quality: 0.99, kw: 4, ratedKw: 8, cycles: 18300, mtbfH: 800, lastPm: now - 20 * D, pmEveryDays: 60, protocol: 'Manual', criticality: 'C' },
 	{ id: 'm-crane', code: 'AHU-CRANE', name: 'AHU bay lifting', model: '5 t', maker: 'EOT crane', zone: 'ahu3', state: 'run', availability: 0.98, performance: 0.9, quality: 1, kw: 7, ratedKw: 12, cycles: 30120, mtbfH: 1500, lastPm: now - 25 * D, pmEveryDays: 30, protocol: 'Modbus RTU', criticality: 'A' },
-	{ id: 'm-ccu-a', code: 'CCU-ISL-A', name: 'Multi-DENCO line', model: 'island A', maker: 'CCU assembly', zone: 'ccu', state: 'run', availability: 0.93, performance: 0.88, quality: 0.984, kw: 5, ratedKw: 8, cycles: 2310, mtbfH: 700, lastPm: now - 8 * D, pmEveryDays: 60, protocol: 'BACnet IP', criticality: 'B' },
-	{ id: 'm-ccu-b', code: 'CCU-ISL-B', name: 'Multi-DENCO line', model: 'island B', maker: 'CCU assembly', zone: 'ccu', state: 'run', availability: 0.9, performance: 0.86, quality: 0.979, kw: 5, ratedKw: 8, cycles: 2205, mtbfH: 700, lastPm: now - 8 * D, pmEveryDays: 60, protocol: 'BACnet IP', criticality: 'B' },
+	{ id: 'm-ccu-a', code: 'CCU-ISL-A', name: 'close-control unit line', model: 'island A', maker: 'CCU assembly', zone: 'ccu', state: 'run', availability: 0.93, performance: 0.88, quality: 0.984, kw: 5, ratedKw: 8, cycles: 2310, mtbfH: 700, lastPm: now - 8 * D, pmEveryDays: 60, protocol: 'BACnet IP', criticality: 'B' },
+	{ id: 'm-ccu-b', code: 'CCU-ISL-B', name: 'close-control unit line', model: 'island B', maker: 'CCU assembly', zone: 'ccu', state: 'run', availability: 0.9, performance: 0.86, quality: 0.979, kw: 5, ratedKw: 8, cycles: 2205, mtbfH: 700, lastPm: now - 8 * D, pmEveryDays: 60, protocol: 'BACnet IP', criticality: 'B' },
 	{ id: 'm-charge', code: 'CCU-CHG', name: 'CCU · refrigerant charge', model: 'charging station', maker: 'Refrigerant', zone: 'ccu', state: 'idle', availability: 0.95, performance: 0.8, quality: 0.998, kw: 1, ratedKw: 3, cycles: 4410, mtbfH: 900, lastPm: now - 41 * D, pmEveryDays: 90, protocol: 'Modbus TCP', criticality: 'B' },
 	{ id: 'm-chamber', code: 'LAB-CHB', name: 'Lab for CCU · T/RH', model: 'test chamber', maker: 'Climatic', zone: 'cculab', state: 'run', availability: 0.96, performance: 0.9, quality: 1, kw: 26, ratedKw: 40, cycles: 1920, mtbfH: 1100, lastPm: now - 11 * D, pmEveryDays: 90, protocol: 'BACnet IP', criticality: 'A' },
-	{ id: 'm-fanrig', code: 'FAN-RIG', name: 'Lab · air performance', model: 'fan test rig', maker: 'AMCA 210', zone: 'fantest', state: 'run', availability: 0.94, performance: 0.89, quality: 1, kw: 14, ratedKw: 55, cycles: 3380, mtbfH: 1000, lastPm: now - 29 * D, pmEveryDays: 30, protocol: 'Modbus TCP', criticality: 'A' },
+	{ id: 'm-fanrig', code: 'FAN-RIG', name: 'Lab · air performance', model: 'fan test rig', maker: 'Example AMCA 210 method', zone: 'fantest', state: 'run', availability: 0.94, performance: 0.89, quality: 1, kw: 14, ratedKw: 55, cycles: 3380, mtbfH: 1000, lastPm: now - 29 * D, pmEveryDays: 30, protocol: 'Modbus TCP', criticality: 'A' },
 	{ id: 'm-fork1', code: 'MH-FLT1', name: 'Material handling', model: 'forklift 2.5 t', maker: 'Electric', zone: 'aisle', state: 'run', availability: 0.92, performance: 0.8, quality: 1, kw: 4, ratedKw: 8, cycles: 0, mtbfH: 600, lastPm: now - 17 * D, pmEveryDays: 30, protocol: 'Telematics', criticality: 'C' },
 	{ id: 'm-comp', code: 'UT-AIR', name: 'Utilities · compressed air', model: '37 kW VSD', maker: 'Screw compressor', zone: 'utility', state: 'run', availability: 0.99, performance: 0.76, quality: 1, kw: 28, ratedKw: 37, cycles: 0, mtbfH: 2500, lastPm: now - 52 * D, pmEveryDays: 60, protocol: 'Modbus TCP', criticality: 'A' }
 ];
@@ -273,19 +273,19 @@ export const STAGES: { id: Stage; label: string; short: string }[] = [
 ];
 
 export const WORK_ORDERS: WorkOrder[] = [
-	{ id: 'WO-2612-041', customer: 'Hamdard', project: 'Pharma block HVAC retrofit', city: 'Delhi', product: 'cair', model: 'CAIRplus 30-21 hygienic', qty: 6, done: 4, stage: 'assembly', priority: 'high', due: now + 6 * D, created: now - 24 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-CAIR-26', 6, 412), notes: 'Field installation clip shot at this site (tour 04:20).' },
-	{ id: 'WO-2612-044', customer: 'Glenmark', project: 'OSD facility expansion', city: 'Aurangabad', product: 'cair', model: 'CAIRplus 24-18', qty: 8, done: 3, stage: 'assembly', priority: 'normal', due: now + 19 * D, created: now - 11 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-CAIR-26', 8, 418) },
-	{ id: 'WO-2612-046', customer: 'Noida Sector-62 IT park', project: 'Tower B fresh-air units', city: 'Noida', product: 'eqm', model: 'eQ Master 12-09 FAHU', qty: 6, done: 1, stage: 'assembly', priority: 'normal', due: now + 14 * D, created: now - 12 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-EQM-26', 6, 340) },
-	{ id: 'WO-2612-047', customer: 'Navi Mumbai DC campus', project: 'Hall 3 white-space cooling', city: 'Navi Mumbai', product: 'denco', model: 'Multi-DENCO F 120 A', qty: 24, done: 15, stage: 'testing', priority: 'critical', due: now + 3 * D, created: now - 30 * D, owner: 'Neha Verma', serials: serials('FG-GN1-DNC-26', 24, 1203), notes: 'Customer witness test booked in CCU Lab.' },
-	{ id: 'WO-2612-049', customer: 'Noida Film City car park', project: 'Basement jet-fan ventilation', city: 'Noida', product: 'jt', model: 'JT Jet Fan 400 reversible', qty: 40, done: 40, stage: 'packing', priority: 'normal', due: now + 2 * D, created: now - 18 * D, owner: 'Arjun Mehta', serials: serials('FG-GN1-JT-26', 40, 2210) },
-	{ id: 'WO-2612-050', customer: 'Gurugram multispeciality hospital', project: 'OT & ICU air handling', city: 'Gurugram', product: 'eqm', model: 'eQ Master 18-12', qty: 5, done: 0, stage: 'engineering', priority: 'normal', due: now + 32 * D, created: now - 3 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-EQM-26', 5, 330) },
-	{ id: 'WO-2612-052', customer: 'Pune · Project GAGAN', project: 'Plant-to-plant CRAH coil supply', city: 'Pune', product: 'coil', model: '6-row Cu/Al 3/8" coil', qty: 60, done: 34, stage: 'coil', priority: 'high', due: now + 8 * D, created: now - 14 * D, owner: 'Priya Nair', serials: serials('FG-GN1-COIL-26', 60, 5120) },
-	{ id: 'WO-2612-053', customer: 'Baddi pharma OEM', project: 'Clean-room AHUs', city: 'Baddi', product: 'eqm', model: 'eQ Master 21-15', qty: 4, done: 2, stage: 'testing', priority: 'normal', due: now + 10 * D, created: now - 20 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-EQM-26', 4, 326) },
-	{ id: 'WO-2612-055', customer: 'Delhi Metro depot', project: 'Workshop smoke extract', city: 'Delhi', product: 'jm', model: 'JM Aerofoil 160JM/31', qty: 12, done: 7, stage: 'assembly', priority: 'high', due: now + 5 * D, created: now - 16 * D, owner: 'Arjun Mehta', serials: serials('FG-GN1-JM-26', 12, 880) },
-	{ id: 'WO-2612-057', customer: 'Greater Noida edge DC', project: 'Edge pod precision cooling', city: 'Greater Noida', product: 'denco', model: 'Multi-DENCO F 60 A', qty: 10, done: 0, stage: 'sheet_metal', priority: 'normal', due: now + 21 * D, created: now - 5 * D, owner: 'Neha Verma', serials: serials('FG-GN1-DNC-26', 10, 1227) },
-	{ id: 'WO-2611-038', customer: 'Glenmark', project: 'Utility block AHUs', city: 'Aurangabad', product: 'eqm', model: 'eQ Master 15-12', qty: 3, done: 3, stage: 'dispatched', priority: 'normal', due: now - 4 * D, created: now - 40 * D, owner: 'Rohit Sharma', serials: serials('FG-GN1-EQM-26', 3, 318) },
-	{ id: 'WO-2611-036', customer: 'Hamdard', project: 'Warehouse ventilation', city: 'Delhi', product: 'jm', model: 'JM Aerofoil 100JM/20', qty: 8, done: 8, stage: 'dispatched', priority: 'normal', due: now - 9 * D, created: now - 38 * D, owner: 'Arjun Mehta', serials: serials('FG-GN1-JM-26', 8, 870) },
-	{ id: 'WO-2612-058', customer: 'Pune · Project GAGAN', project: 'Fan-wall coil batch 2', city: 'Pune', product: 'coil', model: '4-row Cu/Al 3/8" coil', qty: 48, done: 0, stage: 'engineering', priority: 'normal', due: now + 26 * D, created: now - 1 * D, owner: 'Priya Nair', serials: serials('FG-GN1-COIL-26', 48, 5180) }
+	{ id: 'WO-2612-041', customer: 'Sample Pharma A', project: 'Pharma block HVAC retrofit', city: 'Delhi', product: 'cair', model: 'hygienic air handling unit 30-21 hygienic', qty: 6, done: 4, stage: 'assembly', priority: 'high', due: now + 6 * D, created: now - 24 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-CAIR-26', 6, 412), notes: 'Sample installation note.' },
+	{ id: 'WO-2612-044', customer: 'Sample Pharma B', project: 'OSD facility expansion', city: 'Aurangabad', product: 'cair', model: 'hygienic air handling unit 24-18', qty: 8, done: 3, stage: 'assembly', priority: 'normal', due: now + 19 * D, created: now - 11 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-CAIR-26', 8, 418) },
+	{ id: 'WO-2612-046', customer: 'Sample office campus', project: 'Tower B fresh-air units', city: 'Noida', product: 'eqm', model: 'air handling unit 12-09 FAHU', qty: 6, done: 1, stage: 'assembly', priority: 'normal', due: now + 14 * D, created: now - 12 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-EQM-26', 6, 340) },
+	{ id: 'WO-2612-047', customer: 'Sample data centre campus', project: 'Hall 3 white-space cooling', city: 'Navi Mumbai', product: 'ccu', model: 'close-control unit F 120 A', qty: 24, done: 15, stage: 'testing', priority: 'critical', due: now + 3 * D, created: now - 30 * D, owner: 'Sample cooling lead', serials: serials('KT-S1-CCU-26', 24, 1203), notes: 'Customer witness test booked in CCU Lab.' },
+	{ id: 'WO-2612-049', customer: 'Sample parking complex', project: 'Basement jet-fan ventilation', city: 'Noida', product: 'jt', model: 'jet fan unit 400 reversible', qty: 40, done: 40, stage: 'packing', priority: 'normal', due: now + 2 * D, created: now - 18 * D, owner: 'Sample fabrication lead', serials: serials('KT-S1-JT-26', 40, 2210) },
+	{ id: 'WO-2612-050', customer: 'Sample hospital', project: 'OT & ICU air handling', city: 'Gurugram', product: 'eqm', model: 'air handling unit 18-12', qty: 5, done: 0, stage: 'engineering', priority: 'normal', due: now + 32 * D, created: now - 3 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-EQM-26', 5, 330) },
+	{ id: 'WO-2612-052', customer: 'South Campus', project: 'Plant-to-plant CRAH coil supply', city: 'Pune', product: 'coil', model: '6-row Cu/Al 3/8" coil', qty: 60, done: 34, stage: 'coil', priority: 'high', due: now + 8 * D, created: now - 14 * D, owner: 'Sample coil engineer', serials: serials('KT-S1-COIL-26', 60, 5120) },
+	{ id: 'WO-2612-053', customer: 'Sample pharma buyer C', project: 'Clean-room AHUs', city: 'Baddi', product: 'eqm', model: 'air handling unit 21-15', qty: 4, done: 2, stage: 'testing', priority: 'normal', due: now + 10 * D, created: now - 20 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-EQM-26', 4, 326) },
+	{ id: 'WO-2612-055', customer: 'Sample transit depot', project: 'Workshop smoke extract', city: 'Delhi', product: 'jm', model: 'axial fan unit 1600 mm', qty: 12, done: 7, stage: 'assembly', priority: 'high', due: now + 5 * D, created: now - 16 * D, owner: 'Sample fabrication lead', serials: serials('KT-S1-JM-26', 12, 880) },
+	{ id: 'WO-2612-057', customer: 'Sample edge data centre', project: 'Edge pod precision cooling', city: 'Sample City', product: 'ccu', model: 'close-control unit F 60 A', qty: 10, done: 0, stage: 'sheet_metal', priority: 'normal', due: now + 21 * D, created: now - 5 * D, owner: 'Sample cooling lead', serials: serials('KT-S1-CCU-26', 10, 1227) },
+	{ id: 'WO-2611-038', customer: 'Sample Pharma B', project: 'Utility block AHUs', city: 'Aurangabad', product: 'eqm', model: 'air handling unit 15-12', qty: 3, done: 3, stage: 'dispatched', priority: 'normal', due: now - 4 * D, created: now - 40 * D, owner: 'Sample AHU lead', serials: serials('KT-S1-EQM-26', 3, 318) },
+	{ id: 'WO-2611-036', customer: 'Sample Pharma A', project: 'Warehouse ventilation', city: 'Delhi', product: 'jm', model: 'axial fan unit 1000 mm', qty: 8, done: 8, stage: 'dispatched', priority: 'normal', due: now - 9 * D, created: now - 38 * D, owner: 'Sample fabrication lead', serials: serials('KT-S1-JM-26', 8, 870) },
+	{ id: 'WO-2612-058', customer: 'South Campus', project: 'Fan-wall coil batch 2', city: 'Pune', product: 'coil', model: '4-row Cu/Al 3/8" coil', qty: 48, done: 0, stage: 'engineering', priority: 'normal', due: now + 26 * D, created: now - 1 * D, owner: 'Sample coil engineer', serials: serials('KT-S1-COIL-26', 48, 5180) }
 ];
 
 const hist = (base: number, j: number, n = 48) => {
@@ -301,10 +301,10 @@ const sensor = (s: Omit<Sensor, 'history'>): Sensor => ({ ...s, history: hist(s.
 
 export const SENSORS: Sensor[] = [
 	// Layer 1 — product-embedded sensors on units in test / burn-in
-	sensor({ id: 's1', tag: 'DNC-1205.SAT', name: 'Multi-DENCO supply air temp', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: '°C', value: 18.2, lo: 16, hi: 20, jitter: 0.25 }),
-	sensor({ id: 's2', tag: 'DNC-1205.RAT', name: 'Multi-DENCO return air temp', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: '°C', value: 29.6, lo: 24, hi: 35, jitter: 0.35 }),
-	sensor({ id: 's3', tag: 'DNC-1205.SH', name: 'EEV superheat', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: 'K', value: 6.1, lo: 4, hi: 9, jitter: 0.4 }),
-	sensor({ id: 's4', tag: 'DNC-1205.LEAK', name: 'Water-leak tape', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: 'state', value: 0, lo: 0, hi: 0.5, jitter: 0 }),
+	sensor({ id: 's1', tag: 'CCU-1205.SAT', name: 'close-control unit supply air temp', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: '°C', value: 18.2, lo: 16, hi: 20, jitter: 0.25 }),
+	sensor({ id: 's2', tag: 'CCU-1205.RAT', name: 'close-control unit return air temp', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: '°C', value: 29.6, lo: 24, hi: 35, jitter: 0.35 }),
+	sensor({ id: 's3', tag: 'CCU-1205.SH', name: 'EEV superheat', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: 'K', value: 6.1, lo: 4, hi: 9, jitter: 0.4 }),
+	sensor({ id: 's4', tag: 'CCU-1205.LEAK', name: 'Water-leak tape', layer: 'product', zone: 'cculab', protocol: 'BACnet IP', unit: 'state', value: 0, lo: 0, hi: 0.5, jitter: 0 }),
 	sensor({ id: 's5', tag: 'EQM-0327.FDP', name: 'Filter ΔP (F7 bag)', layer: 'product', zone: 'ahu4', protocol: 'BACnet MS/TP', unit: 'Pa', value: 112, lo: 40, hi: 250, jitter: 3 }),
 	sensor({ id: 's6', tag: 'EQM-0327.AIRF', name: 'Ultrasonic airflow', layer: 'product', zone: 'ahu4', protocol: 'BACnet MS/TP', unit: 'm³/h', value: 18400, lo: 16000, hi: 21000, jitter: 140 }),
 	sensor({ id: 's7', tag: 'EQM-0327.FANKW', name: 'EC fan power', layer: 'product', zone: 'ahu4', protocol: 'Modbus RTU', unit: 'kW', value: 7.4, lo: 0, hi: 9.5, jitter: 0.15 }),
@@ -328,23 +328,23 @@ export const SENSORS: Sensor[] = [
 ];
 
 export const TESTS: TestRecord[] = [
-	{ id: 'T-26-7712', kind: 'coil_leak', ref: 'FG-GN1-COIL-26-5153', wo: 'WO-2612-052', at: now - 0.6 * H, operator: 'Vikas Yadav', result: 'pass', readings: { pressure_bar: 31.6, hold_min: 10, bubbles: 0 } },
-	{ id: 'T-26-7711', kind: 'coil_leak', ref: 'FG-GN1-COIL-26-5152', wo: 'WO-2612-052', at: now - 1.4 * H, operator: 'Vikas Yadav', result: 'fail', readings: { pressure_bar: 31.9, hold_min: 10, bubbles: 3 }, note: 'Pinhole at return bend R-14 — sent back to brazing.' },
-	{ id: 'T-26-7709', kind: 'fan_amca', ref: 'FG-GN1-JM-26-0886', wo: 'WO-2612-055', at: now - 2.2 * H, operator: 'Sanjay Kumar', result: 'pass', readings: { airflow_m3h: 41200, static_pa: 612, efficiency_pct: 79.6, rpm: 1450, spl_dba: 84.1 } },
-	{ id: 'T-26-7705', kind: 'ccu_run', ref: 'FG-GN1-DNC-26-1217', wo: 'WO-2612-047', at: now - 3.1 * H, operator: 'Neha Verma', result: 'pass', readings: { capacity_kw: 121.4, sat_c: 18.1, rh_pct: 47, sh_k: 6.2, eer: 3.42 } },
-	{ id: 'T-26-7704', kind: 'ccu_run', ref: 'FG-GN1-DNC-26-1218', wo: 'WO-2612-047', at: now - 0.3 * H, operator: 'Neha Verma', result: 'running', readings: { capacity_kw: 0, sat_c: 18.2, rh_pct: 48, sh_k: 6.1, eer: 0 } },
-	{ id: 'T-26-7698', kind: 'casing_leak', ref: 'FG-GN1-EQM-26-0326', wo: 'WO-2612-053', at: now - 20 * H, operator: 'Rohit Sharma', result: 'pass', readings: { class: 'L1', leak_ls_m2: 0.13, test_pa: -400, deflection: 'D1' } },
-	{ id: 'T-26-7690', kind: 'fan_amca', ref: 'FG-GN1-JT-26-2249', wo: 'WO-2612-049', at: now - 26 * H, operator: 'Sanjay Kumar', result: 'pass', readings: { airflow_m3h: 9800, static_pa: 0, efficiency_pct: 71.2, rpm: 2900, spl_dba: 78.3 } },
-	{ id: 'T-26-7684', kind: 'coil_leak', ref: 'FG-GN1-COIL-26-5146', wo: 'WO-2612-052', at: now - 30 * H, operator: 'Vikas Yadav', result: 'pass', readings: { pressure_bar: 31.4, hold_min: 10, bubbles: 0 } },
-	{ id: 'T-26-7679', kind: 'ccu_run', ref: 'FG-GN1-DNC-26-1214', wo: 'WO-2612-047', at: now - 34 * H, operator: 'Neha Verma', result: 'fail', readings: { capacity_kw: 109.8, sat_c: 19.4, rh_pct: 52, sh_k: 11.8, eer: 3.01 }, note: 'High superheat — EEV driver re-flashed, retest scheduled.' }
+	{ id: 'T-26-7712', kind: 'coil_leak', ref: 'KT-S1-COIL-26-5153', wo: 'WO-2612-052', at: now - 0.6 * H, operator: 'Sample test technician', result: 'pass', readings: { pressure_bar: 31.6, hold_min: 10, bubbles: 0 } },
+	{ id: 'T-26-7711', kind: 'coil_leak', ref: 'KT-S1-COIL-26-5152', wo: 'WO-2612-052', at: now - 1.4 * H, operator: 'Sample test technician', result: 'fail', readings: { pressure_bar: 31.9, hold_min: 10, bubbles: 3 }, note: 'Pinhole at return bend R-14 — sent back to brazing.' },
+	{ id: 'T-26-7709', kind: 'fan_amca', ref: 'KT-S1-JM-26-0886', wo: 'WO-2612-055', at: now - 2.2 * H, operator: 'Sample fan engineer', result: 'pass', readings: { airflow_m3h: 41200, static_pa: 612, efficiency_pct: 79.6, rpm: 1450, spl_dba: 84.1 } },
+	{ id: 'T-26-7705', kind: 'ccu_run', ref: 'KT-S1-CCU-26-1217', wo: 'WO-2612-047', at: now - 3.1 * H, operator: 'Sample cooling lead', result: 'pass', readings: { capacity_kw: 121.4, sat_c: 18.1, rh_pct: 47, sh_k: 6.2, eer: 3.42 } },
+	{ id: 'T-26-7704', kind: 'ccu_run', ref: 'KT-S1-CCU-26-1218', wo: 'WO-2612-047', at: now - 0.3 * H, operator: 'Sample cooling lead', result: 'running', readings: { capacity_kw: 0, sat_c: 18.2, rh_pct: 48, sh_k: 6.1, eer: 0 } },
+	{ id: 'T-26-7698', kind: 'casing_leak', ref: 'KT-S1-EQM-26-0326', wo: 'WO-2612-053', at: now - 20 * H, operator: 'Sample AHU lead', result: 'pass', readings: { class: 'L1', leak_ls_m2: 0.13, test_pa: -400, deflection: 'D1' } },
+	{ id: 'T-26-7690', kind: 'fan_amca', ref: 'KT-S1-JT-26-2249', wo: 'WO-2612-049', at: now - 26 * H, operator: 'Sample fan engineer', result: 'pass', readings: { airflow_m3h: 9800, static_pa: 0, efficiency_pct: 71.2, rpm: 2900, spl_dba: 78.3 } },
+	{ id: 'T-26-7684', kind: 'coil_leak', ref: 'KT-S1-COIL-26-5146', wo: 'WO-2612-052', at: now - 30 * H, operator: 'Sample test technician', result: 'pass', readings: { pressure_bar: 31.4, hold_min: 10, bubbles: 0 } },
+	{ id: 'T-26-7679', kind: 'ccu_run', ref: 'KT-S1-CCU-26-1214', wo: 'WO-2612-047', at: now - 34 * H, operator: 'Sample cooling lead', result: 'fail', readings: { capacity_kw: 109.8, sat_c: 19.4, rh_pct: 52, sh_k: 11.8, eer: 3.01 }, note: 'High superheat — EEV driver re-flashed, retest scheduled.' }
 ];
 
 /** A week of earlier end-of-line results so first-pass yield reflects a realistic run rate. */
 const HISTORY_KINDS: { kind: TestKind; wo: string; prefix: string; start: number; op: string }[] = [
-	{ kind: 'coil_leak', wo: 'WO-2612-052', prefix: 'FG-GN1-COIL-26', start: 5120, op: 'Vikas Yadav' },
-	{ kind: 'fan_amca', wo: 'WO-2612-049', prefix: 'FG-GN1-JT-26', start: 2210, op: 'Sanjay Kumar' },
-	{ kind: 'ccu_run', wo: 'WO-2612-047', prefix: 'FG-GN1-DNC-26', start: 1203, op: 'Neha Verma' },
-	{ kind: 'fan_amca', wo: 'WO-2612-055', prefix: 'FG-GN1-JM-26', start: 880, op: 'Sanjay Kumar' }
+	{ kind: 'coil_leak', wo: 'WO-2612-052', prefix: 'KT-S1-COIL-26', start: 5120, op: 'Sample test technician' },
+	{ kind: 'fan_amca', wo: 'WO-2612-049', prefix: 'KT-S1-JT-26', start: 2210, op: 'Sample fan engineer' },
+	{ kind: 'ccu_run', wo: 'WO-2612-047', prefix: 'KT-S1-CCU-26', start: 1203, op: 'Sample cooling lead' },
+	{ kind: 'fan_amca', wo: 'WO-2612-055', prefix: 'KT-S1-JM-26', start: 880, op: 'Sample fan engineer' }
 ];
 const READINGS: Record<TestKind, (i: number) => Record<string, number | string>> = {
 	coil_leak: (i) => ({ pressure_bar: +(31.2 + (i % 5) * 0.12).toFixed(2), hold_min: 10, bubbles: 0 }),
@@ -372,24 +372,24 @@ const HISTORY: TestRecord[] = Array.from({ length: 40 }, (_, i) => {
 TESTS.push(...HISTORY);
 
 export const CONCERNS: Concern[] = [
-	{ id: 'C-INT-01', board: 'internal', title: 'Hairpin bender E-214 mandrel faults recurring', source: 'Coil Mfg Cell', owner: 'Priya Nair', opened: now - 5 * D, status: 'root_cause', rank: 1 },
-	{ id: 'C-INT-02', board: 'internal', title: 'Panel foam voids on 50 mm double-skin panels', source: 'Panel Cell 3', owner: 'Arjun Mehta', opened: now - 9 * D, status: 'containment', rank: 2 },
-	{ id: 'C-INT-03', board: 'internal', title: 'Fin-foil scrap above 2.1% target', source: 'Coil Mfg Cell', owner: 'Priya Nair', opened: now - 12 * D, status: 'root_cause', rank: 3 },
-	{ id: 'C-INT-04', board: 'internal', title: 'Kanban misses on M8 rivet nuts', source: 'Stores', owner: 'Deepak Singh', opened: now - 3 * D, status: 'open', rank: 4 },
-	{ id: 'C-INT-05', board: 'internal', title: 'Press-brake tool change > 25 min', source: 'Panel Cell 2', owner: 'Arjun Mehta', opened: now - 15 * D, status: 'containment', rank: 5 },
-	{ id: 'C-CUS-01', board: 'customer', title: 'Navi Mumbai DC: superheat drift on 2 units', source: 'Customer witness test', owner: 'Neha Verma', opened: now - 2 * D, status: 'root_cause', rank: 1 },
-	{ id: 'C-CUS-02', board: 'customer', title: 'Hamdard: door gasket fit on hygienic section', source: 'Site snag list', owner: 'Rohit Sharma', opened: now - 7 * D, status: 'containment', rank: 2 },
-	{ id: 'C-CUS-03', board: 'customer', title: 'Glenmark: nameplate data mismatch', source: 'Site QA', owner: 'Rohit Sharma', opened: now - 18 * D, status: 'closed', rank: 3 },
-	{ id: 'C-CUS-04', board: 'customer', title: 'Metro depot: fan vibration spec confirmation', source: 'Consultant query', owner: 'Arjun Mehta', opened: now - 4 * D, status: 'open', rank: 4 },
-	{ id: 'C-CUS-05', board: 'customer', title: 'Hospital: BACnet object list request', source: 'BMS integrator', owner: 'Neha Verma', opened: now - 1 * D, status: 'open', rank: 5 }
+	{ id: 'C-INT-01', board: 'internal', title: 'Hairpin bender E-214 mandrel faults recurring', source: 'Coil Mfg Cell', owner: 'Sample coil engineer', opened: now - 5 * D, status: 'root_cause', rank: 1 },
+	{ id: 'C-INT-02', board: 'internal', title: 'Panel foam voids on 50 mm double-skin panels', source: 'Panel Cell 3', owner: 'Sample fabrication lead', opened: now - 9 * D, status: 'containment', rank: 2 },
+	{ id: 'C-INT-03', board: 'internal', title: 'Fin-foil scrap above 2.1% target', source: 'Coil Mfg Cell', owner: 'Sample coil engineer', opened: now - 12 * D, status: 'root_cause', rank: 3 },
+	{ id: 'C-INT-04', board: 'internal', title: 'Kanban misses on M8 rivet nuts', source: 'Stores', owner: 'Sample stores lead', opened: now - 3 * D, status: 'open', rank: 4 },
+	{ id: 'C-INT-05', board: 'internal', title: 'Press-brake tool change > 25 min', source: 'Panel Cell 2', owner: 'Sample fabrication lead', opened: now - 15 * D, status: 'containment', rank: 5 },
+	{ id: 'C-CUS-01', board: 'customer', title: 'Navi Mumbai DC: superheat drift on 2 units', source: 'Customer witness test', owner: 'Sample cooling lead', opened: now - 2 * D, status: 'root_cause', rank: 1 },
+	{ id: 'C-CUS-02', board: 'customer', title: 'Sample Pharma A: door gasket fit on hygienic section', source: 'Site snag list', owner: 'Sample AHU lead', opened: now - 7 * D, status: 'containment', rank: 2 },
+	{ id: 'C-CUS-03', board: 'customer', title: 'Sample Pharma B: nameplate data mismatch', source: 'Site QA', owner: 'Sample AHU lead', opened: now - 18 * D, status: 'closed', rank: 3 },
+	{ id: 'C-CUS-04', board: 'customer', title: 'Metro depot: fan vibration spec confirmation', source: 'Consultant query', owner: 'Sample fabrication lead', opened: now - 4 * D, status: 'open', rank: 4 },
+	{ id: 'C-CUS-05', board: 'customer', title: 'Hospital: BACnet object list request', source: 'BMS integrator', owner: 'Sample cooling lead', opened: now - 1 * D, status: 'open', rank: 5 }
 ];
 
 export const TICKETS: Ticket[] = [
-	{ id: 'MT-1182', machine: 'm-hairpin', kind: 'breakdown', title: 'E-214 mandrel lubrication fault', opened: now - 1.2 * H, status: 'in_progress', assignee: 'Manoj Tiwari', downtimeMin: 72 },
-	{ id: 'MT-1180', machine: 'm-pb2', kind: 'improvement', title: 'SMED: quick-change tooling trial', opened: now - 26 * H, status: 'open', assignee: 'Arjun Mehta', downtimeMin: 0 },
-	{ id: 'MT-1177', machine: 'm-fanrig', kind: 'calibration', title: 'Nozzle ΔP transducer calibration due', opened: now - 50 * H, status: 'open', assignee: 'Sanjay Kumar', downtimeMin: 0 },
-	{ id: 'MT-1171', machine: 'm-comp', kind: 'preventive', title: '2,000 h service — oil & separator', opened: now - 4 * D, status: 'done', assignee: 'Manoj Tiwari', downtimeMin: 95 },
-	{ id: 'MT-1168', machine: 'm-amada', kind: 'preventive', title: 'Turret index & tool-station lubrication', opened: now - 6 * D, status: 'done', assignee: 'Manoj Tiwari', downtimeMin: 60 }
+	{ id: 'MT-1182', machine: 'm-hairpin', kind: 'breakdown', title: 'E-214 mandrel lubrication fault', opened: now - 1.2 * H, status: 'in_progress', assignee: 'Sample maintenance lead', downtimeMin: 72 },
+	{ id: 'MT-1180', machine: 'm-pb2', kind: 'improvement', title: 'SMED: quick-change tooling trial', opened: now - 26 * H, status: 'open', assignee: 'Sample fabrication lead', downtimeMin: 0 },
+	{ id: 'MT-1177', machine: 'm-fanrig', kind: 'calibration', title: 'Nozzle ΔP transducer calibration due', opened: now - 50 * H, status: 'open', assignee: 'Sample fan engineer', downtimeMin: 0 },
+	{ id: 'MT-1171', machine: 'm-comp', kind: 'preventive', title: '2,000 h service — oil & separator', opened: now - 4 * D, status: 'done', assignee: 'Sample maintenance lead', downtimeMin: 95 },
+	{ id: 'MT-1168', machine: 'm-amada', kind: 'preventive', title: 'Turret index & tool-station lubrication', opened: now - 6 * D, status: 'done', assignee: 'Sample maintenance lead', downtimeMin: 60 }
 ];
 
 export const MATERIALS: Material[] = [
@@ -406,22 +406,22 @@ export const MATERIALS: Material[] = [
 	{ id: 'mt11', sku: 'RIV-M8', name: 'M8 rivet nuts', category: 'consumable', uom: 'pcs', qty: 1800, reorder: 5000, max: 20000, location: 'Stores · E1b1', supplier: 'Fastener distributor', leadDays: 4, unitCost: 4.2, ef: 0.02 },
 	{ id: 'mt12', sku: 'BRZ-AG15', name: 'Brazing rod 15% Ag', category: 'consumable', uom: 'kg', qty: 38, reorder: 25, max: 80, location: 'RM Store · M-09', supplier: 'Brazing alloys', leadDays: 10, unitCost: 21500, ef: 9 },
 	{ id: 'mt13', sku: 'FLT-F7-BAG', name: 'F7 bag filter 592×592', category: 'filter', uom: 'pcs', qty: 210, reorder: 150, max: 500, location: 'Stores · E1b4', supplier: 'Filter maker', leadDays: 8, unitCost: 2900, ef: 6 },
-	{ id: 'mt14', sku: 'C5-12-CTRL', name: 'C5-12 controller + 4.3" HMI', category: 'electrical', uom: 'pcs', qty: 31, reorder: 20, max: 60, location: 'Stores · E1b6', supplier: 'FläktGroup controls', leadDays: 42, unitCost: 46000, ef: 38 },
-	{ id: 'mt15', sku: 'ISYTEQ-4.0', name: 'ISYteq 4.0 DDC kit', category: 'electrical', uom: 'pcs', qty: 9, reorder: 8, max: 30, location: 'Stores · E1b6', supplier: 'FläktGroup controls', leadDays: 42, unitCost: 88000, ef: 52 }
+	{ id: 'mt14', sku: 'SAMPLE-CCU-CTRL', name: 'Sample controller + 4.3" HMI', category: 'electrical', uom: 'pcs', qty: 31, reorder: 20, max: 60, location: 'Stores · E1b6', supplier: `${DEMO_OEM.name} sample controls`, leadDays: 42, unitCost: 46000, ef: 38 },
+	{ id: 'mt15', sku: 'SAMPLE-AHU-CTRL', name: 'sample AHU DDC kit', category: 'electrical', uom: 'pcs', qty: 9, reorder: 8, max: 30, location: 'Stores · E1b6', supplier: `${DEMO_OEM.name} sample controls`, leadDays: 42, unitCost: 88000, ef: 52 }
 ];
 
 export const INCIDENTS: Incident[] = [
-	{ id: 'EHS-0418', kind: 'near_miss', zone: 'ahu3', title: 'Load swung near walkway during crane lift', at: now - 5 * H, reporter: 'Kiran Pal', status: 'action', action: 'Tag-line use re-briefed; walkway barrier added during lifts.' },
-	{ id: 'EHS-0417', kind: 'unsafe_condition', zone: 'panel2', title: 'Oil film on floor at press brake PB2', at: now - 28 * H, reporter: 'Arjun Mehta', status: 'closed', action: 'Drip tray fitted, floor cleaned.' },
-	{ id: 'EHS-0415', kind: 'first_aid', zone: 'coil', title: 'Minor fin-edge cut on left hand', at: now - 3 * D, reporter: 'Vikas Yadav', status: 'closed', action: 'Cut-resistant gloves level D mandated at fin press.' },
+	{ id: 'EHS-0418', kind: 'near_miss', zone: 'ahu3', title: 'Load swung near walkway during crane lift', at: now - 5 * H, reporter: 'Sample EHS officer', status: 'action', action: 'Tag-line use re-briefed; walkway barrier added during lifts.' },
+	{ id: 'EHS-0417', kind: 'unsafe_condition', zone: 'panel2', title: 'Oil film on floor at press brake PB2', at: now - 28 * H, reporter: 'Sample fabrication lead', status: 'closed', action: 'Drip tray fitted, floor cleaned.' },
+	{ id: 'EHS-0415', kind: 'first_aid', zone: 'coil', title: 'Minor fin-edge cut on left hand', at: now - 3 * D, reporter: 'Sample test technician', status: 'closed', action: 'Cut-resistant gloves level D mandated at fin press.' },
 	{ id: 'EHS-0414', kind: 'unsafe_act', zone: 'fab', title: 'Grinding without face shield', at: now - 5 * D, reporter: 'Safety steward', status: 'closed', action: 'Toolbox talk delivered to shift B.' },
 	{ id: 'EHS-0410', kind: 'near_miss', zone: 'dock', title: 'Reversing truck without banksman', at: now - 9 * D, reporter: 'Security', status: 'closed', action: 'Banksman roster at dock.' }
 ];
 
 export const PERMITS: Permit[] = [
-	{ id: 'PTW-2291', kind: 'hot_work', zone: 'coil', title: 'Brazing — return bend rework', from: now - 2 * H, to: now + 4 * H, holder: 'Vikas Yadav', status: 'active' },
-	{ id: 'PTW-2290', kind: 'height', zone: 'ahu5', title: 'Crane rail inspection from MEWP', from: now - 1 * H, to: now + 2 * H, holder: 'Manoj Tiwari', status: 'active' },
-	{ id: 'PTW-2289', kind: 'electrical', zone: 'utility', title: 'LT panel thermography', from: now + 20 * H, to: now + 23 * H, holder: 'Manoj Tiwari', status: 'requested' }
+	{ id: 'PTW-2291', kind: 'hot_work', zone: 'coil', title: 'Brazing — return bend rework', from: now - 2 * H, to: now + 4 * H, holder: 'Sample test technician', status: 'active' },
+	{ id: 'PTW-2290', kind: 'height', zone: 'ahu5', title: 'Crane rail inspection from MEWP', from: now - 1 * H, to: now + 2 * H, holder: 'Sample maintenance lead', status: 'active' },
+	{ id: 'PTW-2289', kind: 'electrical', zone: 'utility', title: 'LT panel thermography', from: now + 20 * H, to: now + 23 * H, holder: 'Sample maintenance lead', status: 'requested' }
 ];
 
 export const PPE = [
@@ -449,24 +449,24 @@ export const FIVE_S = [
 ];
 
 export const SHIPMENTS: Shipment[] = [
-	{ id: 'SH-26-3301', wo: 'WO-2612-049', to: 'Noida Film City car park', city: 'Noida', km: 28, vehicle: 'UP16 · 32 ft MXL', transporter: 'NCR Logistics', status: 'loading', departs: now + 3 * H, eta: now + 6 * H, units: 40, kgCo2e: 52 },
-	{ id: 'SH-26-3298', wo: 'WO-2612-047', to: 'Navi Mumbai DC campus', city: 'Navi Mumbai', km: 1420, vehicle: 'HR55 · 40 ft trailer', transporter: 'Western Express', status: 'planned', departs: now + 3.5 * D, eta: now + 6 * D, units: 12, kgCo2e: 1640, backhaul: { from: 'Pune GAGAN → Greater Noida', load: 'Returnable coil stillages + FWU sub-assemblies', savingInr: 46000, kmSaved: 1420 } },
-	{ id: 'SH-26-3290', wo: 'WO-2611-038', to: 'Glenmark', city: 'Aurangabad', km: 1250, vehicle: 'MH20 · 32 ft MXL', transporter: 'Western Express', status: 'installing', departs: now - 6 * D, eta: now - 3 * D, units: 3, kgCo2e: 1210 },
-	{ id: 'SH-26-3284', wo: 'WO-2611-036', to: 'Hamdard', city: 'Delhi', km: 46, vehicle: 'DL1L · 20 ft', transporter: 'NCR Logistics', status: 'delivered', departs: now - 10 * D, eta: now - 10 * D + 4 * H, units: 8, kgCo2e: 41 },
-	{ id: 'SH-26-3302', wo: 'WO-2612-052', to: 'Pune · Project GAGAN', city: 'Pune', km: 1450, vehicle: 'HR38 · 32 ft MXL', transporter: 'Western Express', status: 'planned', departs: now + 7 * D, eta: now + 10 * D, units: 34, kgCo2e: 1320, backhaul: { from: 'Pune → NCR', load: 'Empty — FreightLink match pending', savingInr: 0, kmSaved: 0 } }
+	{ id: 'SH-26-3301', wo: 'WO-2612-049', to: 'Sample parking complex', city: 'Noida', km: 28, vehicle: 'UP16 · 32 ft MXL', transporter: 'NCR Logistics', status: 'loading', departs: now + 3 * H, eta: now + 6 * H, units: 40, kgCo2e: 52 },
+	{ id: 'SH-26-3298', wo: 'WO-2612-047', to: 'Sample data centre campus', city: 'Navi Mumbai', km: 1420, vehicle: 'HR55 · 40 ft trailer', transporter: 'Western Express', status: 'planned', departs: now + 3.5 * D, eta: now + 6 * D, units: 12, kgCo2e: 1640, backhaul: { from: 'South Campus → Sample City', load: 'Returnable coil stillages + FWU sub-assemblies', savingInr: 46000, kmSaved: 1420 } },
+	{ id: 'SH-26-3290', wo: 'WO-2611-038', to: 'Sample Pharma B', city: 'Aurangabad', km: 1250, vehicle: 'MH20 · 32 ft MXL', transporter: 'Western Express', status: 'installing', departs: now - 6 * D, eta: now - 3 * D, units: 3, kgCo2e: 1210 },
+	{ id: 'SH-26-3284', wo: 'WO-2611-036', to: 'Sample Pharma A', city: 'Delhi', km: 46, vehicle: 'DL1L · 20 ft', transporter: 'NCR Logistics', status: 'delivered', departs: now - 10 * D, eta: now - 10 * D + 4 * H, units: 8, kgCo2e: 41 },
+	{ id: 'SH-26-3302', wo: 'WO-2612-052', to: 'South Campus', city: 'Pune', km: 1450, vehicle: 'HR38 · 32 ft MXL', transporter: 'Western Express', status: 'planned', departs: now + 7 * D, eta: now + 10 * D, units: 34, kgCo2e: 1320, backhaul: { from: 'Pune → NCR', load: 'Empty — FreightLink match pending', savingInr: 0, kmSaved: 0 } }
 ];
 
 export const TEAM: Person[] = [
-	{ id: 'p0', name: 'Kamal Deep Singh', role: 'Director Operation India Factory', area: 'Plant', shift: 'G', access: 'admin', initials: 'KS' },
-	{ id: 'p1', name: 'Rohit Sharma', role: 'AHU production manager', area: 'AHU cells 1–6', shift: 'G', access: 'supervisor', initials: 'RS' },
-	{ id: 'p2', name: 'Neha Verma', role: 'CCU & lab lead', area: 'CCU Cell · Lab for CCU', shift: 'A', access: 'supervisor', initials: 'NV' },
-	{ id: 'p3', name: 'Priya Nair', role: 'Coil cell engineer', area: 'Coil Mfg Cell', shift: 'A', access: 'supervisor', initials: 'PN' },
-	{ id: 'p4', name: 'Arjun Mehta', role: 'Sheet-metal & fans supervisor', area: 'Panel cells · Fab bay', shift: 'B', access: 'supervisor', initials: 'AM' },
-	{ id: 'p5', name: 'Manoj Tiwari', role: 'Maintenance lead', area: 'All machines', shift: 'A', access: 'operator', initials: 'MT' },
-	{ id: 'p6', name: 'Vikas Yadav', role: 'Brazing & leak-test technician', area: 'Coil Mfg Cell', shift: 'A', access: 'operator', initials: 'VY' },
-	{ id: 'p7', name: 'Sanjay Kumar', role: 'Fan test engineer', area: 'Fan test rig', shift: 'A', access: 'operator', initials: 'SK' },
-	{ id: 'p8', name: 'Deepak Singh', role: 'Stores in-charge', area: 'Stores · RM Store', shift: 'G', access: 'operator', initials: 'DS' },
-	{ id: 'p9', name: 'Kiran Pal', role: 'EHS officer', area: 'Safety Corner', shift: 'G', access: 'supervisor', initials: 'KP' }
+	{ id: 'p0', name: 'Sample plant director', role: 'Director Operation India Factory', area: 'Plant', shift: 'G', access: 'admin', initials: 'PD' },
+	{ id: 'p1', name: 'Sample AHU lead', role: 'AHU production manager', area: 'AHU cells 1–6', shift: 'G', access: 'supervisor', initials: 'AL' },
+	{ id: 'p2', name: 'Sample cooling lead', role: 'CCU & lab lead', area: 'CCU Cell · Lab for CCU', shift: 'A', access: 'supervisor', initials: 'CL' },
+	{ id: 'p3', name: 'Sample coil engineer', role: 'Coil cell engineer', area: 'Coil Mfg Cell', shift: 'A', access: 'supervisor', initials: 'CE' },
+	{ id: 'p4', name: 'Sample fabrication lead', role: 'Sheet-metal & fans supervisor', area: 'Panel cells · Fab bay', shift: 'B', access: 'supervisor', initials: 'FL' },
+	{ id: 'p5', name: 'Sample maintenance lead', role: 'Maintenance lead', area: 'All machines', shift: 'A', access: 'operator', initials: 'ML' },
+	{ id: 'p6', name: 'Sample test technician', role: 'Brazing & leak-test technician', area: 'Coil Mfg Cell', shift: 'A', access: 'operator', initials: 'TT' },
+	{ id: 'p7', name: 'Sample fan engineer', role: 'Fan test engineer', area: 'Fan test rig', shift: 'A', access: 'operator', initials: 'FE' },
+	{ id: 'p8', name: 'Sample stores lead', role: 'Stores in-charge', area: 'Stores · RM Store', shift: 'G', access: 'operator', initials: 'SL' },
+	{ id: 'p9', name: 'Sample EHS officer', role: 'EHS officer', area: 'Safety Corner', shift: 'G', access: 'supervisor', initials: 'EO' }
 ];
 
 /** Staffing on the current shift per zone: [present, planned]. */
@@ -479,18 +479,18 @@ export const STAFFING: Record<string, [number, number]> = {
 
 export const NOTES: Note[] = [
 	{ id: 'n1', at: now - 1.2 * H, tone: 'alert', title: 'Hairpin bender P-M/19 down', body: 'E-214 mandrel lubrication fault. Coil WO-2612-052 at risk for Pune dispatch.', href: '/machines?m=m-hairpin', read: false },
-	{ id: 'n2', at: now - 1.4 * H, tone: 'warn', title: 'Coil leak test failed', body: 'FG-GN1-COIL-26-5152 — pinhole at return bend R-14, back to brazing.', href: '/quality', read: false },
-	{ id: 'n3', at: now - 3 * H, tone: 'info', title: 'Customer witness test booked', body: 'Navi Mumbai DC — Multi-DENCO F 120 A in Lab for CCU, Thursday 10:00.', href: '/production/WO-2612-047', read: false },
+	{ id: 'n2', at: now - 1.4 * H, tone: 'warn', title: 'Coil leak test failed', body: 'KT-S1-COIL-26-5152 — pinhole at return bend R-14, back to brazing.', href: '/quality', read: false },
+	{ id: 'n3', at: now - 3 * H, tone: 'info', title: 'Customer witness test booked', body: 'Navi Mumbai DC — close-control unit F 120 A in Lab for CCU, Thursday 10:00.', href: '/production/WO-2612-047', read: false },
 	{ id: 'n4', at: now - 5 * H, tone: 'warn', title: 'Near miss reported', body: 'Load swing near walkway in AHU Cell 3 — action assigned.', href: '/ehs', read: true },
-	{ id: 'n5', at: now - 8 * H, tone: 'ok', title: 'FreightLink backhaul matched', body: 'Pune → Greater Noida return load found for SH-26-3298. Saves ₹46,000.', href: '/dispatch', read: true }
+	{ id: 'n5', at: now - 8 * H, tone: 'ok', title: 'FreightLink backhaul matched', body: 'South Campus → Sample City return load found for SH-26-3298. Saves ₹46,000.', href: '/dispatch', read: true }
 ];
 
 export const EVENTS: EventLog[] = [
-	{ id: 'e1', at: now - 0.3 * H, kind: 'quality', text: 'CCU run-test started on FG-GN1-DNC-26-1218 (35 °C / 40 %RH)' },
-	{ id: 'e2', at: now - 0.6 * H, kind: 'quality', text: 'Coil FG-GN1-COIL-26-5153 passed immersion leak test at 31.6 bar' },
+	{ id: 'e1', at: now - 0.3 * H, kind: 'quality', text: 'CCU run-test started on KT-S1-CCU-26-1218 (35 °C / 40 %RH)' },
+	{ id: 'e2', at: now - 0.6 * H, kind: 'quality', text: 'Coil KT-S1-COIL-26-5153 passed immersion leak test at 31.6 bar' },
 	{ id: 'e3', at: now - 1.2 * H, kind: 'machine', text: 'Hairpin bender P-M/19 stopped — E-214 mandrel lubrication' },
-	{ id: 'e4', at: now - 1.8 * H, kind: 'production', text: 'AHU Cell 2 completed CAIRplus section 4/6 for Hamdard' },
-	{ id: 'e5', at: now - 2.2 * H, kind: 'quality', text: 'JM Aerofoil FG-GN1-JM-26-0886 passed AMCA 210 · η 79.6 %' },
+	{ id: 'e4', at: now - 1.8 * H, kind: 'production', text: 'AHU Cell 2 completed hygienic air handling unit section 4/6 for Sample Pharma A' },
+	{ id: 'e5', at: now - 2.2 * H, kind: 'quality', text: 'axial fan unit KT-S1-JM-26-0886 passed an example AMCA 210 method · η 79.6 %' },
 	{ id: 'e6', at: now - 2.9 * H, kind: 'stores', text: 'M8 rivet nuts below reorder point — PR raised automatically' },
 	{ id: 'e7', at: now - 4 * H, kind: 'energy', text: 'Compressed-air leak survey: 2 leaks tagged in Panel Cell 3' }
 ];

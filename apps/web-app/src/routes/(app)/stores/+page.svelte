@@ -5,8 +5,8 @@
 	import Kpi from '$lib/components/ui/Kpi.svelte';
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
-	import type { Material } from '$lib/flakt/data';
+	import { plant } from '$lib/demo/store.svelte';
+	import type { Material } from '$lib/demo/data';
 	import { ago, inr, num } from '$lib/format';
 
 	let q = $state('');

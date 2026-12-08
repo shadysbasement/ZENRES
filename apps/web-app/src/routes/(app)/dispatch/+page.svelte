@@ -3,8 +3,8 @@
 	import Kpi from '$lib/components/ui/Kpi.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import IndiaDots from '$lib/components/ui/IndiaDots.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
-	import type { Shipment } from '$lib/flakt/data';
+	import { plant } from '$lib/demo/store.svelte';
+	import type { Shipment } from '$lib/demo/data';
 	import { day, inr, kg, num } from '$lib/format';
 
 	const FLOW: Shipment['status'][] = ['planned', 'loading', 'in_transit', 'delivered', 'installing'];
@@ -12,7 +12,7 @@
 	const TONE = { planned: '', loading: 'pill-violet', in_transit: 'pill-cyan', delivered: 'pill-ok', installing: 'pill-accent' };
 	const nextOf = (s: Shipment['status']) => FLOW[FLOW.indexOf(s) + 1];
 
-	const CITY: Record<string, [number, number]> = { 'Greater Noida': [28.47, 77.53], Delhi: [28.61, 77.21], Noida: [28.54, 77.39], Gurugram: [28.46, 77.03], Aurangabad: [19.88, 75.34], Pune: [18.52, 73.86], 'Navi Mumbai': [19.03, 73.03], Baddi: [30.96, 76.79] };
+	const CITY: Record<string, [number, number]> = { 'Sample City': [28.47, 77.53], Delhi: [28.61, 77.21], Noida: [28.54, 77.39], Gurugram: [28.46, 77.03], Aurangabad: [19.88, 75.34], Pune: [18.52, 73.86], 'Navi Mumbai': [19.03, 73.03], Baddi: [30.96, 76.79] };
 	/** Delhi-NCR drops sit on top of the plant at this scale, so they are listed instead of labelled. */
 	const NCR = new Set(['Delhi', 'Noida', 'Gurugram']);
 	let hover = $state<string | null>(null);
@@ -23,7 +23,7 @@
 	const transit = $derived(plant.shipments.filter((s) => s.status === 'in_transit' || s.status === 'loading').reduce((s, x) => s + x.units, 0));
 </script>
 
-<PageHeader title="Dispatch & site delivery" sub="Finished AHUs, Multi-DENCO units, fans and coils leaving the bottom driveway for customer sites and the Pune plant. FreightLink finds return loads so trucks don't run back empty.">
+<PageHeader title="Dispatch & site delivery" sub="Finished AHUs, close-control units, fans and coils leaving the bottom driveway for customer sites and the fictional South Campus. The sample FreightLink view illustrates potential return loads.">
 	<a class="btn" href="/twin?zone=dock"><Icon name="cube" size={14} /> Dispatch yard</a>
 </PageHeader>
 
@@ -43,7 +43,7 @@
 					<div class="row"><span class="mono id">{s.id}</span><span class="pill {TONE[s.status]}">{LBL[s.status]}</span></div>
 					<span class="fine">{s.vehicle} · {s.transporter}</span>
 				</div>
-				<h3>Greater Noida → {s.to}, {s.city}</h3>
+				<h3>Sample City → {s.to}, {s.city}</h3>
 				<p class="fine">{s.units} units · <a class="t-accent" href="/production/{s.wo}">{s.wo}</a>{wo ? ` · ${wo.model}` : ''} · {num(s.km)} km · {kg(s.kgCo2e)} CO₂e</p>
 				<div class="track">
 					{#each FLOW as f, i (f)}
@@ -72,15 +72,15 @@
 	</div>
 	<div class="stack">
 		<div class="panel">
-			<div class="panel-head"><div><h3>Lanes from Greater Noida</h3><p>Hover a shipment to highlight its lane</p></div></div>
+			<div class="panel-head"><div><h3>Lanes from Sample City</h3><p>Hover a shipment to highlight its lane</p></div></div>
 			<IndiaDots lanes={plant.shipments.filter((x) => !NCR.has(x.city)).map((x) => ({ id: x.id, city: x.city, at: CITY[x.city] ?? CITY.Delhi, status: x.status }))} highlight={hover} height={420} />
 			<p class="fine" style="margin-top:12px">NCR drops: {plant.shipments.filter((s) => NCR.has(s.city)).map((s) => `${s.city} ${s.km} km`).join(' · ') || 'none'}. Schematic projection — not to map scale.</p>
 		</div>
 		<div class="panel">
-			<div class="panel-head"><div><h3>Assembly at site</h3><p>Field installation clips from the tour video</p></div></div>
+			<div class="panel-head"><div><h3>Assembly at site</h3><p>Sample site assembly workflow</p></div></div>
 			<ul class="sites">
-				<li><Icon name="factory" size={16} /><div><b>Hamdard · Delhi</b><small>Modular AHU panels rigged outdoors with harnesses and helmets</small></div></li>
-				<li><Icon name="factory" size={16} /><div><b>Glenmark · Aurangabad</b><small>Large modular AHU and ductwork installation</small></div></li>
+				<li><Icon name="factory" size={16} /><div><b>Sample Pharma A · Delhi</b><small>Modular AHU panels rigged outdoors with harnesses and helmets</small></div></li>
+				<li><Icon name="factory" size={16} /><div><b>Sample Pharma B · Aurangabad</b><small>Large modular AHU and ductwork installation</small></div></li>
 			</ul>
 		</div>
 	</div>

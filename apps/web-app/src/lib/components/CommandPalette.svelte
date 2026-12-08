@@ -3,8 +3,8 @@
 	import { tick } from 'svelte';
 	import Icon from './ui/Icon.svelte';
 	import { ALL_NAV } from '$lib/nav';
-	import { plant } from '$lib/flakt/store.svelte';
-	import { ZONES } from '$lib/flakt/plant';
+	import { plant } from '$lib/demo/store.svelte';
+	import { ZONES } from '$lib/demo/plant';
 	import { theme } from '$lib/stores/theme.svelte';
 
 	type Hit = { kind: string; icon: string; title: string; sub: string; go: () => void };

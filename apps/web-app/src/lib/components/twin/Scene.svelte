@@ -10,9 +10,9 @@
 	import Mover from './Mover.svelte';
 	import Vehicle from './Vehicle.svelte';
 	import { GEO, clock, mats, textTexture, type Look } from './kit.svelte';
-	import { ZONES, VIEWS, HALL, MEZZ, centre, size, underMezz, type ZoneDef } from '$lib/flakt/plant';
-	import { plant } from '$lib/flakt/store.svelte';
-	import type { MachineState } from '$lib/flakt/data';
+	import { ZONES, VIEWS, HALL, MEZZ, centre, size, underMezz, type ZoneDef } from '$lib/demo/plant';
+	import { plant } from '$lib/demo/store.svelte';
+	import type { MachineState } from '$lib/demo/data';
 
 	export type Overlay = 'status' | 'wip' | 'energy' | 'sensors' | 'people' | 'source';
 	/** A camera move request; a new `seq` always triggers, even for the preset already shown. */
@@ -171,7 +171,7 @@
 			const s = plant.staffing[z.id];
 			return s && z.id !== 'office' ? { title: z.code, value: `${s[0]}/${s[1]} crew`, tone: s[0] < s[1] * 0.85 ? 'warn' : 'ok' } : null;
 		}
-		if (overlay === 'source') return { title: z.code, value: z.source === 'verbatim' ? 'Plaque' : z.source === 'video' ? 'Video' : 'Inferred', tone: z.source === 'verbatim' ? 'accent' : z.source === 'video' ? 'cyan' : 'warn' };
+		if (overlay === 'source') return { title: z.code, value: z.source === 'verbatim' ? 'Sample layout' : z.source === 'video' ? 'Sample workflow' : 'Illustrative', tone: z.source === 'verbatim' ? 'accent' : z.source === 'video' ? 'cyan' : 'warn' };
 		return null;
 	}
 	const sensorPos = (zid: string, i: number): [number, number, number] => {

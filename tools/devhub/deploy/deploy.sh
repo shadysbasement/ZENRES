@@ -21,8 +21,15 @@ ssh -t "$TARGET" 'set -e
     echo "Hub copied. Now run once on the server: sudo bash /opt/teamide-hub/deploy/setup-vps.sh <domain> <admin-name>"
   fi'
 if [ "${2:-}" = "--appimage" ]; then
-  APP=$(ls -t "$ROOT"/app/release/*.AppImage | head -1)
+  APP=$(ls -t "$ROOT"/app/release/ZENRES-Development-Hub-*.AppImage | head -1)
+  VERSION=$(node -p "require('$ROOT/app/package.json').version")
+  # The manifest lets running apps see the new version and update themselves (Settings → Updates).
+  printf '{"version":"%s","sha256":"%s","size":%s,"published":%s}\n' "$VERSION" "$(sha256sum "$APP" | cut -d' ' -f1)" \
+    "$(stat -c %s "$APP")" "$(date +%s)000" > "$STAGE/ZENRES-Development-Hub.json"
   scp "$APP" "$TARGET:/tmp/ZENRES-Development-Hub.AppImage"
-  ssh -t "$TARGET" 'sudo install -o teamide -g teamide -m 644 /tmp/ZENRES-Development-Hub.AppImage /var/lib/teamide/downloads/ZENRES-Development-Hub.AppImage && rm /tmp/ZENRES-Development-Hub.AppImage && echo "App published at /download/ZENRES-Development-Hub.AppImage"'
+  scp "$STAGE/ZENRES-Development-Hub.json" "$TARGET:/tmp/ZENRES-Development-Hub.json"
+  ssh -t "$TARGET" 'sudo install -o teamide -g teamide -m 644 /tmp/ZENRES-Development-Hub.AppImage /var/lib/teamide/downloads/ZENRES-Development-Hub.AppImage &&
+    sudo install -o teamide -g teamide -m 644 /tmp/ZENRES-Development-Hub.json /var/lib/teamide/downloads/ZENRES-Development-Hub.json &&
+    rm /tmp/ZENRES-Development-Hub.AppImage /tmp/ZENRES-Development-Hub.json && echo "App published at /download/ZENRES-Development-Hub.AppImage"'
 fi
 rm -rf "$STAGE"

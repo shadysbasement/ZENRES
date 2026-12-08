@@ -151,7 +151,7 @@ function renderHelperChip(run, ringBg = '#17171b') {
 
 function notifyOS(title, body, url = '') {
   try {
-    if (typeof Notification === 'undefined') return;
+    if (typeof Notification === 'undefined' || localStorage.getItem('notify') === '0') return;
     const show = () => {
       const n = new Notification(title, { body });
       n.onclick = () => { if (url) try { window.open(url, '_blank'); } catch {} else selectTeamTab('deploys'); };
@@ -184,15 +184,38 @@ function ask(title, value = '', { multiline = false, placeholder = '' } = {}) {
 }
 
 // ---------------------------------------------------------------- screens: sign in, open folder
+const bootStep = (text, pct) => window.__bootStep?.(text, pct);
+function applyAppearance(cfg) {
+  document.body.classList.toggle('solid', cfg?.surface === 'solid');
+  document.body.classList.toggle('glass', cfg?.surface !== 'solid');
+  document.body.classList.toggle('calm', !!cfg?.reduceMotion);
+  localStorage.setItem('reduceMotion', cfg?.reduceMotion ? '1' : '0');
+}
 async function boot() {
+  bootStep('Loading editor', 45);
   renderRepoStrip();
   renderLiveNow();
   renderDeploys();
   S.cfg = await call('config:get');
+  applyAppearance(S.cfg);
+  bootStep('Finding your agents', 70);
   S.agents = await call('agents:list');
   renderAgentPicker();
-  if (!S.cfg.signedIn) return showSignIn();
-  showWelcome();
+  S.appInfo = await call('app:info').catch(() => null);
+  S.update = await call('update:state').catch(() => null);
+  renderUpdateBadge();
+  bootStep('Almost there', 92);
+  if (!S.cfg.signedIn) showSignIn();
+  else {
+    showWelcome();
+    // Reopen the last project straight away; the welcome screen stays behind it for switching.
+    const last = S.cfg.recent?.[0];
+    if (last && localStorage.getItem('autoOpenLast') !== '0') {
+      bootStep('Opening ' + last.split('/').pop(), 96);
+      await call('ws:open', last).then(opened).catch(() => {});
+    }
+  }
+  window.__bootDone?.();
 }
 function showSignIn(err = '') {
   const s = $('screen'); s.hidden = false;
@@ -251,6 +274,16 @@ api.on('hub:status', (s) => {
   refreshActiveChats();
 });
 api.on('hub:msg', onHub);
+const announcedRecovered = new Set();
+api.on('runs:changed', (runs) => {
+  const fresh = runs.filter((r) => r.recovered && !announcedRecovered.has(r.id));
+  fresh.forEach((r) => announcedRecovered.add(r.id));
+  const shippable = fresh.filter((r) => r.changed?.length && ['done', 'stopped', 'conflict'].includes(r.status));
+  if (shippable.length) {
+    toast(`Recovered ${shippable.length === 1 ? 'an agent run' : `${shippable.length} agent runs`} from before the restart. It's ready to review and ship in the Agents tab.`, 'ok', 12000);
+    setPanel('team', true); selectTeamTab('runs');
+  }
+});
 api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); teamMap.refreshDrawer(); });
 api.on('run:file', onRunFile);
 onOptional('repo.local', onRepoLocal);
@@ -910,13 +943,30 @@ api.on('fs:changed', (rel) => {
 });
 
 // ---------------------------------------------------------------- activity bar / views
-document.querySelectorAll('#activity button').forEach((b) => b.onclick = () => {
-  S.view = b.dataset.view;
-  document.querySelectorAll('#activity button').forEach((x) => x.classList.toggle('active', x === b));
+function showView(view) {
+  S.view = view;
+  setPanel('sidebar', true);
+  document.querySelectorAll('#activity button[data-view]').forEach((x) => x.classList.toggle('active', x.dataset.view === view));
   for (const v of ['files', 'search', 'git']) $(`view-${v}`).hidden = v !== S.view;
   if (S.view === 'git') refreshGit();
   if (S.view === 'search') $('searchQ').focus();
+}
+document.querySelectorAll('#activity button[data-view]').forEach((b) => b.onclick = () => {
+  // Clicking the open view again folds the sidebar away, like most editors.
+  if (S.view === b.dataset.view && !document.body.classList.contains('no-sidebar')) return setPanel('sidebar', false);
+  showView(b.dataset.view);
 });
+// Sidebar and team panel can be hidden for more editor room; the choice is remembered.
+function setPanel(which, show) {
+  document.body.classList.toggle(`no-${which}`, !show);
+  localStorage.setItem(`panel.${which}`, show ? '1' : '0');
+}
+const togglePanel = (which) => setPanel(which, document.body.classList.contains(`no-${which}`));
+if (localStorage.getItem('panel.sidebar') === '0') document.body.classList.add('no-sidebar');
+if (localStorage.getItem('panel.team') === '0') document.body.classList.add('no-team');
+$('actSidebar').onclick = () => togglePanel('sidebar');
+$('actMap').onclick = () => activate(null);
+$('actSettings').onclick = () => openSettings();
 
 // ---------------------------------------------------------------- search
 $('searchQ').onkeydown = async (e) => {
@@ -972,8 +1022,27 @@ $('gitPush').onclick = () => call('git:push').then(() => { toast('Pushed', 'ok')
 $('gitRefresh').onclick = () => { refreshGit(); refreshRepoStatus(); };
 
 // ---------------------------------------------------------------- editor + tabs
-monaco.editor.defineTheme('tide', { base: 'vs-dark', inherit: true, rules: [], colors: { 'editor.background': '#0c0c0e', 'editorGutter.background': '#0c0c0e' } });
-const editor = monaco.editor.create($('editorHost'), { theme: 'tide', automaticLayout: true, fontSize: 13, minimap: { enabled: true }, model: null, fontFamily: 'JetBrains Mono, ui-monospace, monospace', smoothScrolling: true, tabSize: 2 });
+monaco.editor.defineTheme('tide', { base: 'vs-dark', inherit: true,
+  rules: [
+    { token: 'comment', foreground: '6b7189', fontStyle: 'italic' }, { token: 'keyword', foreground: 'b4a2ff' },
+    { token: 'string', foreground: '8fe3c9' }, { token: 'number', foreground: 'f0a58a' }, { token: 'type', foreground: '9bbdf1' },
+    { token: 'identifier', foreground: 'dfe3ee' }, { token: 'delimiter', foreground: '9aa0b4' }, { token: 'tag', foreground: '9bbdf1' },
+    { token: 'attribute.name', foreground: 'b4a2ff' }, { token: 'attribute.value', foreground: '8fe3c9' },
+  ],
+  colors: {
+    'editor.background': '#00000000', 'editorGutter.background': '#00000000', 'minimap.background': '#0a0c1440',
+    'editor.lineHighlightBackground': '#ffffff08', 'editor.lineHighlightBorder': '#00000000',
+    'editor.selectionBackground': '#9bbdf140', 'editor.inactiveSelectionBackground': '#9bbdf11f',
+    'editorLineNumber.foreground': '#4a4f62', 'editorLineNumber.activeForeground': '#c5c9d6',
+    'editorCursor.foreground': '#b4a2ff', 'editorIndentGuide.background1': '#ffffff0d', 'editorIndentGuide.activeBackground1': '#ffffff26',
+    'editorWidget.background': '#141722f2', 'editorWidget.border': '#ffffff1f', 'editorSuggestWidget.background': '#141722f2',
+    'editorSuggestWidget.selectedBackground': '#9bbdf126', 'editorHoverWidget.background': '#141722f2', 'editorHoverWidget.border': '#ffffff1f',
+    'scrollbarSlider.background': '#ffffff14', 'scrollbarSlider.hoverBackground': '#ffffff26', 'scrollbarSlider.activeBackground': '#ffffff33',
+    'diffEditor.insertedTextBackground': '#4ade9a26', 'diffEditor.removedTextBackground': '#f0606a26',
+    'diffEditor.insertedLineBackground': '#4ade9a14', 'diffEditor.removedLineBackground': '#f0606a14',
+  } });
+const editor = monaco.editor.create($('editorHost'), { theme: 'tide', automaticLayout: true, fontSize: 13, minimap: { enabled: true, renderCharacters: false }, model: null, fontFamily: 'JetBrains Mono, ui-monospace, monospace', fontLigatures: true, smoothScrolling: true, tabSize: 2,
+  cursorBlinking: 'smooth', cursorSmoothCaretAnimation: 'on', bracketPairColorization: { enabled: true }, guides: { bracketPairs: 'active' }, padding: { top: 10 }, roundedSelection: true, renderLineHighlight: 'all', stickyScroll: { enabled: true } });
 const diffEditor = monaco.editor.createDiffEditor($('diffHost'), { theme: 'tide', automaticLayout: true, readOnly: true, renderSideBySide: true, originalEditable: false });
 const tabById = (id) => S.tabs.find((t) => t.id === id);
 
@@ -1230,9 +1299,16 @@ function onAgentMessage(m) {
 window.addEventListener('keydown', (e) => {
   const mod = e.ctrlKey || e.metaKey;
   if (mod && e.key === 's') { e.preventDefault(); const t = tabById(S.active); if (t) save(t).then(() => toast('Saved', 'ok', 1200)); }
-  if (mod && e.key === 'p') { e.preventDefault(); quickOpen(); }
+  if (mod && !e.shiftKey && e.key === 'p') { e.preventDefault(); quickOpen(); }
   if (mod && (e.key === 'm' || e.key === 'M')) { e.preventDefault(); if (tabById(S.active)) { S.lastTab = S.active; activate(null); } else if (tabById(S.lastTab)) activate(S.lastTab); }
-  if (mod && e.key === '`') { e.preventDefault(); $('bottom').classList.toggle('min'); $('termCmd').focus(); }
+  if (mod && (e.key === '`' || e.key === 'j')) { e.preventDefault(); $('bottom').classList.toggle('min'); if (!$('bottom').classList.contains('min')) $('termCmd').focus(); }
+  if (mod && e.shiftKey && (e.key === 'P' || e.key === 'p')) { e.preventDefault(); commandPalette(); return; }
+  if (mod && e.key === ',') { e.preventDefault(); openSettings(); }
+  if (mod && !e.shiftKey && !e.altKey && e.key === 'b') { e.preventDefault(); togglePanel('sidebar'); }
+  if (mod && e.altKey && (e.key === 'b' || e.key === '∫')) { e.preventDefault(); togglePanel('team'); }
+  if (mod && e.shiftKey && ['E', 'F', 'G'].includes(e.key.toUpperCase()) && e.key.length === 1) { e.preventDefault(); showView({ E: 'files', F: 'search', G: 'git' }[e.key.toUpperCase()]); }
+  if (e.altKey && !mod && /^[1-5]$/.test(e.key)) { e.preventDefault(); setPanel('team', true); selectTeamTab(['session', 'deploys', 'runs', 'approvals', 'memory'][+e.key - 1]); }
+  if (e.key === 'Escape' && !$('modal').hidden) { $('modal').hidden = true; $('modal').innerHTML = ''; }
   if (mod && e.key === 'w') { e.preventDefault(); if (S.active) closeTab(S.active); }
 });
 async function quickOpen() {
@@ -1815,7 +1891,7 @@ function renderRuns() {
     if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
     if (isMine && ['done', 'stopped', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">${r.status === 'conflict' ? 'Retry ship…' : (approveMerge ? 'Request approval to ship…' : 'Ship to production…')}</button>`);
     if (isMine && ['done', 'stopped', 'failed', 'conflict'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
-    return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4>${agentLogoHtml(r.agent, { label, user: r.user, userColor: colorOf(r.user), size: 18, ringBg: '#17171b' })}<span>${esc(r.user)} · ${esc(label)}</span><span class="badge ${esc(r.status)}">${esc(r.status)}</span>${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}${r.parent ? renderHelperChip(r, '#17171b') : ''}<span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
+    return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4>${agentLogoHtml(r.agent, { label, user: r.user, userColor: colorOf(r.user), size: 18, ringBg: '#17171b' })}<span>${esc(r.user)} · ${esc(label)}</span><span class="badge ${esc(r.status)}">${esc(r.status)}</span>${local?.recovered ? '<span class="badge recovered" title="Brought back after the app restarted">recovered</span>' : ''}${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}${r.parent ? renderHelperChip(r, '#17171b') : ''}<span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
       <div>${esc((r.prompt || '').split('\n')[0].slice(0, 240))}</div>
       ${r.branch ? `<div class="dim small">branch ${esc(r.branch)}</div>` : ''}
       ${touched.length ? `<div class="dim small">touched: ${touched.slice(0, 12).map(esc).join(', ')}${touched.length > 12 ? '…' : ''}</div>` : ''}
@@ -1896,43 +1972,190 @@ function noteDialog({ files = [] }) {
   });
 }
 
-// ---------------------------------------------------------------- settings
-$('tbSettings').onclick = async () => {
-  S.cfg = await call('config:get');
-  const isAdmin = S.me?.role === 'admin';
-  modal(`<h3>Settings</h3>
-    <div>Signed in to <b>${esc(S.cfg.hubUrl)}</b>${S.me ? ` as <b>${esc(S.me.name)}</b> (${esc(S.me.role)})` : ''}</div>
-    <label class="chk"><input type="checkbox" id="stAuto" ${S.cfg.autosave ? 'checked' : ''}> Autosave (keeps your disk in sync with live edits)</label>
-    <h3>Agents on this laptop</h3>
-    ${S.agents.map((a) => `<div class="small agent-inline" style="margin:2px 0">${agentLogoHtml(a.id, { label: a.label, size: 15 })}<span>${a.installed ? '✔' : '✖'} ${esc(a.label)} <span class="dim">(${esc(a.command)})</span></span></div>`).join('')}
-    <p class="dim small">Sign in to each CLI once in a normal terminal (claude, codex, agy) with your own plan. Add other CLI agents below as JSON, e.g. [{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]</p>
-    <textarea id="stAgents" rows="4">${esc(JSON.stringify(S.cfg.customAgents || [], null, 1))}</textarea>
-    ${isAdmin ? '<h3>Team</h3><div class="row"><button id="stInvite">Create invite code</button><button id="stUsers">Manage people</button></div><div id="stOut"></div>' : ''}
-    <div class="row"><button class="primary" id="stSave">Save</button><button id="stFolder">Open another folder</button><button class="danger" id="stOutBtn">Sign out</button></div>`, (box, close) => {
-    box.querySelector('#stSave').onclick = async () => {
-      let custom; try { custom = JSON.parse(box.querySelector('#stAgents').value || '[]'); if (!Array.isArray(custom)) throw new Error(); } catch { return toast('Custom agents must be a JSON list', 'bad'); }
-      S.cfg = await call('config:set', { autosave: box.querySelector('#stAuto').checked, customAgents: custom });
-      S.agents = await call('agents:list'); renderSessions(); close();
-    };
-    box.querySelector('#stFolder').onclick = () => { close(); showWelcome(); };
-    box.querySelector('#stOutBtn').onclick = async () => { if (!confirm('Sign out of the hub on this laptop?')) return; S.cfg = await call('auth:signout'); close(); showSignIn(); };
-    if (isAdmin) {
-      box.querySelector('#stInvite').onclick = async () => {
-        try { const r = await call('hub:request', { type: 'admin.invite' });
-          box.querySelector('#stOut').innerHTML = `<p>Send this single-use code (valid 72 hours) to a teammate with the hub address:</p><pre>${esc(r.code)}</pre>`; } catch (e) { fail(e); }
-      };
-      box.querySelector('#stUsers').onclick = async () => {
-        const draw = (users) => { box.querySelector('#stOut').innerHTML = users.map((u) => `<div class="row small"><span style="flex:1">${esc(u.name)} · ${esc(u.role)}${u.disabled ? ' · disabled' : ''}</span>${u.name !== S.me.name ? `<button data-uid="${u.id}" data-dis="${u.disabled ? '' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>` : ''}</div>`).join(''); };
-        try { draw((await call('hub:request', { type: 'admin.users' })).users); } catch (e) { fail(e); }
-        box.querySelector('#stOut').onclick = async (ev) => {
-          const b = ev.target.closest('[data-uid]'); if (!b) return;
-          try { draw((await call('hub:request', { type: 'admin.disable', userId: b.dataset.uid, disabled: !!b.dataset.dis })).users); } catch (e) { fail(e); }
-        };
-      };
-    }
-  });
-};
+// ---------------------------------------------------------------- updates
+const fmtSize = (n) => !n ? '' : n > 1e6 ? `${(n / 1e6).toFixed(0)} MB` : `${(n / 1e3).toFixed(0)} KB`;
+function renderUpdateBadge() {
+  const u = S.update, v = S.appInfo?.version || u?.current || '';
+  const sb = $('sbVersion');
+  sb.textContent = v ? `v${v}${u?.status === 'available' || u?.status === 'ready' ? ` → v${u.latest?.version}` : ''}` : '';
+  sb.classList.toggle('has-update', ['available', 'downloading', 'ready'].includes(u?.status));
+  const tb = $('tbUpdate');
+  tb.hidden = !['ready', 'available', 'downloading'].includes(u?.status);
+  tb.textContent = u?.status === 'ready' ? `Restart to update` : u?.status === 'downloading' ? `Updating… ${Math.round((u.progress || 0) * 100)}%` : `Update to v${u?.latest?.version || ''}`;
+  tb.title = u?.status === 'ready' ? `v${u.latest?.version} is downloaded. Restart to start using it.` : 'A new version is available';
+}
+const runningAgents = () => S.localRuns.filter((r) => ['pending', 'running', 'stopping'].includes(r.status)).length;
+async function restartForUpdate() {
+  const busy = runningAgents();
+  if (busy && !confirm(`${busy} agent run${busy > 1 ? 's are' : ' is'} still working. Restarting stops ${busy > 1 ? 'them' : 'it'} (finished work stays on its branch and comes back after the restart). Restart now?`)) return;
+  try { await call('update:restart'); } catch (e) { fail(e); }
+}
+async function updateNow() {
+  try {
+    if (S.update?.status === 'ready') return restartForUpdate();
+    await call('update:download');
+    if (S.update?.status === 'ready') toast(`Version ${S.update.latest?.version} is ready. Restart when it suits you.`, 'ok', 9000);
+  } catch (e) { fail(e); }
+}
+onOptional('update:state', (u) => {
+  const was = S.update?.status;
+  S.update = u; renderUpdateBadge();
+  if (u.status === 'ready' && was !== 'ready') toast(`ZENRES Development Hub v${u.latest?.version} is downloaded. Click "Restart to update" in the title bar.`, 'ok', 10000);
+  document.querySelector('#modal .st-sec[data-sec="updates"]') && drawSettingsSection?.('updates');
+});
+$('tbUpdate').onclick = () => (S.update?.status === 'ready' ? restartForUpdate() : updateNow());
+$('sbVersion').onclick = () => openSettings('updates');
 
+// ---------------------------------------------------------------- settings
+let drawSettingsSection = null;
+async function openSettings(section = 'general') {
+  S.cfg = await call('config:get');
+  S.update = await call('update:state').catch(() => S.update);
+  const isAdmin = S.me?.role === 'admin';
+  const sections = [['general', 'General'], ['appearance', 'Appearance'], ['agents', 'Agents'], ['updates', 'Updates'], ...(isAdmin ? [['team', 'Team']] : []), ['account', 'Account']];
+  const close = modal(`<nav class="st-nav"><div class="st-title">SETTINGS</div>${sections.map(([id, label]) => `<button data-sec="${id}">${label}${id === 'updates' && ['available', 'ready'].includes(S.update?.status) ? '<span class="st-dot"></span>' : ''}</button>`).join('')}</nav><div class="st-body" id="stBody"></div>`, (box) => {
+    box.classList.add('settings');
+    const body = box.querySelector('#stBody');
+    const toggleRow = (id, title, sub, on) => `<label class="st-row"><div><b>${title}</b><span class="dim">${sub}</span></div><input type="checkbox" id="${id}" ${on ? 'checked' : ''}></label>`;
+    const save = async (patch) => { S.cfg = await call('config:set', patch); applyAppearance(S.cfg); };
+    const draw = (sec) => {
+      box.querySelectorAll('.st-nav button').forEach((b) => b.classList.toggle('on', b.dataset.sec === sec));
+      const u = S.update || {};
+      const html = {
+        general: `<h3>General</h3>
+          ${toggleRow('stAuto', 'Autosave', 'Keeps your disk in sync with live edits.', S.cfg.autosave)}
+          ${toggleRow('stReopen', 'Reopen last project on start', 'Skip the welcome screen and open the most recent folder.', localStorage.getItem('autoOpenLast') !== '0')}
+          ${toggleRow('stNotify', 'Desktop notifications', 'Deploy results and approvals that need you.', localStorage.getItem('notify') !== '0')}
+          <div class="st-row"><div><b>Project</b><span class="dim">${esc(S.info?.root || 'No folder open')}</span></div><button id="stFolder">Open another folder</button></div>
+          <h3>Keyboard</h3>
+          <div class="kbd-grid" style="margin:0"><span><kbd>Ctrl P</kbd> Go to file</span><span><kbd>Ctrl ⇧ P</kbd> Commands</span><span><kbd>Ctrl S</kbd> Save</span><span><kbd>Ctrl J</kbd> Terminal</span><span><kbd>Ctrl B</kbd> Sidebar</span><span><kbd>Ctrl Alt B</kbd> Team panel</span><span><kbd>Ctrl M</kbd> Team map</span><span><kbd>Alt 1–5</kbd> Team tabs</span><span><kbd>Ctrl W</kbd> Close tab</span></div>`,
+        appearance: `<h3>Appearance</h3>
+          <div class="st-row"><div><b>Surfaces</b><span class="dim">Liquid glass blurs the aurora behind each panel. Solid is lighter on older graphics cards.</span></div>
+            <select id="stSurface"><option value="glass" ${S.cfg.surface !== 'solid' ? 'selected' : ''}>Liquid glass</option><option value="solid" ${S.cfg.surface === 'solid' ? 'selected' : ''}>Solid</option></select></div>
+          ${toggleRow('stCalm', 'Reduce motion', 'Turns off the aurora drift, boot animation and transitions.', S.cfg.reduceMotion)}
+          ${toggleRow('stSide', 'Show sidebar', 'Explorer, search and source control (Ctrl+B).', !document.body.classList.contains('no-sidebar'))}
+          ${toggleRow('stTeam', 'Show team panel', 'Live now, session, deploys, agents, approvals (Ctrl+Alt+B).', !document.body.classList.contains('no-team'))}`,
+        agents: `<h3>Agents on this laptop</h3>
+          ${S.agents.map((a) => `<div class="agent-row">${agentLogoHtml(a.id, { label: a.label, size: 18 })}<span>${esc(a.label)} <span class="dim small">${esc(a.command)}</span></span>${a.installed ? '<span class="ok">Installed</span>' : '<span class="no">Not found</span>'}</div>`).join('')}
+          <p class="dim small">Sign in to each CLI once in a normal terminal (claude, codex, agy) with your own plan. Add other CLI agents as JSON, e.g. [{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]</p>
+          <textarea id="stAgents" rows="5" style="font-family:var(--mono);font-size:12px">${esc(JSON.stringify(S.cfg.customAgents || [], null, 1))}</textarea>
+          <div class="st-actions"><button class="primary" id="stAgentsSave">Save agents</button></div>`,
+        updates: `<h3>Updates</h3>
+          <div class="upd-hero is-${esc(u.status || 'idle')}">${'<svg class="mark" viewBox="-2 -2 104 104" width="46" height="46" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="#9BBDF1"/></svg>'}
+            <div style="flex:1;min-width:0"><div class="upd-ver">v${esc(S.appInfo?.version || u.current || '?')}</div>
+            <div class="upd-state">${{
+              idle: 'Not checked yet.', checking: 'Checking the hub for a new version…',
+              current: `You're on the latest version.${u.checkedAt ? ` Checked ${ago(u.checkedAt)}.` : ''}`,
+              available: `Version ${esc(u.latest?.version)} is available${u.latest?.size ? ` (${fmtSize(u.latest.size)})` : ''}.`,
+              downloading: `Downloading version ${esc(u.latest?.version)}…`,
+              ready: `Version ${esc(u.latest?.version)} is installed. Restart to start using it.`,
+              error: `Couldn't update: ${esc(u.error || 'unknown error')}`,
+            }[u.status || 'idle']}</div></div></div>
+          ${u.status === 'downloading' ? `<div class="upd-progress"><i style="width:${Math.round((u.progress || 0) * 100)}%"></i></div>` : ''}
+          ${u.latest?.notes && ['available', 'ready'].includes(u.status) ? `<div class="upd-notes">${esc(u.latest.notes)}</div>` : ''}
+          <div class="st-actions">
+            ${u.status === 'ready' ? '<button class="primary" id="stRestart">Restart to update</button>'
+              : u.status === 'available' ? `<button class="primary" id="stUpdate" ${u.canInstall === false ? 'disabled' : ''}>Update now</button>`
+              : `<button class="primary" id="stCheck" ${u.status === 'checking' || u.status === 'downloading' ? 'disabled' : ''}>Check for updates</button>`}
+          </div>
+          ${u.canInstall === false ? '<p class="dim small">This copy runs from source, so it can check for updates but not install them. Install the AppImage to update in one click.</p>' : ''}
+          ${toggleRow('stAutoUpd', 'Install updates automatically', 'Checks every few hours and downloads new versions in the background. You choose when to restart; running agents are never interrupted.', S.cfg.autoUpdate !== false)}`,
+        team: `<h3>Team</h3><div class="st-actions"><button id="stInvite">Create invite code</button><button id="stUsers">Manage people</button></div><div id="stOut"></div>`,
+        account: `<h3>Account</h3>
+          <div class="st-row"><div><b>${esc(S.me?.name || S.cfg.name || 'Not signed in')}</b><span class="dim">${esc(S.me?.role || '')} on ${esc(S.cfg.hubUrl || 'no hub')}</span></div><span class="conn ${S.conn === 'connected' ? 'on' : ''}">${esc(S.conn || 'offline')}</span></div>
+          <div class="st-actions"><button class="danger" id="stOutBtn">Sign out</button></div>`,
+      }[sec];
+      body.innerHTML = `<div class="st-sec" data-sec="${sec}">${html}</div>`;
+      const on = (id, ev, fn) => { const n = body.querySelector('#' + id); if (n) n[ev] = fn; };
+      on('stAuto', 'onchange', (e) => save({ autosave: e.target.checked }));
+      on('stReopen', 'onchange', (e) => localStorage.setItem('autoOpenLast', e.target.checked ? '1' : '0'));
+      on('stNotify', 'onchange', (e) => localStorage.setItem('notify', e.target.checked ? '1' : '0'));
+      on('stFolder', 'onclick', () => { close(); showWelcome(); });
+      on('stSurface', 'onchange', (e) => save({ surface: e.target.value }));
+      on('stCalm', 'onchange', (e) => save({ reduceMotion: e.target.checked }));
+      on('stSide', 'onchange', (e) => setPanel('sidebar', e.target.checked));
+      on('stTeam', 'onchange', (e) => setPanel('team', e.target.checked));
+      on('stAgentsSave', 'onclick', async () => {
+        let custom; try { custom = JSON.parse(body.querySelector('#stAgents').value || '[]'); if (!Array.isArray(custom)) throw new Error(); } catch { return toast('Custom agents must be a JSON list', 'bad'); }
+        await save({ customAgents: custom });
+        S.agents = await call('agents:list'); renderAgentPicker(); renderSessions(); toast('Agents saved', 'ok', 1800); draw('agents');
+      });
+      on('stCheck', 'onclick', async () => { try { await call('update:check'); } catch (e) { /* shown in the panel */ } S.update = await call('update:state'); draw('updates'); renderUpdateBadge(); });
+      on('stUpdate', 'onclick', () => updateNow());
+      on('stRestart', 'onclick', () => restartForUpdate());
+      on('stAutoUpd', 'onchange', (e) => save({ autoUpdate: e.target.checked }));
+      on('stOutBtn', 'onclick', async () => { if (!confirm('Sign out of the hub on this laptop?')) return; S.cfg = await call('auth:signout'); close(); showSignIn(); });
+      on('stInvite', 'onclick', async () => {
+        try { const r = await call('hub:request', { type: 'admin.invite' });
+          body.querySelector('#stOut').innerHTML = `<p>Send this single-use code (valid 72 hours) to a teammate with the hub address:</p><pre>${esc(r.code)}</pre>`; } catch (e) { fail(e); }
+      });
+      on('stUsers', 'onclick', async () => {
+        const out = body.querySelector('#stOut');
+        const drawUsers = (users) => { out.innerHTML = users.map((u) => `<div class="agent-row"><span style="flex:1">${esc(u.name)} <span class="dim small">${esc(u.role)}${u.disabled ? ' · disabled' : ''}</span></span>${u.name !== S.me.name ? `<button data-uid="${u.id}" data-dis="${u.disabled ? '' : '1'}">${u.disabled ? 'Enable' : 'Disable'}</button>` : ''}</div>`).join(''); };
+        try { drawUsers((await call('hub:request', { type: 'admin.users' })).users); } catch (e) { fail(e); }
+        out.onclick = async (ev) => {
+          const b = ev.target.closest('[data-uid]'); if (!b) return;
+          try { drawUsers((await call('hub:request', { type: 'admin.disable', userId: b.dataset.uid, disabled: !!b.dataset.dis })).users); } catch (e) { fail(e); }
+        };
+      });
+    };
+    drawSettingsSection = (sec) => { if (body.isConnected) draw(sec); };
+    box.querySelectorAll('.st-nav button').forEach((b) => b.onclick = () => draw(b.dataset.sec));
+    draw(sections.some(([id]) => id === section) ? section : 'general');
+  });
+  return close;
+}
+$('tbSettings').onclick = () => openSettings();
+
+// ---------------------------------------------------------------- command palette (Ctrl+Shift+P)
+async function commandPalette() {
+  const cmds = [
+    ['Go to file…', 'Ctrl P', () => quickOpen()],
+    ['Settings', 'Ctrl ,', () => openSettings()],
+    ['Check for updates', '', () => openSettings('updates').then(() => call('update:check').catch(() => {}))],
+    ['Team map', 'Ctrl M', () => activate(null)],
+    ['Toggle terminal', 'Ctrl J', () => $('bottom').classList.toggle('min')],
+    ['Toggle sidebar', 'Ctrl B', () => togglePanel('sidebar')],
+    ['Toggle team panel', 'Ctrl Alt B', () => togglePanel('team')],
+    ['Explorer', 'Ctrl ⇧ E', () => showView('files')],
+    ['Search in files', 'Ctrl ⇧ F', () => showView('search')],
+    ['Source control', 'Ctrl ⇧ G', () => showView('git')],
+    ['Run an agent', '', () => { setPanel('team', true); selectTeamTab('session'); $('prompt').focus(); }],
+    ['Agents', 'Alt 3', () => { setPanel('team', true); selectTeamTab('runs'); }],
+    ['Approvals', 'Alt 4', () => { setPanel('team', true); selectTeamTab('approvals'); }],
+    ['Deploys', 'Alt 2', () => { setPanel('team', true); selectTeamTab('deploys'); }],
+    ['Pull latest dev', '', () => $('repoPullBtn').disabled ? toast('Nothing to pull right now', '', 2500) : $('repoPullBtn').click()],
+    ['Open another folder…', '', () => showWelcome()],
+    ['Switch to solid surfaces', '', () => call('config:set', { surface: S.cfg?.surface === 'solid' ? 'glass' : 'solid' }).then((c) => { S.cfg = c; applyAppearance(c); })],
+    ['Reload window', '', () => location.reload()],
+  ];
+  let sel = 0;
+  const close = modal('<input id="cpIn" placeholder="Type a command or a file name"><div id="cpList"></div>', (box) => {
+    box.classList.add('palette');
+    const i = box.querySelector('#cpIn'), list = box.querySelector('#cpList');
+    const fuzzy = (txt, q) => { let k = 0; for (const ch of txt.toLowerCase()) if (ch === q[k]) k++; return k === q.length; };
+    const match = () => { const q = i.value.toLowerCase().trim(); return cmds.filter(([n]) => fuzzy(n, q)).slice(0, 14); };
+    const draw = () => {
+      const m = match(); sel = Math.max(0, Math.min(sel, m.length - 1));
+      list.innerHTML = m.length ? m.map(([n, k], j) => `<div class="qo cp-item ${j === sel ? 'sel' : ''}" data-j="${j}"><span class="cp-ic">›</span>${esc(n)}${k ? `<span class="cp-kind"><kbd>${esc(k)}</kbd></span>` : ''}</div>`).join('')
+        : `<div class="cp-empty">No command matches. Press Enter to search files for "${esc(i.value)}".</div>`;
+      return m;
+    };
+    const runCmd = (m) => { close(); try { m[2](); } catch (e) { fail(e); } };
+    i.oninput = () => { sel = 0; draw(); };
+    i.onkeydown = (e) => {
+      const m = match();
+      if (e.key === 'ArrowDown') { sel = Math.min(sel + 1, m.length - 1); e.preventDefault(); }
+      if (e.key === 'ArrowUp') { sel = Math.max(sel - 1, 0); e.preventDefault(); }
+      if (e.key === 'Enter') { if (m[sel]) runCmd(m[sel]); else { close(); quickOpen(); } return; }
+      if (e.key === 'Escape') { close(); return; }
+      draw();
+    };
+    list.onclick = (e) => { const j = e.target.closest('[data-j]')?.dataset.j; if (j != null) runCmd(match()[+j]); };
+    draw(); i.focus();
+  });
+}
+$('tbCmd').onclick = () => commandPalette();
 // ---------------------------------------------------------------- live timers (1 s tick without DOM teardown)
 setInterval(() => {
   const now = Date.now();

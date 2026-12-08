@@ -442,6 +442,20 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       if (req.method === 'HEAD') return res.end();
       return fs.createReadStream(file).pipe(res);
     }
+    // The desktop app asks which version is published, then downloads it through a short signed link.
+    // deploy.sh --appimage writes ZENRES-Development-Hub.json ({version, sha256, size}) next to the file.
+    if (req.method === 'GET' && u.pathname === '/api/app/latest') {
+      const user = userForToken(db, (req.headers.authorization || '').replace(/^Bearer /, ''));
+      if (!user) return reply(401, { error: 'sign in first' });
+      if (!downloads || !downloadSecret) return reply(503, { error: 'App updates are not set up on this hub' });
+      const file = 'ZENRES-Development-Hub.AppImage';
+      const manifest = json(fs.existsSync(path.join(downloads, 'ZENRES-Development-Hub.json')) ? fs.readFileSync(path.join(downloads, 'ZENRES-Development-Hub.json'), 'utf8') : '', null);
+      if (!manifest?.version || !fs.existsSync(path.join(downloads, file))) return reply(404, { error: 'No app has been published yet' });
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const sig = crypto.createHmac('sha256', downloadSecret).update(`${file}:${exp}`).digest('hex');
+      return reply(200, { version: String(manifest.version), sha256: manifest.sha256 || null, size: manifest.size || fs.statSync(path.join(downloads, file)).size,
+        notes: String(manifest.notes || '').slice(0, 4000), published: manifest.published || null, url: `/download/${file}?exp=${exp}&sig=${sig}` });
+    }
     if (req.method === 'POST' && req.url === '/api/join') {
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 10000) req.destroy(); });

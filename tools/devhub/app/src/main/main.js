@@ -25,6 +25,7 @@ const { HubClient, join } = require('./hub');
 const { Workspace, Terminal } = require('./workspace');
 const { Engine } = require('./engine');
 const { listAgents } = require('./agents');
+const { Updater } = require('./updater');
 
 // Separate profiles let two teammates run side by side on one machine (used by the e2e test).
 if (process.env.TEAMIDE_USERDATA) app.setPath('userData', process.env.TEAMIDE_USERDATA);
@@ -51,6 +52,7 @@ function acceptPullReply(event, answer) {
 ipcMain.handle('repo.canPull', acceptPullReply); // Renderer protocol, also used by older builds.
 ipcMain.handle('repo.canPull:reply', acceptPullReply);
 const engine = new Engine({ hub, getWorkspace: () => ws, getConfig: () => config.load(), canPull: askRendererCanPull });
+const updater = new Updater({ app, getConfig: () => config.load() });
 const toUI = (ch, data) => win && !win.isDestroyed() && win.webContents.send(ch, data);
 
 hub.on('message', (m) => toUI('hub:msg', m));
@@ -59,10 +61,11 @@ engine.on('changed', (runs) => toUI('runs:changed', runs));
 engine.on('file', (f) => toUI('run:file', f));
 engine.on('repo.local', (status) => toUI('repo.local', status));
 engine.on('repo.pulled', (detail) => toUI('repo.pulled', detail));
+updater.on('state', (s) => toUI('update:state', s));
 
 function createWindow() {
   win = new BrowserWindow({
-    width: 1500, height: 920, minWidth: 900, minHeight: 600, backgroundColor: '#0c0c0e', title: 'ZENRES Development Hub', icon: path.join(__dirname, 'icon.png'),
+    width: 1500, height: 920, minWidth: 900, minHeight: 600, backgroundColor: '#07080c', title: 'ZENRES Development Hub', icon: path.join(__dirname, 'icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
   Menu.setApplicationMenu(null);
@@ -94,6 +97,9 @@ const handlers = {
   'config:set': (p) => config.publicView(config.save({
     ...(p.autosave != null && { autosave: !!p.autosave }),
     ...(Array.isArray(p.customAgents) && { customAgents: p.customAgents }),
+    ...(p.autoUpdate != null && { autoUpdate: !!p.autoUpdate }),
+    ...(['glass', 'solid'].includes(p.surface) && { surface: p.surface }),
+    ...(p.reduceMotion != null && { reduceMotion: !!p.reduceMotion }),
   })),
   'auth:join': async ({ hubUrl, code, name }) => {
     const url = normalizeUrl(hubUrl);
@@ -156,6 +162,12 @@ const handlers = {
   'run:merge': (id) => engine.merge(id),
   'run:discard': (id) => engine.discard(id),
   'run:context': async () => engine.buildContext(null),
+
+  'app:info': () => ({ version: app.getVersion(), appImage: !!process.env.APPIMAGE, electron: process.versions.electron }),
+  'update:state': () => updater.view(),
+  'update:check': () => updater.check(),
+  'update:download': () => updater.download(),
+  'update:restart': () => updater.restart(),
 };
 for (const [ch, fn] of Object.entries(handlers)) {
   ipcMain.handle(ch, async (_e, arg) => {
@@ -175,6 +187,7 @@ function normalizeUrl(u) {
 
 app.whenReady().then(() => {
   createWindow();
+  updater.start();
   // CLI: teamide /path/to/repo
   const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-') && fs.existsSync(a));
   if (arg) win.webContents.once('did-finish-load', () => openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {}));

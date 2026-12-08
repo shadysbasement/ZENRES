@@ -26,7 +26,12 @@ class Engine extends EventEmitter {
   }
 
   _onHub(m) {
-    if (m.type === 'approval.result') { this.approvalWaiters.get(m.approvalId)?.(m.status === 'approved'); this.approvalWaiters.delete(m.approvalId); }
+    if (m.type === 'approval.result') {
+      const waiter = this.approvalWaiters.get(m.approvalId);
+      if (waiter) { waiter(m.status === 'approved'); this.approvalWaiters.delete(m.approvalId); }
+      else this._lateApproval(m);
+    }
+    if (m.type === 'state') this.recover().catch((e) => console.error('run recovery failed:', e));
     if (m.type === 'run.stop') this.stop(m.runId, m.by);
     if (m.type === 'agent.message') this._deliverMessage(m);
     if (m.type === 'state') for (const message of [...(m.messages || [])].reverse()) this._deliverMessage(message);
@@ -86,7 +91,127 @@ class Engine extends EventEmitter {
     });
   }
   repoPullNow() { return this.repoStatus(); }
-  _status(r, status, extra = {}) { r.status = status; this.hub.send({ type: 'run.status', runId: r.id, status, turns: r.turns, ...extra }); this.emit('changed', this.list()); }
+  // Runs are saved to <DATA>/runs/<id>/run.json so a crash, power cut or restart never strands
+  // finished work: on the next start the run comes back with its Review / Ship buttons.
+  _save(r) {
+    const keep = ['id', 'sid', 'agent', 'agentLabel', 'prompt', 'parent', 'branch', 'worktree', 'status', 'base', 'started',
+      'turns', 'helpers', 'changed', 'diffstat', 'exitCode', 'sessionId', 'approvalId', 'root', 'summary'];
+    const data = Object.fromEntries(keep.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
+    data.touched = [...(r.touched || [])];
+    try {
+      const file = path.join(r.dir, 'run.json');
+      fs.writeFileSync(file + '.tmp', JSON.stringify(data, null, 2));
+      fs.renameSync(file + '.tmp', file);
+    } catch {}
+  }
+
+  // Bring back this person's runs from before the app last quit (or crashed) in this repository.
+  async recover() {
+    const ws = this.getWorkspace(); const me = this.hub.state?.you?.name;
+    if (!ws || !me || this.recovering || this.recoveredRoot === ws.root) return this.recovering;
+    this.recovering = (async () => {
+      if (!(await ws.isRepo())) return;
+      let ids = [];
+      try { ids = fs.readdirSync(path.join(DATA, 'runs')).filter((id) => /^[a-f0-9]{8}$/.test(id) && !this.runs.has(id)); } catch {}
+      const refs = await git(ws.root, ['for-each-ref', '--format=%(refname:short)', 'refs/heads/teamide/'], { allowFail: true });
+      const branches = new Set(typeof refs === 'string' ? refs.split('\n').filter(Boolean) : []);
+      const hubRuns = new Map((this.hub.state?.runs || []).map((x) => [x.id, x]));
+      let found = 0;
+      for (const id of ids) {
+        try { if (await this._recoverOne(ws, me, id, hubRuns.get(id), branches)) found++; }
+        catch (e) { console.error(`could not recover run ${id}:`, e.message); }
+      }
+      this.recoveredRoot = ws.root;
+      if (found) this.emit('changed', this.list());
+    })();
+    try { await this.recovering; } finally { this.recovering = null; }
+  }
+
+  async _recoverOne(ws, me, id, hubRun, branches) {
+    const dir = path.join(DATA, 'runs', id);
+    let saved = null;
+    try { saved = JSON.parse(fs.readFileSync(path.join(dir, 'run.json'), 'utf8')); } catch {}
+    if (saved?.root && saved.root !== ws.root) return false; // a run in another repository
+    if (hubRun && hubRun.user !== me) return false;
+    const prefix = `teamide/${me}/`.toLowerCase().replace(/[^a-z0-9/._-]/g, '-');
+    const branch = [saved?.branch, hubRun?.branch, [...branches].find((b) => b.startsWith(prefix) && b.endsWith(`-${id}`))]
+      .find((b) => b && branches.has(b));
+    if (!branch) return false; // already shipped or discarded: its branch is gone
+    const before = saved?.status || hubRun?.status;
+    if (['merged', 'discarded'].includes(before)) return false;
+    const worktree = saved?.worktree || path.join(DATA, 'worktrees', `${ws.name}-${id}`);
+    let base = saved?.base;
+    if (!base) {
+      const mb = await git(ws.root, ['merge-base', branch, `origin/${this._sharedBranch()}`], { allowFail: true });
+      base = typeof mb === 'string' ? mb.trim() : null;
+    }
+    if (!base) return false;
+    const agentId = saved?.agent || hubRun?.agent || branch.split('/').pop().replace(/-[a-f0-9]{8}$/, '');
+    let agentLabel = saved?.agentLabel || agentId;
+    try { agentLabel = resolveAgent(agentId, this.getConfig().customAgents).label; } catch {}
+    const firstSubject = await git(ws.root, ['log', '--reverse', '--format=%s', `${base}..${branch}`], { allowFail: true });
+    const prompt = saved?.prompt || hubRun?.prompt || (typeof firstSubject === 'string' ? firstSubject.split('\n')[0] : '') || `Run ${id}`;
+    // Keep whatever the agent wrote but had not committed when the app went down.
+    let rescued = false;
+    if (fs.existsSync(worktree)) {
+      const at = await git(worktree, ['branch', '--show-current'], { allowFail: true });
+      if (typeof at === 'string' && at.trim() === branch) {
+        await this._queue(ws, async () => {
+          await git(worktree, ['add', '-A'], { allowFail: true });
+          const staged = await git(worktree, ['diff', '--cached', '--name-only'], { allowFail: true });
+          if (typeof staged === 'string' && staged.trim()) {
+            await git(worktree, ['commit', '-q', '-m', `ZENRES Development Hub ${agentLabel}: ${prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${id} (recovered after a restart)`]);
+            rescued = true;
+          }
+        });
+      }
+    }
+    // Nothing to bring back when the branch is already part of the shared branch (shipped, or no commits).
+    const contained = await git(ws.root, ['merge-base', '--is-ancestor', branch, `origin/${this._sharedBranch()}`], { allowFail: true });
+    if (typeof contained === 'string') return false;
+    const names = await git(ws.root, ['diff', '--name-only', `${base}..${branch}`], { allowFail: true });
+    const changed = typeof names === 'string' ? names.split('\n').filter(Boolean) : [];
+    const shortstat = await git(ws.root, ['diff', '--shortstat', `${base}..${branch}`], { allowFail: true });
+    const diffstat = changed.length && typeof shortstat === 'string' ? shortstat.trim() : 'no changes';
+    let status = before;
+    if (!status || ['pending', 'running', 'stopping'].includes(status)) status = changed.length ? 'done' : 'stopped';
+    if (status === 'awaiting-merge' && !(this.hub.state?.approvals || []).some((a) => a.id === saved?.approvalId)) status = 'done';
+    const log = [];
+    try {
+      for (const line of fs.readFileSync(path.join(dir, 'output.log'), 'utf8').split('\n').slice(-400)) {
+        const m = line.match(/^\[(\w+)\] (.*)$/);
+        if (m) log.push({ kind: m[1], text: m[2] });
+        else if (log.length && line) log.at(-1).text += '\n' + line;
+      }
+    } catch {}
+    const last = [...log].reverse().find((l) => l.kind === 'result' || l.kind === 'text');
+    log.push({ kind: 'meta', text: `Recovered after the app restarted${rescued ? ' (uncommitted work was saved to the branch)' : ''}. ${changed.length ? 'Review the changes, then ship.' : 'No changes to ship.'}` });
+    const r = { id, sid: saved?.sid || hubRun?.session_id || this.hub.state?.sessions?.[0]?.id, agent: agentId, agentLabel, prompt,
+      parent: saved?.parent || hubRun?.parent || null, branch, worktree, dir, status, log, base, root: ws.root,
+      touched: new Set(saved?.touched?.length ? saved.touched : changed), started: saved?.started || hubRun?.started || Date.now(),
+      turns: saved?.turns || hubRun?.turns || 1, helpers: saved?.helpers || 0, changed, diffstat, sessionId: saved?.sessionId,
+      approvalId: status === 'awaiting-merge' ? saved?.approvalId : undefined, recovered: true };
+    this.runs.set(id, r);
+    if (!hubRun && r.sid) {
+      await this.hub.request({ type: 'run.start', sid: r.sid, runId: id, agent: agentId, prompt, branch, parent: r.parent, status }).catch(() => {});
+    }
+    if (!hubRun || hubRun.status !== status || rescued) this._status(r, status, { summary: last?.text.slice(0, 500) || `Recovered: ${diffstat}`, diffstat, branch });
+    else this._save(r);
+    return true;
+  }
+
+  // A teammate answered a ship request that was made before the app restarted.
+  _lateApproval(m) {
+    if (m.kind !== 'merge') return;
+    const r = [...this.runs.values()].find((x) => x.approvalId === m.approvalId);
+    if (!r || r.status !== 'awaiting-merge') return;
+    r.approvalId = undefined;
+    if (m.status !== 'approved') { this._status(r, 'done', { summary: 'Merge was denied' }); return; }
+    this._out(r, [{ kind: 'meta', text: `Approved by ${m.by || 'a teammate'}: shipping now` }]);
+    this.merge(r.id, { approved: true }).catch((e) => this._out(r, [{ kind: 'error', text: e.message }]));
+  }
+
+  _status(r, status, extra = {}) { r.status = status; if (extra.summary) r.summary = extra.summary; this._save(r); this.hub.send({ type: 'run.status', runId: r.id, status, turns: r.turns, ...extra }); this.emit('changed', this.list()); }
   _out(r, lines) {
     if (!lines.length) return;
     r.log.push(...lines);
@@ -277,6 +402,8 @@ class Engine extends EventEmitter {
 
   async _approval(sid, runId, kind, detail) {
     const { approvalId } = await this.hub.request({ type: 'approval.request', sid, runId, kind, detail });
+    const r = this.runs.get(runId);
+    if (r && kind === 'merge') { r.approvalId = approvalId; this._save(r); }
     return new Promise((resolve) => this.approvalWaiters.set(approvalId, resolve));
   }
 
@@ -355,8 +482,9 @@ class Engine extends EventEmitter {
     const branch = `teamide/${me}/${agentId}-${id}`.toLowerCase().replace(/[^a-z0-9/._-]/g, '-');
     const dir = path.join(DATA, 'runs', id); fs.mkdirSync(dir, { recursive: true });
     const worktree = path.join(DATA, 'worktrees', `${ws.name}-${id}`);
-    const r = { id, sid, agent: agentId, agentLabel: agent.label, prompt, parent, branch, worktree, dir, status: 'pending', log: [], base: null, touched: new Set(), started: Date.now(), turns: 0, helpers: 0 };
+    const r = { id, sid, agent: agentId, agentLabel: agent.label, prompt, parent, branch, worktree, dir, root: ws.root, status: 'pending', log: [], base: null, touched: new Set(), started: Date.now(), turns: 0, helpers: 0 };
     this.runs.set(id, r);
+    this._save(r);
     await this.hub.request({ type: 'run.start', sid, runId: id, agent: agentId, prompt, branch, parent, status: 'pending' });
     this.emit('changed', this.list());
 
@@ -373,6 +501,7 @@ class Engine extends EventEmitter {
         const localHead = typeof remote === 'string' ? remote : await git(ws.root, ['rev-parse', 'HEAD'], { allowFail: true });
         if (typeof localHead !== 'string') throw new Error(`origin/${this._sharedBranch()} is unavailable and this repository has no commits yet`);
         r.base = localHead.trim();
+        this._save(r);
         if (typeof fetched !== 'string' || typeof remote !== 'string') this._out(r, [{ kind: 'meta', text: `origin/${this._sharedBranch()} unavailable; starting from local HEAD` }]);
         await git(ws.root, ['worktree', 'add', '-q', '-b', branch, worktree, r.base]);
       });
@@ -527,16 +656,17 @@ class Engine extends EventEmitter {
   }
 
   // Merge on a disposable worktree at origin/dev; only the resulting merge commit is pushed.
-  async merge(runId) {
+  async merge(runId, { approved = false } = {}) {
     const r = this.runs.get(runId); if (!r) throw new Error('Unknown run');
-    if (!['done', 'stopped', 'conflict'].includes(r.status)) throw new Error('The run has not finished');
+    if (!['done', 'stopped', 'conflict', ...(approved ? ['awaiting-merge'] : [])].includes(r.status)) throw new Error('The run has not finished');
     if (!r.changed?.length) throw new Error('This run changed nothing');
     const ws = this.getWorkspace();
     const session = this.hub.state?.sessions.find((s) => s.id === r.sid);
-    if (session?.policy.approveMerge) {
+    if (session?.policy.approveMerge && !approved) {
       this._out(r, [{ kind: 'meta', text: 'Waiting for a teammate to approve the merge…' }]);
       this._status(r, 'awaiting-merge', { diffstat: r.diffstat });
       const ok = await this._approval(r.sid, r.id, 'merge', `Merge ${r.branch} (${r.diffstat}): ${r.changed.slice(0, 30).join(', ')}`);
+      r.approvalId = undefined;
       if (!ok) { this._status(r, 'done', { summary: 'Merge was denied' }); return false; }
     }
     return this._queue(ws, async () => {

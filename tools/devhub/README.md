@@ -34,6 +34,8 @@ server shares what everyone is doing, so the agents and the people work as one t
 | Handoffs | A note addressed to a teammate, with "Start an agent on this". |
 | Approvals | Per-session rules: approve before an agent starts, approve before shipping to `dev` and production (on by default), no self-approval. |
 | Sandbox | Agents run in bubblewrap: the system is read-only and only the run's worktree (plus the agent's own login folder) is writable. Codex uses its own sandbox (`-s workspace-write`). |
+| Crash-safe runs | Each run is saved to `~/.local/share/teamide/runs/<id>/run.json`. If the app quits, crashes or the PC loses power, finished runs come back on the next start (marked **recovered**) with **Review changes** and **Ship**; anything the agent wrote but never committed is committed to its branch first. A ship request that a teammate approves while you were offline still ships. |
+| Self-update | Settings → **Updates** checks the hub for a newer app and installs it in one click; with **Install updates automatically** on (default) it downloads in the background and a **Restart to update** button appears in the title bar. |
 | IDE basics | Monaco editor with language services, explorer, quick open (Ctrl+P), search, git (stage, commit, branch, pull, push, diff, history), command terminal. |
 
 ## Set up the hub on Vultr (admin, once)
@@ -56,7 +58,8 @@ Publish the app for teammates to download from the hub:
 ./deploy/deploy.sh deploy@YOUR_SERVER_IP --appimage
 ```
 
-Later updates: run `deploy.sh` again.
+Later updates: bump `version` in `app/package.json`, rebuild, and run `deploy.sh ... --appimage` again. It also publishes
+`ZENRES-Development-Hub.json` (version and SHA-256), which running apps read through `GET /api/app/latest` to update themselves.
 
 ## Join as a teammate
 
@@ -75,7 +78,8 @@ Later updates: run `deploy.sh` again.
 - **Run an agent:** Session tab → pick Claude Code, Codex or Antigravity → write the prompt → Run. Every run starts from freshly fetched `origin/dev`.
   When it finishes: Agents tab → **Review changes** → **Request approval to ship…** (or **Ship to production…**). Every approved run pushes directly to `origin/dev`, runs CI checks, deploys to production (`www.zenres.in`, `app.zenres.in`), and updates the live branch. Use **Discard** to drop a run, or **Retry ship…** after resolving conflicts.
 - **Watch deploys:** Open the **Deploys** tab (or the live deploy bar) to follow the 3-step pipeline (`Checks → Deploy → Promote`) with links to the Actions run and live URLs, plus OS notifications on failure and production success.
-- **Session rules** (⛨): approvals, self-approval, sandbox, shell commands.
+- **Shortcuts:** Ctrl+Shift+P command palette, Ctrl+P go to file, Ctrl+, settings, Ctrl+B sidebar, Ctrl+Alt+B team panel, Ctrl+J terminal, Alt+1–5 team tabs.
+- **Session rules** (shield icon): approvals, self-approval, sandbox, shell commands.
 - **Other CLI agents:** Settings → JSON such as `[{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]`.
 - **Deploy webhook secret (server):** Set `TEAMIDE_DEPLOY_SECRET` in `/etc/teamide/hub.env` on the hub server and matching `DEVHUB_DEPLOY_SECRET` in GitHub Actions secrets so `POST /api/deploy` accepts signed updates.
 - **Admin from the server:** `sudo -u teamide TEAMIDE_DB=/var/lib/teamide/hub.db node /opt/teamide-hub/src/cli.js <invite|users|disable NAME|token NAME --revoke-old|backup FILE>`.
@@ -100,8 +104,8 @@ node test/e2e.mjs /tmp/tide-e2e                 # hub + two headless apps + stan
   sandboxing; asdf-style shims that need to write config at launch may still need their folder made writable.
 - Approvals cover **start** and **merge**. Individual tool calls are governed by each agent's own permission
   mode plus the sandbox; there is no per-command approval prompt in the team panel yet.
-- Run tracking lives in the app's memory: if the app quits or crashes mid-run, the agent is stopped, its branch
-  stays in git, and the hub may keep showing it as running.
+- If the app quits or crashes mid-run, the agent process is stopped. Its work so far is committed to its branch and
+  the run comes back as recovered on the next start, ready to review, follow up or ship.
 - The terminal runs commands without a PTY: interactive programs (vim, REPLs, prompts) do not work there.
 - The sandbox does not block network access (agents need it to reach their model) and gives agents a private `/tmp`.
 - Linux only (AppImage). Live co-editing assumes teammates are on the same branch for that file; when the shared

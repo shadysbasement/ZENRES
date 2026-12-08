@@ -30,3 +30,27 @@ test('downloads need a valid, unexpired signature', async () => {
   assert.equal((await fetch(`http://127.0.0.1:${s2.address().port}/download/App.AppImage`)).status, 403, 'no secret configured: disabled');
   s2.close();
 });
+
+test('signed-in apps can ask for the latest published version', async () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'tide-upd-'));
+  fs.mkdirSync(path.join(tmp, 'dl'));
+  const { server, issueToken, db } = createHub({ dbFile: path.join(tmp, 'h.db'), downloads: path.join(tmp, 'dl'), downloadSecret: 's' });
+  await new Promise((r) => server.listen(0, '127.0.0.1', r));
+  const origin = `http://127.0.0.1:${server.address().port}`;
+  db.prepare("INSERT INTO users (id,name,role,created) VALUES ('u1','ana','admin',0)").run();
+  const token = issueToken('u1');
+  const latest = () => fetch(`${origin}/api/app/latest`, { headers: { authorization: `Bearer ${token}` } });
+
+  assert.equal((await fetch(`${origin}/api/app/latest`)).status, 401, 'needs a token');
+  assert.equal((await latest()).status, 404, 'nothing published yet');
+  fs.writeFileSync(path.join(tmp, 'dl', 'ZENRES-Development-Hub.AppImage'), 'v2-binary');
+  fs.writeFileSync(path.join(tmp, 'dl', 'ZENRES-Development-Hub.json'), JSON.stringify({ version: '0.5.0', sha256: 'abc', size: 9 }));
+  const res = await latest();
+  assert.equal(res.status, 200);
+  const body = await res.json();
+  assert.equal(body.version, '0.5.0');
+  const dl = await fetch(origin + body.url);
+  assert.equal(dl.status, 200, 'the returned link downloads the app');
+  assert.equal(await dl.text(), 'v2-binary');
+  server.close();
+});

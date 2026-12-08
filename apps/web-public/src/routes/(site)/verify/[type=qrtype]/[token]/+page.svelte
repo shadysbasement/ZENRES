@@ -7,6 +7,9 @@
 	const passport = $derived(data.state === 'ok' || data.state === 'revoked' ? (data.passport as PublicBatch | PublicContainer) : null);
 	const fmtDate = (d: string | null | undefined) =>
 		d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+	/** Sample passports must never read as real verification: every status badge is prefixed. */
+	const demo = $derived(data.source === 'demo');
+	const tag = (label: string) => (demo ? `Sample · ${label}` : label);
 </script>
 
 <svelte:head>
@@ -17,8 +20,14 @@
 <section class="verify container">
 	<div class="v-head" use:reveal>
 		<span class="eyebrow">Public QR passport resolver · {data.type === 'c' ? 'Container / Shipment' : 'Product / Batch'}</span>
-		{#if data.source === 'demo'}<span class="pill pill-outline">Sample passport</span>{/if}
+		{#if demo}<span class="pill pill-outline">Sample passport</span>{/if}
 	</div>
+	{#if demo}
+		<p class="demo-banner" role="note">
+			<strong>Fictional demo record.</strong> This passport, its manufacturer and every badge on it are made up to show how a passport could
+			look. Nothing here has been measured, reviewed or verified.
+		</p>
+	{/if}
 
 	{#if data.state === 'not_found'}
 		<div class="notice card" use:reveal>
@@ -48,7 +57,7 @@
 						<h1>{passport.manufacturer.name}</h1>
 						<p class="muted">{passport.manufacturer.city} · {passport.manufacturer.country}</p>
 					</div>
-					{#if passport.manufacturer.verified}<span class="pill pill-emerald"><span class="dot"></span>Verified MSME</span>{/if}
+					{#if passport.manufacturer.verified}{#if demo}<span class="pill pill-outline">Sample · not a verified business</span>{:else}<span class="pill pill-emerald"><span class="dot"></span>Verified MSME</span>{/if}{/if}
 				</div>
 
 				{#if passport.type === 'p'}
@@ -66,8 +75,8 @@
 							<div class="big num">{passport.carbon.intensity_tco2e_per_t ?? '—'}<span class="unit">tCO₂e / t</span></div>
 						</div>
 						<div class="badges">
-							<span class="pill" class:pill-emerald={passport.carbon.data_quality === 'Measured'} class:pill-cobalt={passport.carbon.data_quality !== 'Measured'}>{passport.carbon.data_quality}</span>
-							<span class="pill pill-outline">{passport.verification_tier}</span>
+							<span class="pill" class:pill-emerald={passport.carbon.data_quality === 'Measured'} class:pill-cobalt={passport.carbon.data_quality !== 'Measured'}>{tag(passport.carbon.data_quality)}</span>
+							<span class="pill pill-outline">{tag(passport.verification_tier)}</span>
 						</div>
 					</div>
 					{#if passport.container}
@@ -95,7 +104,7 @@
 									<span class="eyebrow">Authenticated partner view</span>
 									<p class="muted partner-viewer">{data.partner.viewer}{data.partner.mode === 'demo' ? ' · Demo preview' : ''}</p>
 								</div>
-								<span class="pill pill-emerald"><span class="dot"></span>Partner unlocked</span>
+								<span class="pill pill-emerald"><span class="dot"></span>{tag('Partner unlocked')}</span>
 							</div>
 
 							<div class="partner-summary">
@@ -112,7 +121,7 @@
 											<a class="p-batch" href="/verify/p/{b.token}">
 												<div class="p-batch-top">
 													<span class="mono">{b.code}</span>
-													<span class="pill" class:pill-emerald={b.data_quality === 'Measured'} class:pill-cobalt={b.data_quality !== 'Measured'}>{b.data_quality}</span>
+													<span class="pill" class:pill-emerald={b.data_quality === 'Measured'} class:pill-cobalt={b.data_quality !== 'Measured'}>{tag(b.data_quality)}</span>
 												</div>
 												<div class="p-batch-row"><span>{b.product} · CN {b.cn_code}</span><span class="mono">{b.qty} · {b.intensity_tco2e_per_t ?? '—'} tCO₂e/t</span></div>
 											</a>
@@ -146,7 +155,7 @@
 				<div class="card anchor">
 					<span class="eyebrow">Hash anchoring</span>
 					{#if passport.anchor.anchored}
-						<p class="ok"><span class="dot"></span>Anchored {fmtDate(passport.anchor.anchored_at)}</p>
+						<p class="ok"><span class="dot"></span>{tag('Anchored')} {fmtDate(passport.anchor.anchored_at)}</p>
 						<code class="hash">{passport.anchor.merkle_root}</code>
 					{:else}
 						<p>Not yet anchored.</p>
@@ -165,6 +174,16 @@
 </section>
 
 <style>
+	.demo-banner {
+		margin: 0 0 20px;
+		padding: 14px 18px;
+		border: 1px solid var(--border-strong);
+		border-radius: 12px;
+		background: var(--surface-subtle);
+		font-size: var(--fs-sm);
+		line-height: 1.5;
+		color: var(--ink-primary);
+	}
 	.verify {
 		padding-top: 128px;
 		padding-bottom: 40px;

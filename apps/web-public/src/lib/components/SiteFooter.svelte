@@ -1,6 +1,7 @@
 <script lang="ts">
 	import Brand from '$lib/components/Brand.svelte';
 	import { magnetic } from '$design/motion';
+	import { APP_URL } from '$lib/auth';
 	import { ui } from '$lib/stores/ui.svelte';
 	import { DISCLAIMERS } from '$lib/content';
 	import { LEGAL_LINKS } from '$lib/legal/policies';
@@ -9,9 +10,10 @@
 
 	const domestic = $derived(ui.mode === 'domestic');
 	const columns = $derived([
-		{ title: domestic ? 'Manufacturing OS' : 'Export OS', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/#platform'], ['ZENRES Carbon', '/#platform'], ['Batch passports', '/#traceability'], ['ZENRES Connect', '/#platform']] },
-		{ title: 'FreightLink', links: [['The network', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Carrier onboarding (preview)', '/signup?role=transporter']] },
-		{ title: 'Commercial', links: [['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
+		{ title: 'Product', links: [[domestic ? 'The dispatch lifecycle' : 'The export lifecycle', '/solutions/export-operations#lifecycle'], ['Features & availability', '/features'], ['ZENRES Business', '/solutions/export-operations#platform'], ['ZENRES Carbon', '/solutions/export-operations#platform'], ['Batch passports', '/solutions/export-operations#traceability'], ['ZENRES Connect', '/solutions/export-operations#platform'], ['FreightLink (concept)', '/freightlink'], ['Delhi → Mumbai', '/freightlink#corridors'], ['Ludhiana → Delhi', '/freightlink#corridors'], ['Carrier onboarding (preview)', '/signup?role=transporter']] },
+		{ title: 'Solutions', links: [['Critical cooling OEMs', '/solutions/critical-cooling'], ['Export operations', '/solutions/export-operations']] },
+		{ title: 'Commercial', links: [['Request a pilot', '/request-pilot?from=footer'], ['Pricing', '/pricing'], ['Plan comparison', '/pricing#compare'], ['Export Enterprise', '/pricing#importer_hub'], ['Verify a QR passport', '/verify/c/01JD8ZV001CNTR7Q4M2X9KPWBA']] },
+		{ title: 'Company', links: [['About', '/about'], ['Contact', '/contact'], ['Security', '/security'], ['Privacy', '/privacy'], ['Terms', '/terms']] },
 		{ title: 'Account', links: [['Sign in', '/login'], ['Create an account', `/signup?mode=${ui.mode}`], ['Continue with Proton', '/login?method=proton'], ['Support centre', '/support'], ['Service status', '/status']] }
 	]);
 
@@ -39,8 +41,8 @@
 			</svg></span>
 			<h2 class="cta-title">{domestic ? 'From order to dispatch.' : 'From CAD to cash.'}<br /><span class="accent">In one flow.</span></h2>
 			<div class="cta-actions on-dark">
-				<span use:magnetic><a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" data-cursor="Start">Create an account <span class="arrow">→</span></a></span>
-				<a href="/pricing" class="btn btn-outline btn-lg">Compare proposed plans</a>
+				<span use:magnetic><a href="/request-pilot?from=footer" class="btn btn-primary btn-lg" data-cursor="Pilot">Request a pilot conversation <span class="arrow">→</span></a></span>
+				<a href="{APP_URL}/dashboard" class="btn btn-outline btn-lg">Explore the sample workspace</a>
 			</div>
 		</div>
 	</section>
@@ -49,7 +51,7 @@
 		<div class="cols">
 			<div class="brandcol">
 				<Brand size={26} inverse />
-				<p>{domestic ? 'A manufacturing and dispatch platform for Indian factories — interactive Tally, 3D plant twin and QR previews today alongside our roadmap for GST dispatch and FreightLink backhaul.' : 'An export and manufacturing platform for Indian factories — interactive Tally, carbon and QR previews today alongside our staged lifecycle roadmap from CAD to cash.'}</p>
+				<p>{domestic ? 'Plant execution and manufacturing evidence software for Indian factories — built for critical cooling OEMs first, with interactive Tally, 3D plant twin and QR previews today.' : 'Export and manufacturing software for Indian factories — plant execution for critical cooling OEMs and export operations workflows, alongside interactive sample previews.'}</p>
 			</div>
 			{#each columns as col (col.title)}
 				<div class="col">
@@ -148,8 +150,8 @@
 	}
 	.cols {
 		display: grid;
-		grid-template-columns: 1.6fr repeat(4, 1fr);
-		gap: 40px;
+		grid-template-columns: 1.4fr repeat(5, 1fr);
+		gap: 32px;
 		padding-block: 72px 56px;
 	}
 	.brandcol p {
@@ -271,9 +273,9 @@
 	.legal-links { display: flex; flex-wrap: wrap; gap: 10px 20px; padding-bottom: 26px; font-size: 12px; }
 	.legal-links a { color: #b9bcc2; }
 	.legal-links a:hover { color: #fff; }
-	@media (max-width: 1024px) {
+	@media (max-width: 1100px) {
 		.cols {
-			grid-template-columns: repeat(2, 1fr);
+			grid-template-columns: repeat(3, 1fr);
 		}
 		.brandcol {
 			grid-column: 1 / -1;
@@ -282,6 +284,11 @@
 			grid-template-columns: 1fr;
 		}
 		.contact-block {
+			grid-template-columns: repeat(2, 1fr);
+		}
+	}
+	@media (max-width: 720px) {
+		.cols {
 			grid-template-columns: repeat(2, 1fr);
 		}
 	}

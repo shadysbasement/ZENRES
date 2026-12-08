@@ -448,12 +448,22 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       const user = userForToken(db, (req.headers.authorization || '').replace(/^Bearer /, ''));
       if (!user) return reply(401, { error: 'sign in first' });
       if (!downloads || !downloadSecret) return reply(503, { error: 'App updates are not set up on this hub' });
-      const file = 'ZENRES-Development-Hub.AppImage';
-      const manifest = json(fs.existsSync(path.join(downloads, 'ZENRES-Development-Hub.json')) ? fs.readFileSync(path.join(downloads, 'ZENRES-Development-Hub.json'), 'utf8') : '', null);
-      if (!manifest?.version || !fs.existsSync(path.join(downloads, file))) return reply(404, { error: 'No app has been published yet' });
+      // Channels: stable (ZENRES-Development-Hub.*) and beta (ZENRES-Development-Hub-beta.*). Beta
+      // testers get whichever of the two is newer, so they are never left behind a stable release.
+      const read = (base) => {
+        const m = json(fs.existsSync(path.join(downloads, `${base}.json`)) ? fs.readFileSync(path.join(downloads, `${base}.json`), 'utf8') : '', null);
+        return m?.version && fs.existsSync(path.join(downloads, `${base}.AppImage`)) ? { ...m, base } : null;
+      };
+      const newer = (a, b) => { const p = (v) => String(v).split(/[.-]/).map((x) => (/^\d+$/.test(x) ? +x : x)); const x = p(a), y = p(b);
+        for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return String(a).length < String(b).length; };
+      const stable = read('ZENRES-Development-Hub');
+      const beta = u.searchParams.get('channel') === 'beta' ? read('ZENRES-Development-Hub-beta') : null;
+      const manifest = beta && (!stable || newer(beta.version, stable.version)) ? beta : stable;
+      if (!manifest) return reply(404, { error: 'No app has been published yet' });
+      const file = `${manifest.base}.AppImage`;
       const exp = Math.floor(Date.now() / 1000) + 3600;
       const sig = crypto.createHmac('sha256', downloadSecret).update(`${file}:${exp}`).digest('hex');
-      return reply(200, { version: String(manifest.version), sha256: manifest.sha256 || null, size: manifest.size || fs.statSync(path.join(downloads, file)).size,
+      return reply(200, { version: String(manifest.version), channel: manifest.base.endsWith('-beta') ? 'beta' : 'stable', sha256: manifest.sha256 || null, size: manifest.size || fs.statSync(path.join(downloads, file)).size,
         notes: String(manifest.notes || '').slice(0, 4000), published: manifest.published || null, url: `/download/${file}?exp=${exp}&sig=${sig}` });
     }
     if (req.method === 'POST' && req.url === '/api/join') {

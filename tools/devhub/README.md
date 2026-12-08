@@ -36,7 +36,14 @@ server shares what everyone is doing, so the agents and the people work as one t
 | Sandbox | Agents run in bubblewrap: the system is read-only and only the run's worktree (plus the agent's own login folder) is writable. Codex uses its own sandbox (`-s workspace-write`). |
 | Crash-safe runs | Each run is saved to `~/.local/share/teamide/runs/<id>/run.json`. If the app quits, crashes or the PC loses power, finished runs come back on the next start (marked **recovered**) with **Review changes** and **Ship**; anything the agent wrote but never committed is committed to its branch first. A ship request that a teammate approves while you were offline still ships. |
 | Self-update | Settings → **Updates** checks the hub for a newer app and installs it in one click; with **Install updates automatically** on (default) it downloads in the background and a **Restart to update** button appears in the title bar. |
-| IDE basics | Monaco editor with language services, explorer, quick open (Ctrl+P), search, git (stage, commit, branch, pull, push, diff, history), command terminal. |
+| Review and ship | **Review** opens every file an agent changed in one tab: a file list with +/− counts (↑/↓ or j/k to move) next to a side-by-side diff, with **Ship to production** in its header. A shipped run's card then follows it through Checks → Deploy → Live, with links to the live site, and **Revert** pushes a commit that undoes it on `dev` (production redeploys without it). |
+| Follow mode | Click a teammate in the title bar (or **Follow** in Live now, or `@name` in Ctrl+K) and your editor follows their file and cursor until you press Esc. Breadcrumbs above the editor show who else is in the file and its team notes. |
+| Command palette | Ctrl+K searches files, commands, agent runs, people and sessions at once. Prefixes: `>` commands, `@` people, `!` agent runs, `#` sessions, `:` go to line. |
+| Design | Frameless window with its own title bar, dark / light / system themes, four accents, interface size (Ctrl +/−), glass or solid surfaces, optional see-through window for compositors with blur, resizable panels and layouts, focus mode (Ctrl+Alt+F), reduce motion. |
+| Notifications | The bell collects approvals waiting for you, deploy results, handoffs and messages; toasts can carry an action (**Review**, **Open site**). |
+| Resilience | Chat messages queue while offline and send on reconnect; an offline banner explains what still works. A crashed window reloads itself, start-up errors show a screen with **Reload** and **Open logs**, and renderer errors go to `~/.config/teamide/errors.log` (Settings → About → Open logs folder). |
+| Self-update | Settings → **Updates** checks the hub for a newer app and installs it in one click; with **Install updates automatically** on (default) it downloads in the background and a **Restart to update** button appears in the title bar. Choose the **stable** or **beta** channel, and **Go back to v…** restores the previous version. |
+| IDE basics | Monaco editor with language services, explorer with file icons and git status, image preview, search, git (stage, commit, branch, pull, push, diff, history), command terminal, drag a folder onto the window to open it. |
 
 ## Set up the hub on Vultr (admin, once)
 
@@ -76,9 +83,10 @@ Later updates: bump `version` in `app/package.json`, rebuild, and run `deploy.sh
 
 - **Stay in sync:** Check the top repository strip (`dev @ <sha> · updated ...`) for the latest shared commit and your local checkout state (`Up to date`, `Auto-pulled just now`, `Behind N, local changes`, or `On <branch>, not dev`). Clean `dev` checkouts auto-pull; click **Pull now** to sync manually.
 - **Run an agent:** Session tab → pick Claude Code, Codex or Antigravity → write the prompt → Run. Every run starts from freshly fetched `origin/dev`.
-  When it finishes: Agents tab → **Review changes** → **Request approval to ship…** (or **Ship to production…**). Every approved run pushes directly to `origin/dev`, runs CI checks, deploys to production (`www.zenres.in`, `app.zenres.in`), and updates the live branch. Use **Discard** to drop a run, or **Retry ship…** after resolving conflicts.
+  When it finishes: Agents tab → **Review** → **Ship to production** (or **Request approval to ship** when the session requires a teammate). Every approved run pushes directly to `origin/dev`, runs CI checks, deploys to production (`www.zenres.in`, `app.zenres.in`), and updates the live branch. Use **Discard** to drop a run, or **Retry ship…** after resolving conflicts.
 - **Watch deploys:** Open the **Deploys** tab (or the live deploy bar) to follow the 3-step pipeline (`Checks → Deploy → Promote`) with links to the Actions run and live URLs, plus OS notifications on failure and production success.
-- **Shortcuts:** Ctrl+Shift+P command palette, Ctrl+P go to file, Ctrl+, settings, Ctrl+B sidebar, Ctrl+Alt+B team panel, Ctrl+J terminal, Alt+1–5 team tabs.
+- **Shortcuts:** Ctrl+K search everything, Ctrl+Shift+P commands, Ctrl+P go to file, Ctrl+G go to line, Ctrl+, settings, Ctrl+/ all shortcuts, Ctrl+B sidebar, Ctrl+Alt+B team panel, Ctrl+J terminal, Ctrl+Alt+F focus mode, Alt+1–5 team tabs.
+- **Publish a release (admin):** add a `## <version>` section to `app/CHANGELOG.md` (it becomes the update notes), bump `app/package.json`, then `deploy/deploy.sh root@<host> --appimage` (add `--beta` for the beta channel).
 - **Session rules** (shield icon): approvals, self-approval, sandbox, shell commands.
 - **Other CLI agents:** Settings → JSON such as `[{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]`.
 - **Deploy webhook secret (server):** Set `TEAMIDE_DEPLOY_SECRET` in `/etc/teamide/hub.env` on the hub server and matching `DEVHUB_DEPLOY_SECRET` in GitHub Actions secrets so `POST /api/deploy` accepts signed updates.
@@ -90,11 +98,12 @@ Later updates: bump `version` in `app/package.json`, rebuild, and run `deploy.sh
 (cd hub && npm ci && npm test)                  # hub protocol test
 (cd app && npm ci && npm run build)
 node test/e2e.mjs /tmp/tide-e2e                 # hub + two headless apps + stand-in agent
+node test/visual.mjs /tmp/tide-visual           # screenshots of every main screen (--compare / --update for baselines)
 (cd app && npm start)                           # run the app from source
 (cd hub && node src/cli.js init me && node src/cli.js serve)   # local hub on 127.0.0.1:7420
 ```
 
-## Known limits (v0.1)
+## Known limits
 
 - **Real agents:** Claude Code and Antigravity (`agy`) were verified end to end through the engine and sandbox
   (`node test/real-agents.mjs /tmp/tide-real claude agy`). Codex launches correctly, but a full run has not been

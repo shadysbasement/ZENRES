@@ -1,10 +1,11 @@
 #!/usr/bin/env bash
 # Run on YOUR machine: copies the hub (and optionally the AppImage) to the server and restarts it.
-#   ./deploy/deploy.sh deploy@your-server-ip            (first time: then run setup-vps.sh on the server)
-#   ./deploy/deploy.sh deploy@your-server-ip --appimage  (also publish the app for teammates to download)
+#   ./deploy/deploy.sh root@your-server-ip              (first time: then run setup-vps.sh on the server)
+#   ./deploy/deploy.sh root@your-server-ip --appimage          (also publish the app; running apps update themselves)
+#   ./deploy/deploy.sh root@your-server-ip --appimage --beta   (publish to the beta update channel only)
 # Uses your SSH key; the remote user needs sudo.
 set -euo pipefail
-TARGET=${1:?usage: deploy.sh user@host [--appimage]}
+TARGET=${1:?usage: deploy.sh user@host [--appimage [--beta]]}
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 STAGE=$(mktemp -d)
 mkdir -p "$STAGE/teamide-hub"
@@ -21,15 +22,21 @@ ssh -t "$TARGET" 'set -e
     echo "Hub copied. Now run once on the server: sudo bash /opt/teamide-hub/deploy/setup-vps.sh <domain> <admin-name>"
   fi'
 if [ "${2:-}" = "--appimage" ]; then
+  # --beta publishes to the beta channel only (Settings → Updates → Channel: Beta).
+  NAME=ZENRES-Development-Hub; [ "${3:-}" = "--beta" ] && NAME=ZENRES-Development-Hub-beta
   APP=$(ls -t "$ROOT"/app/release/ZENRES-Development-Hub-*.AppImage | head -1)
-  VERSION=$(node -p "require('$ROOT/app/package.json').version")
   # The manifest lets running apps see the new version and update themselves (Settings → Updates).
-  printf '{"version":"%s","sha256":"%s","size":%s,"published":%s}\n' "$VERSION" "$(sha256sum "$APP" | cut -d' ' -f1)" \
-    "$(stat -c %s "$APP")" "$(date +%s)000" > "$STAGE/ZENRES-Development-Hub.json"
-  scp "$APP" "$TARGET:/tmp/ZENRES-Development-Hub.AppImage"
-  scp "$STAGE/ZENRES-Development-Hub.json" "$TARGET:/tmp/ZENRES-Development-Hub.json"
-  ssh -t "$TARGET" 'sudo install -o teamide -g teamide -m 644 /tmp/ZENRES-Development-Hub.AppImage /var/lib/teamide/downloads/ZENRES-Development-Hub.AppImage &&
-    sudo install -o teamide -g teamide -m 644 /tmp/ZENRES-Development-Hub.json /var/lib/teamide/downloads/ZENRES-Development-Hub.json &&
-    rm /tmp/ZENRES-Development-Hub.AppImage /tmp/ZENRES-Development-Hub.json && echo "App published at /download/ZENRES-Development-Hub.AppImage"'
+  # Release notes come from the newest section of app/CHANGELOG.md.
+  node -e '
+    const fs = require("fs"), [app, pkg, log, out] = process.argv.slice(1);
+    const notes = fs.existsSync(log) ? (fs.readFileSync(log, "utf8").split(/^## /m)[1] || "").split("\n").slice(1).join("\n").trim() : "";
+    const sha = require("crypto").createHash("sha256").update(fs.readFileSync(app)).digest("hex");
+    fs.writeFileSync(out, JSON.stringify({ version: require(pkg).version, sha256: sha, size: fs.statSync(app).size, published: Date.now(), notes }) + "\n");
+  ' "$APP" "$ROOT/app/package.json" "$ROOT/app/CHANGELOG.md" "$STAGE/$NAME.json"
+  scp "$APP" "$TARGET:/tmp/$NAME.AppImage"
+  scp "$STAGE/$NAME.json" "$TARGET:/tmp/$NAME.json"
+  ssh -t "$TARGET" "sudo install -o teamide -g teamide -m 644 /tmp/$NAME.AppImage /var/lib/teamide/downloads/$NAME.AppImage &&
+    sudo install -o teamide -g teamide -m 644 /tmp/$NAME.json /var/lib/teamide/downloads/$NAME.json &&
+    rm /tmp/$NAME.AppImage /tmp/$NAME.json && echo 'App published at /download/$NAME.AppImage'"
 fi
 rm -rf "$STAGE"

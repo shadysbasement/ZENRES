@@ -1,5 +1,6 @@
-// Self-update for the AppImage: ask the hub which version is published, download it next to the
-// running AppImage, check its SHA-256, swap it in atomically and restart.
+// Self-update for the AppImage: ask the hub which version is published (stable or beta channel),
+// download it next to the running AppImage, check its SHA-256, swap it in atomically and restart.
+// The version being replaced is kept as <AppImage>.previous so one click can roll back to it.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -21,15 +22,23 @@ class Updater extends EventEmitter {
     this.state = { current: app.getVersion(), status: 'idle', latest: null, progress: 0, error: '', checkedAt: 0 };
   }
   get target() { return process.env.APPIMAGE || null; } // set by the AppImage runtime
+  get previousFile() { return this.target ? `${this.target}.previous` : null; }
+  get previousInfo() { return this.target ? path.join(path.dirname(this.target), `.${path.basename(this.target)}.previous.json`) : null; }
+  previous() {
+    try { if (fs.existsSync(this.previousFile)) return JSON.parse(fs.readFileSync(this.previousInfo, 'utf8')); } catch {}
+    return null;
+  }
   _set(patch) { Object.assign(this.state, patch); this.emit('state', this.view()); }
-  view() { return { ...this.state, canInstall: !!this.target }; }
+  view() { return { ...this.state, canInstall: !!this.target, channel: this.getConfig().updateChannel || 'stable', previous: this.previous() }; }
 
   async check() {
     const { hubUrl, token } = this.getConfig();
     if (!hubUrl || !token) throw new Error('Sign in to a hub first');
     this._set({ status: 'checking', error: '' });
     try {
-      const res = await fetch(new URL('/api/app/latest', hubUrl), { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
+      const url = new URL('/api/app/latest', hubUrl);
+      if ((this.getConfig().updateChannel || 'stable') !== 'stable') url.searchParams.set('channel', this.getConfig().updateChannel);
+      const res = await fetch(url, { headers: { authorization: `Bearer ${token}` }, signal: AbortSignal.timeout(15000) });
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Hub answered ${res.status}`);
       const available = newer(body.version, this.state.current);
@@ -69,6 +78,12 @@ class Updater extends EventEmitter {
         if (this.latest.sha256 && hash.digest('hex') !== this.latest.sha256) throw new Error('The download was corrupted (checksum mismatch). Try again.');
         if (total && got !== total) throw new Error('The download was cut short. Try again.');
         fs.chmodSync(tmp, 0o755);
+        // Keep the running version for rollback: a hard link costs no space and no time.
+        try {
+          fs.rmSync(this.previousFile, { force: true });
+          try { fs.linkSync(this.target, this.previousFile); } catch { fs.copyFileSync(this.target, this.previousFile); }
+          fs.writeFileSync(this.previousInfo, JSON.stringify({ version: this.state.current, savedAt: Date.now() }));
+        } catch {}
         fs.renameSync(tmp, this.target); // atomic on the same filesystem; the running copy stays mounted
         this._set({ status: 'ready', progress: 1 });
         return this.view();
@@ -83,6 +98,22 @@ class Updater extends EventEmitter {
 
   restart() {
     if (this.state.status !== 'ready') throw new Error('No update is ready yet');
+    this.app.relaunch({ execPath: this.target, args: process.argv.slice(1) });
+    this.app.quit();
+  }
+
+  // Put the version that was replaced by the last update back, and restart into it.
+  rollback() {
+    const prev = this.previous();
+    if (!prev) throw new Error('There is no earlier version to go back to');
+    const current = this.state.current;
+    const back = `${this.target}.rollback`;
+    fs.copyFileSync(this.previousFile, back);
+    fs.chmodSync(back, 0o755);
+    fs.renameSync(back, this.target);
+    fs.rmSync(this.previousFile, { force: true });
+    fs.rmSync(this.previousInfo, { force: true });
+    this.emit('rolledBack', { from: current, to: prev.version });
     this.app.relaunch({ execPath: this.target, args: process.argv.slice(1) });
     this.app.quit();
   }

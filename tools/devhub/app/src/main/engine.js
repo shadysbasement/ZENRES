@@ -95,7 +95,7 @@ class Engine extends EventEmitter {
   // finished work: on the next start the run comes back with its Review / Ship buttons.
   _save(r) {
     const keep = ['id', 'sid', 'agent', 'agentLabel', 'prompt', 'parent', 'branch', 'worktree', 'status', 'base', 'started',
-      'turns', 'helpers', 'changed', 'diffstat', 'exitCode', 'sessionId', 'approvalId', 'root', 'summary'];
+      'turns', 'helpers', 'changed', 'diffstat', 'exitCode', 'sessionId', 'approvalId', 'root', 'summary', 'mergedSha', 'mergedAt', 'revertSha'];
     const data = Object.fromEntries(keep.filter((k) => r[k] !== undefined).map((k) => [k, r[k]]));
     data.touched = [...(r.touched || [])];
     try {
@@ -653,8 +653,16 @@ class Engine extends EventEmitter {
   async changes(runId) {
     const r = this.runs.get(runId); if (!r) throw new Error('This run was started on another machine or before a restart');
     const ws = this.getWorkspace();
-    const names = (await git(ws.root, ['diff', '--name-status', `${r.base}..${r.branch}`], { allowFail: true }));
-    return (typeof names === 'string' ? names : '').split('\n').filter(Boolean).map((l) => { const [st, ...p] = l.split('\t'); return { status: st, path: p.at(-1) }; });
+    const names = (await git(ws.root, ['diff', '--no-renames', '--name-status', `${r.base}..${r.branch}`], { allowFail: true }));
+    // Lines added and removed per file, for the review screen. Binary files report "-".
+    const num = await git(ws.root, ['diff', '--no-renames', '--numstat', `${r.base}..${r.branch}`], { allowFail: true });
+    const counts = new Map((typeof num === 'string' ? num : '').split('\n').filter(Boolean).map((l) => {
+      const [a, d, ...p] = l.split('\t'); return [p.join('\t'), { add: a === '-' ? null : +a, del: d === '-' ? null : +d }];
+    }));
+    return (typeof names === 'string' ? names : '').split('\n').filter(Boolean).map((l) => {
+      const [st, ...p] = l.split('\t'); const file = p.join('\t');
+      return { status: st, path: file, ...(counts.get(file) || {}) };
+    });
   }
   async fileAt(runId, rel) {
     const r = this.runs.get(runId); const ws = this.getWorkspace();
@@ -728,6 +736,7 @@ class Engine extends EventEmitter {
         }
       }
       await this.cleanup(r, false);
+      r.mergedSha = pushed; r.mergedAt = Date.now();
       this._status(r, 'merged', { summary: `Pushed ${pushed.slice(0, 12)} to origin/${shared}` });
       this.repoStatus().catch(() => {});
       return true;
@@ -737,6 +746,44 @@ class Engine extends EventEmitter {
       this._out(r, [{ kind: 'meta', text: message }]);
       this._status(r, 'done', { summary: message });
       return false;
+    });
+  }
+  // Undo a shipped run: revert its merge commit on top of the shared branch and push that, which
+  // deploys the previous behaviour through the same pipeline. History is kept; nothing is forced.
+  async revert(runId) {
+    const r = this.runs.get(runId); if (!r) throw new Error('This run was shipped from another machine or before a restart');
+    if (r.status !== 'merged' || !r.mergedSha) throw new Error('Only a shipped run can be reverted');
+    const ws = this.getWorkspace();
+    return this._queue(ws, async () => {
+      const shared = this._sharedBranch();
+      let failure = '';
+      for (let attempt = 1; attempt <= 3; attempt++) {
+        const fetched = await this._fetch(ws);
+        if (typeof fetched !== 'string') { failure = `Could not fetch origin/${shared}`; break; }
+        const remote = (await git(ws.root, ['rev-parse', `origin/${shared}`])).trim();
+        const temp = path.join(DATA, 'worktrees', `revert-${r.id}-${attempt}`);
+        fs.mkdirSync(path.dirname(temp), { recursive: true });
+        try {
+          await git(ws.root, ['worktree', 'add', '--detach', temp, remote]);
+          const parents = (await git(temp, ['rev-list', '--parents', '-n', '1', r.mergedSha])).trim().split(' ').length - 1;
+          const res = await git(temp, ['revert', '--no-edit', ...(parents > 1 ? ['-m', '1'] : []), r.mergedSha], { allowFail: true });
+          if (typeof res !== 'string') { failure = 'Later changes depend on this run, so it cannot be reverted automatically. Revert it by hand.'; await git(temp, ['revert', '--abort'], { allowFail: true }); break; }
+          const sha = (await git(temp, ['rev-parse', 'HEAD'])).trim();
+          const push = await git(temp, ['push', 'origin', `HEAD:${shared}`], { allowFail: true });
+          if (typeof push === 'string') {
+            r.revertSha = sha;
+            this._out(r, [{ kind: 'meta', text: `Reverted: pushed ${sha.slice(0, 12)} to origin/${shared}` }]);
+            await this.hub.request({ type: 'repo.pushed', branch: shared, sha, runId: r.id, files: r.changed, summary: `Revert: ${r.prompt.split('\n')[0].slice(0, 480)}` }, 3000).catch(() => {});
+            this._status(r, 'reverted', { summary: `Reverted with ${sha.slice(0, 12)} on origin/${shared}` });
+            this.repoStatus().catch(() => {});
+            return true;
+          }
+          failure = `Push to origin/${shared} failed`;
+        } finally {
+          await git(ws.root, ['worktree', 'remove', '--force', temp], { allowFail: true });
+        }
+      }
+      throw new Error(failure || 'Revert failed');
     });
   }
   async discard(runId) {

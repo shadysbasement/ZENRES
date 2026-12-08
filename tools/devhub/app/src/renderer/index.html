@@ -7,29 +7,42 @@
 <link rel="icon" href="data:,">
 <link rel="stylesheet" href="app.css">
 <link rel="stylesheet" href="styles.css">
-<script src="boot.js" defer></script>
 </head>
 <body class="glass">
 <div id="boot" role="status" aria-live="polite" aria-label="Starting ZENRES Development Hub">
+  <div class="boot-grid"></div>
   <div class="boot-glow"></div>
   <div class="boot-card">
-    <div class="boot-art"></div>
-    <div class="boot-sub">DEVELOPMENT&nbsp;HUB</div>
-    <div class="boot-bar"><i></i></div>
+    <div class="boot-art"><div class="boot-shine"></div></div>
+    <div class="boot-sub">DEVELOPMENT&nbsp;HUB <span class="boot-ver" id="bootVer"></span></div>
+    <div class="boot-bar"></div>
     <div class="boot-status">Starting up</div>
   </div>
+  <div class="boot-scan"></div>
 </div>
+<script src="boot.js"></script>
 <div id="ambient" aria-hidden="true"><i class="b1"></i><i class="b2"></i><i class="b3"></i><i class="grain"></i></div>
-<div id="titlebar">
-  <span class="brand" aria-label="ZENRES Development Hub"><svg class="mark" viewBox="-2 -2 104 104" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="#9BBDF1"/></svg><span class="word">ZENRES</span><span class="tag">Dev Hub</span></span>
-  <span id="tbProject" class="pill"></span>
+<header id="titlebar">
+  <span class="brand" aria-label="ZENRES Development Hub"><svg class="mark" viewBox="-2 -2 104 104" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon class="mw" points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="rgb(var(--acc))"/></svg><span class="word">ZENRES</span><span class="tag">Dev Hub</span></span>
+  <button id="tbProject" class="tb-proj" title="Switch project" hidden></button>
   <span id="tbBranch" class="pill"></span>
   <span id="tbConn" class="conn">offline</span>
-  <div id="tbUsers"></div>
-  <button id="tbCmd" class="tb-cmd" title="Command palette (Ctrl+Shift+P)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h7"/><path d="m17 15 3 3-3 3"/></svg><span>Search commands, files…</span><kbd>Ctrl ⇧ P</kbd></button>
-  <button id="tbUpdate" class="tb-update" hidden title="An update is ready">Update ready</button>
-  <button id="tbSettings" class="icon" title="Settings (Ctrl+,)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
-</div>
+  <div class="tb-mid">
+    <button id="tbCmd" class="tb-cmd" title="Search everything (Ctrl+K)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><span>Search files, commands, agents, people…</span><kbd>Ctrl K</kbd></button>
+  </div>
+  <div class="tb-right">
+    <div id="tbUsers" aria-label="People online"></div>
+    <button id="tbUpdate" class="tb-update" hidden title="An update is ready">Update ready</button>
+    <button id="tbBell" class="icon tb-bell" title="Notifications"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8a6 6 0 1 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg><b id="bellCount"></b></button>
+    <button id="tbSettings" class="icon" title="Settings (Ctrl+,)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <div class="winctl" aria-label="Window controls">
+      <button id="winMin" title="Minimize"><svg viewBox="0 0 12 12"><path d="M2 6h8"/></svg></button>
+      <button id="winMax" class="max" title="Maximize"><svg viewBox="0 0 12 12"><rect class="r1" x="2" y="2" width="8" height="8" rx="1"/><g class="r2"><rect x="2" y="4" width="6" height="6" rx="1"/><path d="M4 4V2.8c0-.4.4-.8.8-.8H9.2c.4 0 .8.4.8.8v4.4c0 .4-.4.8-.8.8H8"/></g></svg></button>
+      <button id="winClose" class="close" title="Close"><svg viewBox="0 0 12 12"><path d="m2.5 2.5 7 7m0-7-7 7"/></svg></button>
+    </div>
+  </div>
+</header>
+<div id="netbanner" hidden><span class="spin"></span><span id="netText">Reconnecting to the hub…</span><button id="netRetry">Retry now</button></div>
 
 <div id="repostrip" aria-label="Shared repository status">
   <button id="repoShared" class="repo-shared" type="button" title="Shared repository details">
@@ -45,14 +58,18 @@
 </div>
 
 <div id="body">
-  <nav id="activity">
+  <nav id="activity" aria-label="Views">
     <button data-view="files" class="active" title="Explorer (Ctrl+Shift+E)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5"/><path d="M9 13h6M9 17h4"/></svg></button>
     <button data-view="search" title="Search (Ctrl+Shift+F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></button>
-    <button data-view="git" title="Source control (Ctrl+Shift+G)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-8 3-11.2 7.4"/></svg></button>
+    <button data-view="git" title="Source control (Ctrl+Shift+G)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="5" r="2"/><circle cx="6" cy="19" r="2"/><circle cx="18" cy="8" r="2"/><path d="M6 7v10M18 10c0 5-8 3-11.2 7.4"/></svg><b id="actGitCount"></b></button>
+    <span class="act-sep"></span>
+    <button id="actMap" title="Team map (Ctrl+M)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="1.6"/><circle cx="19" cy="6" r="1.6"/><circle cx="6" cy="19" r="1.6"/><circle cx="18" cy="18" r="1.6"/><path d="m6.3 7.1 4 3.4M17.7 7.1l-4 3.4M7.2 17.8l3-3.8M16.7 16.8l-3-3"/></svg></button>
+    <button id="actAgents" title="Agents: review and ship (Alt+3)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="7" width="16" height="12" rx="3"/><path d="M12 3v4M9 12h.01M15 12h.01M9 16h6"/></svg><b id="actAgentsCount"></b></button>
     <span class="act-spacer"></span>
-    <button id="actMap" title="Team map"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="2.5"/><circle cx="5" cy="6" r="1.6"/><circle cx="19" cy="6" r="1.6"/><circle cx="6" cy="19" r="1.6"/><circle cx="18" cy="18" r="1.6"/><path d="m6.3 7.1 4 3.4M17.7 7.1l-4 3.4M7.2 17.8l3-3.8M16.7 16.8l-3-3"/></svg></button>
+    <button id="actFocus" title="Focus mode (Ctrl+Alt+F)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V5a1 1 0 0 1 1-1h4M15 4h4a1 1 0 0 1 1 1v4M20 15v4a1 1 0 0 1-1 1h-4M9 20H5a1 1 0 0 1-1-1v-4"/></svg></button>
     <button id="actSidebar" title="Toggle sidebar (Ctrl+B)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M9 4v16"/></svg></button>
     <button id="actSettings" title="Settings (Ctrl+,)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+    <button id="actMe" class="act-me" title="Account"></button>
   </nav>
   <aside id="sidebar">
     <section id="view-files" class="view">
@@ -73,22 +90,28 @@
     </section>
   </aside>
 
+  <div id="splitSide" class="split" role="separator" aria-orientation="vertical" title="Drag to resize. Double-click to reset."></div>
   <main id="center">
-    <div id="tabs"></div>
+    <div id="tabs" role="tablist"></div>
+    <div id="crumbs" hidden></div>
     <div id="banner" hidden></div>
+    <div id="followbar" hidden></div>
     <div id="editorArea">
       <div id="editorHost"></div>
       <div id="diffHost" hidden></div>
+      <div id="reviewHost" hidden></div>
+      <div id="imageHost" hidden></div>
       <div id="teamMap" hidden></div>
-      <div id="emptyEditor"><div><div class="bigmark"><svg class="mark" viewBox="-2 -2 104 104" aria-hidden="true"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#F5F5F6" stroke="#F5F5F6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8A8F98" stroke="#8A8F98"/></g><rect x="41" y="41" width="18" height="18" rx="2" transform="rotate(45 50 50)" fill="#9BBDF1"/></svg></div><h2>ZENRES Development Hub</h2><p>Open a file from the explorer. Files you open are edited live with teammates who have them open too.</p><div class="kbd-grid"><span><kbd>Ctrl P</kbd> Go to file</span><span><kbd>Ctrl ⇧ P</kbd> Commands</span><span><kbd>Ctrl S</kbd> Save</span><span><kbd>Ctrl J</kbd> Terminal</span><span><kbd>Ctrl B</kbd> Sidebar</span><span><kbd>Ctrl ,</kbd> Settings</span></div></div></div>
+      <div id="emptyEditor" hidden></div>
     </div>
+    <div id="termSplit" role="separator" aria-orientation="horizontal" title="Drag to resize the terminal"></div>
     <div id="bottom">
       <div class="bar"><span>Terminal</span><span class="dim small">runs commands in the project folder (non-interactive)</span><button id="termKill" class="icon" title="Stop (Ctrl+C)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/></svg></button><button id="termClear" class="icon" title="Clear"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 12a2 2 0 0 0 2 2h6a2 2 0 0 0 2-2l1-12M9 7V4h6v3"/></svg></button><button id="termToggle" class="icon" title="Hide (Ctrl+J)"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button></div>
       <pre id="termOut"></pre>
-      <div class="termIn"><span>$</span><input id="termCmd" placeholder="command"></div>
+      <div class="termIn"><span>$</span><input id="termCmd" placeholder="command" spellcheck="false"></div>
     </div>
   </main>
-
+  <div id="splitTeam" class="split" role="separator" aria-orientation="vertical" title="Drag to resize. Double-click to reset."></div>
   <aside id="team">
     <section id="liveNowSection" aria-label="Live now">
       <div class="live-head">
@@ -102,11 +125,11 @@
     <button id="deployMini" class="deploy-mini" type="button" hidden title="View full deploy feed"></button>
 
     <div id="teamTabs">
-      <button data-tab="session" class="active">Session</button>
-      <button data-tab="deploys">Deploys <b id="cntDeploys"></b></button>
-      <button data-tab="runs">Agents <b id="cntRuns"></b></button>
-      <button data-tab="approvals">Approvals <b id="cntAppr"></b></button>
-      <button data-tab="memory">Memory <b id="cntNotes"></b></button>
+      <button data-tab="session" class="active" title="Session chat and activity (Alt+1)"><span>Session</span></button>
+      <button data-tab="deploys" title="Deploys (Alt+2)"><span>Deploys</span><b id="cntDeploys"></b></button>
+      <button data-tab="runs" title="Agent runs: review and ship (Alt+3)"><span>Agents</span><b id="cntRuns"></b></button>
+      <button data-tab="approvals" title="Approvals (Alt+4)"><span>Approvals</span><b id="cntAppr"></b></button>
+      <button data-tab="memory" title="Team memory and handoffs (Alt+5)"><span>Memory</span><b id="cntNotes"></b></button>
     </div>
     <section id="tab-session" class="tpane">
       <div class="row pad"><select id="sessionSel"></select><button id="sessionNew" class="icon" title="New session"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button><button id="sessionPolicy" class="icon" title="Session rules"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.3 8 9 4.6-.7 8-4.5 8-9V6z"/><path d="m9 12 2 2 4-4"/></svg></button></div>
@@ -119,9 +142,9 @@
           </div>
           <button id="ctxPreview" class="icon" title="Preview the team context agents get"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
         </div>
-        <textarea id="prompt" rows="2" placeholder="Ask your agent… (Ctrl+Enter to run)"></textarea>
+        <div class="prompt-wrap"><textarea id="prompt" rows="2" placeholder="Describe what you want the agent to do…"></textarea><span class="prompt-hint">Ctrl ↵ to run</span></div>
         <div class="row"><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
-        <div class="row"><input id="chatIn" placeholder="Message the team (agents see this too)"><button id="chatBtn" class="icon-btn" title="Send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>
+        <div class="row chat-row"><input id="chatIn" placeholder="Message the team (agents see this too)"><span id="chatQueued" class="queued" hidden></span><button id="chatBtn" class="icon-btn" title="Send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>
       </div>
     </section>
     <section id="tab-deploys" class="tpane" hidden>
@@ -131,7 +154,7 @@
       </div>
       <div id="deployFeed" class="scroll"></div>
     </section>
-    <section id="tab-runs" class="tpane scroll" hidden></section>
+    <section id="tab-runs" class="tpane scroll" hidden><div class="skel skel-row"></div><div class="skel skel-row" style="width:60%"></div></section>
     <section id="tab-approvals" class="tpane scroll" hidden></section>
     <section id="tab-memory" class="tpane" hidden>
       <div class="pad"><button id="noteNew" class="primary wide">New note or handoff</button></div>
@@ -139,11 +162,23 @@
     </section>
   </aside>
 </div>
-<div id="statusbar"><span id="sbLeft"></span><span id="sbRight"></span><button id="sbVersion" class="sb-version" title="Updates"></button></div>
+<footer id="statusbar">
+  <button id="sbConn" class="sb" title="Hub connection"><span class="sb-dot"></span><span>offline</span></button>
+  <button id="sbBranch" class="sb" title="Source control" hidden></button>
+  <button id="sbAgents" class="sb" title="Agents running" hidden></button>
+  <span id="sbLeft" class="sb"></span>
+  <span id="sbRight">
+    <button id="sbLive" class="sb" title="People editing this file with you" hidden></button>
+    <button id="sbCursor" class="sb" title="Go to line (Ctrl+G)" hidden></button>
+    <span id="sbLang" class="sb" hidden></span>
+    <button id="sbTheme" class="sb" title="Switch theme"></button>
+    <button id="sbVersion" class="sb sb-version" title="Updates"></button>
+  </span>
+</footer>
 
 <div id="screen" hidden></div>
 <div id="modal" hidden></div>
-<div id="toasts"></div>
+<div id="toasts" aria-live="polite"></div>
 <script src="app.js"></script>
 </body>
 </html>

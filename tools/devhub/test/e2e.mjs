@@ -304,9 +304,22 @@ try {
   await until(() => A.ev(`const p = __tide.S.sessions.find((s) => s.id === '${sid}').policy; return !p.approveStart && p.allowSelfApprove`), 'session allows self-approval');
   const soloRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'Solo change to src/app.js' })`);
   await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')?.status === 'done'`), 'solo run finished', 30000);
+  const soloChanges = await A.ev(`return await window.tide.call('run:changes', '${soloRun}')`);
+  check(soloChanges.some((f) => f.path === 'src/app.js' && f.add === 3 && f.del === 0), 'review lists each changed file with line counts');
+  const devBefore = sh('git', ['show', 'dev:src/app.js'], origin);
   const soloMerged = await A.ev(`return await window.tide.call('run:merge', '${soloRun}')`);
   const soloApproval = await A.ev(`return (__tide.S.events[__tide.S.sid] || []).find((e) => e.type === 'approval.resolved' && e.runId === '${soloRun}')`);
   check(soloMerged === true && soloApproval?.user === NAME_A && soloApproval?.status === 'approved', 'one click ships your own run, recorded as approved by you');
+  const shipped = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')`);
+  check(shipped.status === 'merged' && /^[0-9a-f]{40}$/.test(shipped.mergedSha || ''), 'shipped run records its merge commit');
+
+  // Revert: a new commit on dev undoes the shipped change; history is kept.
+  await A.ev(`return await window.tide.call('run:revert', '${soloRun}')`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')?.status === 'reverted'`), 'run marked reverted', 30000);
+  check(sh('git', ['show', 'dev:src/app.js'], origin) === devBefore, 'revert restores the file on origin/dev');
+  check(/^Revert/.test(sh('git', ['log', '-1', '--format=%s', 'dev'], origin)) && sh('git', ['cat-file', '-t', shipped.mergedSha], origin).trim() === 'commit', 'revert is a new commit, shipped commit kept');
+  await A.ev(`await __tide.openReview('${soloRun}'); return true`);
+  check(await A.ev(`return document.querySelectorAll('#reviewHost .rv-file').length === 1 && !!document.querySelector('#reviewHost .ship-track')`), 'review tab shows files and the ship tracker');
 
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);

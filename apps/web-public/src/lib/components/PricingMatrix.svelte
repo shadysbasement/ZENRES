@@ -1,5 +1,5 @@
 <script lang="ts">
-	import { TIERS, COMPARISON, DISCLAIMERS, FX, type Billing, type Currency } from '$lib/content';
+	import { TIERS, COMPARISON, DISCLAIMERS, FX, pilotHref, type Billing, type Currency } from '$lib/content';
 	import Segmented from '$design/components/Segmented.svelte';
 	import { reveal, tweenNumber } from '$design/motion';
 	import { untrack } from 'svelte';
@@ -90,11 +90,11 @@
 					<p class="segment">{tier.segment}</p>
 
 					<a
-						href="/signup?plan={tier.id}"
-						class="btn {tier.flagship ? 'btn-primary' : 'btn-outline'} btn-lg cta"
-						data-cursor="Select"
+						href={pilotHref(`pricing-${tier.id}`, 'export')}
+						class="btn btn-outline btn-lg cta"
+						data-cursor="Talk"
 					>
-						{'Start with ' + tier.name.replace('MSME ', '').replace('Export ', '')}
+						Not on sale · discuss a pilot
 						<span class="arrow" aria-hidden="true">→</span>
 					</a>
 

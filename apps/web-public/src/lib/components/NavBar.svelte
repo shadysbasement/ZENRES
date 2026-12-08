@@ -3,11 +3,10 @@
 	import { page } from '$app/state';
 	import Brand from '$lib/components/Brand.svelte';
 	import { magnetic, scrollToTarget, lockScroll } from '$design/motion';
-	import { NAV_LINKS } from '$lib/content';
+	import { NAV_LINKS, pilotHref } from '$lib/content';
 	import { ui } from '$lib/stores/ui.svelte';
 
-	/** The first nav item names the product for the visitor's market. */
-	const label = (l: string) => (l === 'Export OS' && ui.mode === 'domestic' ? 'Manufacturing OS' : l);
+	const label = (l: string) => l;
 
 	let scrolled = $state(false);
 	let progress = $state(0);
@@ -112,13 +111,9 @@
 		</nav>
 
 		<div class="actions">
-			<div class="mode-switch" role="group" aria-label="Workspace mode">
-				<button type="button" class:active={ui.mode === 'domestic'} aria-pressed={ui.mode === 'domestic'} onclick={() => ui.setMode('domestic')}>Domestic</button>
-				<button type="button" class:active={ui.mode === 'international'} aria-pressed={ui.mode === 'international'} onclick={() => ui.setMode('international')}>International</button>
-			</div>
 			<a href="/login" class="signin link-u">Sign In</a>
 			<span use:magnetic={0.22}>
-				<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-sm">Create an account <span class="arrow">→</span></a>
+				<a href={pilotHref('nav')} class="btn btn-primary btn-sm">Request a pilot <span class="arrow">→</span></a>
 			</span>
 			<button class="burger" aria-label={ui.menuOpen ? 'Close menu' : 'Open menu'} aria-expanded={ui.menuOpen} onclick={toggleMenu}>
 				<span></span><span></span>
@@ -137,13 +132,9 @@
 				</a>
 			{/each}
 		</nav>
-		<div class="sheet-mode" role="group" aria-label="Workspace mode">
-			<button type="button" class:active={ui.mode === 'domestic'} aria-pressed={ui.mode === 'domestic'} tabindex={ui.menuOpen ? 0 : -1} onclick={() => ui.setMode('domestic')}>Domestic</button>
-			<button type="button" class:active={ui.mode === 'international'} aria-pressed={ui.mode === 'international'} tabindex={ui.menuOpen ? 0 : -1} onclick={() => ui.setMode('international')}>International</button>
-		</div>
 		<div class="sheet-actions">
 			<a href="/login" class="btn btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Sign In</a>
-			<a href="/signup?mode={ui.mode}" class="btn btn-primary btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Create an account</a>
+			<a href={pilotHref('nav-mobile')} class="btn btn-primary btn-lg" tabindex={ui.menuOpen ? 0 : -1} onclick={() => { ui.menuOpen = false; lockScroll(false); }}>Request a pilot</a>
 		</div>
 	</div>
 </div>
@@ -285,47 +276,6 @@
 		justify-content: flex-end;
 		gap: 14px;
 	}
-	.mode-switch {
-		display: inline-flex;
-		padding: 3px;
-		border-radius: 999px;
-		background: var(--surface-subtle);
-		border: 1px solid var(--border-hairline);
-	}
-	.mode-switch button {
-		height: 26px;
-		padding: 0 10px;
-		border-radius: 999px;
-		font-size: 11.5px;
-		font-weight: 600;
-		color: var(--ink-muted);
-		transition: background 200ms var(--ease-out), color 200ms var(--ease-out);
-	}
-	.mode-switch button.active {
-		background: #111111;
-		color: #f5f5f6;
-	}
-	.sheet-mode {
-		display: inline-flex;
-		align-self: flex-start;
-		padding: 4px;
-		border-radius: 999px;
-		background: #18191c;
-		border: 1px solid var(--obsidian-line);
-	}
-	.sheet-mode button {
-		height: 34px;
-		padding: 0 16px;
-		border-radius: 999px;
-		font-size: 13px;
-		font-weight: 600;
-		color: #8a8f98;
-		transition: background 200ms var(--ease-out), color 200ms var(--ease-out);
-	}
-	.sheet-mode button.active {
-		background: #f5f5f6;
-		color: #111111;
-	}
 	.signin {
 		font-size: var(--fs-sm);
 		font-weight: 500;
@@ -438,7 +388,6 @@
 		}
 	}
 	@media (max-width: 980px) {
-		.mode-switch,
 		.links,
 		.signin,
 		.actions > span {

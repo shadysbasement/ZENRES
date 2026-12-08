@@ -285,7 +285,7 @@
 			<span class="pp-sub">You already have a ZENRES account with this email. Enter its password once to connect {linkProvider}. After that, {linkProvider} signs you straight in.</span>
 		</div>
 		{#if linkDead}
-			<a class="btn btn-dark" href="/api/auth/oauth/{linkProvider.toLowerCase()}/start{next ? `?next=${encodeURIComponent(next)}` : ''}">Continue with {linkProvider} again <span class="arrow">→</span></a>
+			<a class="btn btn-dark" data-sveltekit-reload href="/api/auth/oauth/{linkProvider.toLowerCase()}/start{next ? `?next=${encodeURIComponent(next)}` : ''}">Continue with {linkProvider} again <span class="arrow">→</span></a>
 		{:else}
 			<label class="field">
 				<span class="label">Password</span>
@@ -328,7 +328,7 @@
 	<div class="providers" role="group" aria-label="Continue with">
 		{#each oauth as o (o.id)}
 			{#if o.on}
-				<a class="prov" href="/api/auth/oauth/{o.id}/start{next ? `?next=${encodeURIComponent(next)}` : ''}" aria-label="Continue with {o.name}">
+				<a class="prov" data-sveltekit-reload href="/api/auth/oauth/{o.id}/start{next ? `?next=${encodeURIComponent(next)}` : ''}" aria-label="Continue with {o.name}">
 					{@render logo(o.id)}<span>{o.name}</span>
 				</a>
 			{:else}

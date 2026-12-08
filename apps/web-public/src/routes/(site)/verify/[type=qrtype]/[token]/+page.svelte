@@ -7,6 +7,9 @@
 	const passport = $derived(data.state === 'ok' || data.state === 'revoked' ? (data.passport as PublicBatch | PublicContainer) : null);
 	const fmtDate = (d: string | null | undefined) =>
 		d ? new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+	/** Sample passports must never read as real verification: every status badge is prefixed. */
+	const demo = $derived(data.source === 'demo');
+	const tag = (label: string) => (demo ? `Sample · ${label}` : label);
 </script>
 
 <svelte:head>
@@ -17,8 +20,14 @@
 <section class="verify container">
 	<div class="v-head" use:reveal>
 		<span class="eyebrow">Public QR passport resolver · {data.type === 'c' ? 'Container / Shipment' : 'Product / Batch'}</span>
-		{#if data.source === 'demo'}<span class="pill pill-outline">Sample passport</span>{/if}
+		{#if demo}<span class="pill pill-outline">Sample passport</span>{/if}
 	</div>
+	{#if demo}
+		<p class="demo-banner" role="note">
+			<strong>Fictional demo record.</strong> This passport, its manufacturer and every badge on it are made up to show how a passport could
+			look. Nothing here has been measured, reviewed or verified.
+		</p>
+	{/if}
 
 	{#if data.state === 'not_found'}
 		<div class="notice card" use:reveal>
@@ -48,7 +57,7 @@
 						<h1>{passport.manufacturer.name}</h1>
 						<p class="muted">{passport.manufacturer.city} · {passport.manufacturer.country}</p>
 					</div>
-					{#if passport.manufacturer.verified}<span class="pill pill-emerald"><span class="dot"></span>Verified MSME</span>{/if}
+					{#if passport.manufacturer.verified}{#if demo}<span class="pill pill-outline">Sample · not a verified business</span>{:else}<span class="pill pill-emerald"><span class="dot"></span>Verified MSME</span>{/if}{/if}
 				</div>
 
 				{#if passport.type === 'p'}
@@ -66,8 +75,8 @@
 							<div class="big num">{passport.carbon.intensity_tco2e_per_t ?? '—'}<span class="unit">tCO₂e / t</span></div>
 						</div>
 						<div class="badges">
-							<span class="pill" class:pill-emerald={passport.carbon.data_quality === 'Measured'} class:pill-cobalt={passport.carbon.data_quality !== 'Measured'}>{passport.carbon.data_quality}</span>
-							<span class="pill pill-outline">{passport.verification_tier}</span>
+							<span class="pill" class:pill-emerald={passport.carbon.data_quality === 'Measured'} class:pill-cobalt={passport.carbon.data_quality !== 'Measured'}>{tag(passport.carbon.data_quality)}</span>
+							<span class="pill pill-outline">{tag(passport.verification_tier)}</span>
 						</div>
 					</div>
 					{#if passport.container}
@@ -88,13 +97,57 @@
 							</li>
 						{/each}
 					</ol>
-					<div class="gate">
-						<div>
-							<span class="eyebrow">Linked batches & documents</span>
-							<p>{passport.batch_count} production batches and transport documents are linked to this container. Partner authentication required.</p>
+					{#if data.partner}
+						<div class="partner-panel">
+							<div class="partner-head">
+								<div>
+									<span class="eyebrow">Authenticated partner view</span>
+									<p class="muted partner-viewer">{data.partner.viewer}{data.partner.mode === 'demo' ? ' · Demo preview' : ''}</p>
+								</div>
+								<span class="pill pill-emerald"><span class="dot"></span>{tag('Partner unlocked')}</span>
+							</div>
+
+							<div class="partner-summary">
+								<div><span class="eyebrow">Linked batches</span><strong class="num">{passport.batch_count}</strong></div>
+								<div><span class="eyebrow">Total weight</span><strong class="num">{data.partner.total_tonnes}</strong></div>
+								<div><span class="eyebrow">Weighted avg intensity</span><strong class="num">{data.partner.avg_intensity}</strong></div>
+							</div>
+
+							{#if data.partner.batches.length}
+								<div class="partner-sub">
+									<span class="eyebrow">Linked batch passports</span>
+									<div class="partner-batches">
+										{#each data.partner.batches as b (b.token)}
+											<a class="p-batch" href="/verify/p/{b.token}">
+												<div class="p-batch-top">
+													<span class="mono">{b.code}</span>
+													<span class="pill" class:pill-emerald={b.data_quality === 'Measured'} class:pill-cobalt={b.data_quality !== 'Measured'}>{tag(b.data_quality)}</span>
+												</div>
+												<div class="p-batch-row"><span>{b.product} · CN {b.cn_code}</span><span class="mono">{b.qty} · {b.intensity_tco2e_per_t ?? '—'} tCO₂e/t</span></div>
+											</a>
+										{/each}
+									</div>
+								</div>
+							{/if}
+
+							<div class="partner-sub">
+								<span class="eyebrow">Transport &amp; export documents</span>
+								<ul class="partner-docs" role="list">
+									{#each data.partner.documents as doc (doc.name)}
+										<li><span>{doc.name}</span><span class="mono muted">{doc.status}</span></li>
+									{/each}
+								</ul>
+							</div>
 						</div>
-						<a href="/login?next={encodeURIComponent(`/verify/c/${passport.token}`)}" class="btn btn-dark btn-sm">Partner sign in</a>
-					</div>
+					{:else}
+						<div class="gate">
+							<div>
+								<span class="eyebrow">Linked batches &amp; documents</span>
+								<p>{passport.batch_count} production batches and transport documents are linked to this container. Partner authentication required.</p>
+							</div>
+							<a href="/login?next={encodeURIComponent(`/verify/c/${passport.token}`)}" class="btn btn-dark btn-sm">Partner sign in</a>
+						</div>
+					{/if}
 				{/if}
 			</div>
 
@@ -102,7 +155,7 @@
 				<div class="card anchor">
 					<span class="eyebrow">Hash anchoring</span>
 					{#if passport.anchor.anchored}
-						<p class="ok"><span class="dot"></span>Anchored {fmtDate(passport.anchor.anchored_at)}</p>
+						<p class="ok"><span class="dot"></span>{tag('Anchored')} {fmtDate(passport.anchor.anchored_at)}</p>
 						<code class="hash">{passport.anchor.merkle_root}</code>
 					{:else}
 						<p>Not yet anchored.</p>
@@ -121,6 +174,16 @@
 </section>
 
 <style>
+	.demo-banner {
+		margin: 0 0 20px;
+		padding: 14px 18px;
+		border: 1px solid var(--border-strong);
+		border-radius: 12px;
+		background: var(--surface-subtle);
+		font-size: var(--fs-sm);
+		line-height: 1.5;
+		color: var(--ink-primary);
+	}
 	.verify {
 		padding-top: 128px;
 		padding-bottom: 40px;
@@ -130,6 +193,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 12px;
 		margin-bottom: 24px;
 	}
@@ -158,7 +222,7 @@
 	}
 	.v-grid {
 		display: grid;
-		grid-template-columns: 8fr 4fr;
+		grid-template-columns: minmax(0, 8fr) minmax(0, 4fr);
 		gap: var(--gap);
 	}
 	.v-grid.dim {
@@ -166,6 +230,7 @@
 		filter: grayscale(0.6);
 	}
 	.main {
+		min-width: 0;
 		padding: 32px;
 		display: flex;
 		flex-direction: column;
@@ -174,8 +239,12 @@
 	.mfr {
 		display: flex;
 		justify-content: space-between;
+		flex-wrap: wrap;
 		gap: 16px;
 		align-items: flex-start;
+	}
+	.mfr > div {
+		min-width: 0;
 	}
 	.mfr h1 {
 		margin-top: 8px;
@@ -184,7 +253,7 @@
 	}
 	.facts {
 		display: grid;
-		grid-template-columns: repeat(3, 1fr);
+		grid-template-columns: repeat(3, minmax(0, 1fr));
 		gap: 1px;
 		background: var(--border-hairline);
 		border: var(--hairline);
@@ -192,8 +261,10 @@
 		overflow: hidden;
 	}
 	.facts > div {
+		min-width: 0;
 		background: var(--surface-card);
 		padding: 16px;
+		overflow-wrap: anywhere;
 	}
 	.facts .wide {
 		grid-column: span 1;
@@ -207,6 +278,7 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: flex-end;
+		flex-wrap: wrap;
 		gap: 16px;
 		padding: 20px;
 		border-radius: var(--radius-sm);
@@ -274,16 +346,116 @@
 		display: flex;
 		justify-content: space-between;
 		align-items: center;
+		flex-wrap: wrap;
 		gap: 16px;
 		padding: 18px;
 		background: var(--surface-subtle);
 		border-radius: var(--radius-sm);
 		font-size: var(--fs-sm);
 	}
+	.gate > div {
+		min-width: 0;
+		flex: 1 1 220px;
+	}
+	.gate .btn {
+		flex-shrink: 0;
+	}
 	.gate p {
 		margin-top: 4px;
 	}
+	.partner-panel {
+		display: flex;
+		flex-direction: column;
+		gap: 18px;
+		padding: 20px;
+		border-radius: var(--radius-sm);
+		background: var(--surface-canvas);
+		border: var(--hairline);
+	}
+	.partner-head {
+		display: flex;
+		justify-content: space-between;
+		align-items: flex-start;
+		flex-wrap: wrap;
+		gap: 12px;
+	}
+	.partner-viewer {
+		margin-top: 4px;
+		font-size: var(--fs-xs);
+	}
+	.partner-summary {
+		display: grid;
+		grid-template-columns: repeat(3, minmax(0, 1fr));
+		gap: 12px;
+		padding: 12px 0;
+		border-block: var(--hairline);
+	}
+	.partner-summary > div {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		min-width: 0;
+	}
+	.partner-summary strong {
+		font-size: 1rem;
+		color: var(--ink-primary);
+	}
+	.partner-sub {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.partner-batches {
+		display: flex;
+		flex-direction: column;
+		gap: 8px;
+	}
+	.p-batch {
+		display: flex;
+		flex-direction: column;
+		gap: 6px;
+		padding: 12px 14px;
+		background: var(--surface-card);
+		border: var(--hairline);
+		border-radius: var(--radius-sm);
+		transition: border-color var(--dur-2) var(--ease-out);
+	}
+	.p-batch:hover {
+		border-color: var(--border-strong);
+	}
+	.p-batch-top,
+	.p-batch-row {
+		display: flex;
+		justify-content: space-between;
+		align-items: center;
+		flex-wrap: wrap;
+		gap: 8px;
+		font-size: var(--fs-xs);
+	}
+	.p-batch-top .mono {
+		font-weight: 600;
+		color: var(--ink-primary);
+	}
+	.partner-docs {
+		display: flex;
+		flex-direction: column;
+		list-style: none;
+		padding: 0;
+	}
+	.partner-docs li {
+		display: flex;
+		justify-content: space-between;
+		flex-wrap: wrap;
+		gap: 8px;
+		padding: 8px 0;
+		border-bottom: var(--hairline);
+		font-size: var(--fs-xs);
+	}
+	.partner-docs li:last-child {
+		border-bottom: 0;
+	}
 	.side {
+		min-width: 0;
 		display: flex;
 		flex-direction: column;
 		gap: var(--gap);
@@ -323,10 +495,28 @@
 	}
 	@media (max-width: 900px) {
 		.v-grid {
-			grid-template-columns: 1fr;
+			grid-template-columns: minmax(0, 1fr);
 		}
 		.facts {
-			grid-template-columns: 1fr 1fr;
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+		.facts .wide {
+			grid-column: 1 / -1;
+		}
+	}
+	@media (max-width: 640px) {
+		.main {
+			padding: 20px;
+		}
+		.revoked {
+			flex-wrap: wrap;
+		}
+		.gate {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+		.partner-summary {
+			grid-template-columns: 1fr;
 		}
 	}
 </style>

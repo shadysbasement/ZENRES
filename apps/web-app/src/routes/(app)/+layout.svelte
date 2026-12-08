@@ -1,12 +1,10 @@
 <script lang="ts">
 	import AppShell from '$lib/components/AppShell.svelte';
-	import { ws } from '$lib/stores/workspace.svelte';
-	import { onDestroy } from 'svelte';
-
-	let { children } = $props();
-	onDestroy(() => ws.destroy());
+	import { DEMO_OEM } from '$lib/demo/data';
+	let { children, data } = $props();
 </script>
 
-<AppShell>
+<svelte:head><title>ZENRES Sample Workspace · {DEMO_OEM.name}</title></svelte:head>
+<AppShell user={data.user}>
 	{@render children()}
 </AppShell>

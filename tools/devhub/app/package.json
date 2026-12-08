@@ -1,0 +1,56 @@
+{
+  "name": "teamide",
+  "productName": "ZENRES Development Hub",
+  "version": "0.4.0",
+  "private": true,
+  "type": "commonjs",
+  "description": "ZENRES Development Hub: a multiplayer IDE for the team and its AI agents",
+  "main": "src/main/main.js",
+  "scripts": {
+    "build": "node build.mjs",
+    "start": "node build.mjs && electron .",
+    "dist": "NODE_ENV=production node build.mjs && electron-builder --linux AppImage --publish never"
+  },
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "devDependencies": {
+    "@fontsource/michroma": "^5.3.0",
+    "electron": "^45.6.1",
+    "electron-builder": "^26.18.0",
+    "esbuild": "^0.28.2",
+    "monaco-editor": "^0.58.0",
+    "y-monaco": "^0.1.6",
+    "y-protocols": "^1.0.7",
+    "yjs": "^13.6.33"
+  },
+  "author": {
+    "name": "ZENRES"
+  },
+  "homepage": "https://example.invalid",
+  "build": {
+    "appId": "in.zenres.devhub",
+    "productName": "ZENRES Development Hub",
+    "artifactName": "ZENRES-Development-Hub-${version}-x86_64.AppImage",
+    "files": [
+      "dist/**",
+      "src/main/**",
+      "package.json"
+    ],
+    "directories": {
+      "output": "release",
+      "buildResources": "build"
+    },
+    "linux": {
+      "target": [
+        "AppImage"
+      ],
+      "category": "Development",
+      "executableName": "zenres-dev-hub",
+      "synopsis": "ZENRES Development Hub: code together with your team and its AI agents",
+      "syncDesktopName": true,
+      "icon": "build/icon.png"
+    }
+  },
+  "desktopName": "zenres-dev-hub.desktop"
+}

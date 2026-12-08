@@ -3,10 +3,12 @@
 	import { api, DEMO, APP_URL } from '$lib/auth';
 	import { TIERS } from '$lib/content';
 
+	let { data } = $props();
+
 	const roles = [
 		{ value: 'msme', label: 'Manufacturer & exporter', body: 'Factories exporting their own products, from first orders to full scale.' },
 		{ value: 'eu_importer', label: 'Importer / Buying agent', body: 'Importers, buying houses and agents sourcing from ZENRES suppliers.' },
-		{ value: 'transporter', label: 'Logistics Transporter', body: 'Carriers taking network loads through FreightLink.' },
+		{ value: 'transporter', label: 'Logistics Transporter', body: 'Preview FreightLink carrier workflows; live onboarding is not open yet.' },
 		{ value: 'buyer', label: 'International Buyer', body: 'Sourcing verified, carbon-transparent suppliers.' }
 	] as const;
 	const sectors = ['Home décor & handicrafts', 'Metalware & lighting', 'Furniture', 'Textiles', 'Aluminium & steel', 'Industrial components', 'General Manufacturing'];
@@ -24,9 +26,17 @@
 	];
 
 	const qp = page.url.searchParams;
+	const modeParam = qp.get('mode');
+	const resolvedMode =
+		modeParam === 'domestic' || modeParam === 'international'
+			? modeParam
+			: typeof localStorage !== 'undefined' && (localStorage.getItem('zr-mode') === 'domestic' || localStorage.getItem('zr-mode') === 'international')
+				? localStorage.getItem('zr-mode')!
+				: 'international';
 	let step = $state(0);
 	let dir = $state(1);
-	let role = $state<string>(qp.get('role') ?? 'msme');
+	const qpRole = qp.get('role');
+	let role = $state<string>(roles.some((r) => r.value === qpRole) ? qpRole! : 'msme');
 	let orgName = $state('');
 	let country = $state(qp.get('role') === 'eu_importer' ? 'DE' : 'IN');
 	let taxId = $state('');
@@ -53,18 +63,24 @@
 	}
 
 	async function finish() {
-		busy = true;
 		error = '';
-		const payload = { role, org_name: orgName.trim(), country_code: country, gstin_or_eori: taxId.toUpperCase() || null, sector, plan, sandbox };
-		const r = await api<{ redirect: string }>('onboarding/complete', payload);
-		busy = false;
-		if (r.ok) {
-			window.location.assign(r.data.redirect);
+		const tier = plan === 'transporter_free' ? 'starter' : plan;
+		if (!data.user && DEMO) {
+			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}&mode=${resolvedMode}`);
 			return;
 		}
-		if (r.offline || (DEMO && r.status === 401)) {
-			const tier = plan === 'transporter_free' ? 'starter' : plan;
-			window.location.assign(`${APP_URL}/dashboard?demo_tier=${tier}&org=${encodeURIComponent(orgName.trim())}`);
+		busy = true;
+		const payload = { role, org_name: orgName.trim(), country_code: country, gstin_or_eori: taxId.toUpperCase() || null, sector, plan, sandbox };
+		const r = await api<{ redirect: string; checkout?: string }>('onboarding/complete', payload);
+		busy = false;
+		if (r.ok && r.data.checkout && !sandbox) {
+			// They chose a paid plan: go straight to checkout (the 14-day trial still applies if they leave).
+			window.location.assign(`${r.data.checkout}&currency=${resolvedMode === 'domestic' ? 'INR' : 'USD'}`);
+			return;
+		}
+		if (r.ok) {
+			const sep = r.data.redirect.includes('?') ? '&' : '?';
+			window.location.assign(`${r.data.redirect}${sep}mode=${resolvedMode}`);
 			return;
 		}
 		error = 'Could not complete onboarding. Please try again.';
@@ -134,7 +150,7 @@
 						<label class="opt sel">
 							<input type="radio" checked />
 							<span class="radio" aria-hidden="true"></span>
-							<span><span class="opt-t">Free Transporter Registration</span><span class="opt-b">List freed capacity, get verified and receive matched network loads. Organic ranking never depends on payment.</span></span>
+							<span><span class="opt-t">FreightLink carrier preview</span><span class="opt-b">Live carrier onboarding is not open yet. Explore how capacity listing, verification and network matching are designed to work; organic ranking will not depend on payment.</span></span>
 							<span class="price mono">$0</span>
 						</label>
 					{:else}

@@ -24,14 +24,18 @@ import (
 )
 
 type capture struct {
-	mu   sync.Mutex
-	last string
+	mu      sync.Mutex
+	last    string
+	subject string
+	html    string
 }
 
-func (c *capture) Send(_ context.Context, _, _, body string, _ *crypto.Key) error {
+func (c *capture) Send(_ context.Context, _ string, m auth.Message, _ *crypto.Key) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.last = body
+	c.last = m.Text
+	c.subject = m.Subject
+	c.html = m.HTML
 	return nil
 }
 
@@ -246,6 +250,10 @@ func TestOAuthPKCEAndAccountLinkingGuard(t *testing.T) {
 		t.Fatal("identity must not be linked before confirmation")
 	}
 	linkTok := strings.Split(strings.Split(cb.Header().Get("Location"), "link=")[1], "&")[0]
+	// A typo keeps the token usable.
+	if rec := do(t, h, "POST", "/api/v1/auth/link/confirm", map[string]string{"link_token": linkTok, "password": "wrong-password"}, nil, nil); rec.Code != 401 {
+		t.Fatalf("wrong password: %d %s", rec.Code, rec.Body)
+	}
 	if rec := do(t, h, "POST", "/api/v1/auth/link/confirm", map[string]string{"link_token": linkTok, "password": "Deccan-Alloy-2026!"}, nil, nil); rec.Code != 200 {
 		t.Fatalf("link confirm: %d %s", rec.Code, rec.Body)
 	}
@@ -320,5 +328,30 @@ func TestCSRFRequiredWithSession(t *testing.T) {
 	r := do(t, h, "POST", "/api/v1/onboarding/complete", body, []*http.Cookie{sess, csrf}, map[string]string{"X-CSRF-Token": csrf.Value})
 	if r.Code != 201 || !strings.Contains(r.Body.String(), "app.zevra.io/dashboard") {
 		t.Fatalf("onboarding: %d %s", r.Code, r.Body)
+	}
+}
+
+func TestLinkConfirmCapsPasswordGuesses(t *testing.T) {
+	s, mem, mail := newServer(t)
+	h := s.Routes()
+	do(t, h, "POST", "/api/v1/auth/register", map[string]string{"full_name": "Ananya", "email": "ananya@deccanalloy.in", "password": "Deccan-Alloy-2026!"}, nil, nil)
+	do(t, h, "POST", "/api/v1/auth/verify-email", map[string]string{"token": mail.token()}, nil, nil)
+	start := do(t, h, "GET", "/api/v1/auth/oauth/google/start", nil, nil, nil)
+	loc, _ := url.Parse(start.Header().Get("Location"))
+	cb := do(t, h, "GET", "/api/v1/auth/oauth/google/callback?state="+loc.Query().Get("state")+"&code=abc", nil, nil, nil)
+	linkTok := strings.Split(strings.Split(cb.Header().Get("Location"), "link=")[1], "&")[0]
+	for i := 1; i < linkMaxTries; i++ {
+		if rec := do(t, h, "POST", "/api/v1/auth/link/confirm", map[string]string{"link_token": linkTok, "password": "guess"}, nil, nil); rec.Code != 401 {
+			t.Fatalf("guess %d: %d %s", i, rec.Code, rec.Body)
+		}
+	}
+	if rec := do(t, h, "POST", "/api/v1/auth/link/confirm", map[string]string{"link_token": linkTok, "password": "guess"}, nil, nil); rec.Code != 410 {
+		t.Fatalf("last guess should burn the token: %d %s", rec.Code, rec.Body)
+	}
+	if rec := do(t, h, "POST", "/api/v1/auth/link/confirm", map[string]string{"link_token": linkTok, "password": "Deccan-Alloy-2026!"}, nil, nil); rec.Code != 410 {
+		t.Fatalf("burned token must stay unusable: %d %s", rec.Code, rec.Body)
+	}
+	if _, err := mem.IdentityBySubject(context.Background(), "google", "g-123"); err == nil {
+		t.Fatal("identity must not be linked")
 	}
 }

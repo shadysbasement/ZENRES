@@ -1,34 +1,51 @@
-import { USD_INR, USD_EUR } from './carbon';
-export type Ccy = 'USD' | 'INR' | 'EUR';
-export function money(usd: number, ccy: Ccy = 'USD', opts: { compact?: boolean; decimals?: number } = {}): string {
-	const v = ccy === 'INR' ? usd * USD_INR : ccy === 'EUR' ? usd * USD_EUR : usd;
-	const sym = ccy === 'INR' ? '₹' : ccy === 'EUR' ? '€' : '$';
-	if (opts.compact) {
-		if (ccy === 'INR') {
-			if (Math.abs(v) >= 1e7) return `${sym}${(v / 1e7).toFixed(2)} Cr`;
-			if (Math.abs(v) >= 1e5) return `${sym}${(v / 1e5).toFixed(1)} L`;
-		}
-		if (Math.abs(v) >= 1e6) return `${sym}${(v / 1e6).toFixed(2)}M`;
-		if (Math.abs(v) >= 1e3) return `${sym}${(v / 1e3).toFixed(1)}k`;
+export const num = (v: number, d = 0) => v.toLocaleString('en-IN', { maximumFractionDigits: d, minimumFractionDigits: d });
+export const pctf = (v: number, d = 1) => `${(v * 100).toFixed(d)}%`;
+
+/** Indian-style rupee formatting with lakh / crore compaction. */
+export function inr(v: number, compact = false): string {
+	if (compact) {
+		if (Math.abs(v) >= 1e7) return `₹${(v / 1e7).toFixed(2)} Cr`;
+		if (Math.abs(v) >= 1e5) return `₹${(v / 1e5).toFixed(1)} L`;
 	}
-	return `${sym}${v.toLocaleString(ccy === 'INR' ? 'en-IN' : 'en-US', { maximumFractionDigits: opts.decimals ?? 0, minimumFractionDigits: opts.decimals ?? 0 })}`;
+	return `₹${Math.round(v).toLocaleString('en-IN')}`;
 }
-export const num = (v: number, d = 0) => v.toLocaleString('en-US', { maximumFractionDigits: d, minimumFractionDigits: d });
-export const pct = (v: number, d = 1) => `${v >= 0 ? '+' : ''}${v.toFixed(d)}%`;
-export function timeAgo(isoStr: string, now = Date.now()): string {
-	const s = Math.round((now - new Date(isoStr).getTime()) / 1000);
-	if (s < 60) return 'just now';
-	if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+
+export function ago(t: number, now = Date.now()): string {
+	const s = Math.round((now - t) / 1000);
+	if (s < 45) return 'just now';
+	if (s < 3600) return `${Math.max(1, Math.floor(s / 60))}m ago`;
 	if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
 	return `${Math.floor(s / 86400)}d ago`;
 }
-export function dueIn(isoStr: string, now = Date.now()): { label: string; tone: 'crimson' | 'terracotta' | 'muted' } {
-	const d = Math.ceil((new Date(isoStr).getTime() - now) / 86400000);
-	if (d < 0) return { label: 'Overdue', tone: 'crimson' };
-	if (d === 0) return { label: 'Due today', tone: 'crimson' };
-	if (d <= 7) return { label: `Due in ${d}d`, tone: 'terracotta' };
-	return { label: `Due in ${d}d`, tone: 'muted' };
+
+export function dueIn(t: number, now = Date.now()): { label: string; tone: 'alert' | 'warn' | 'muted' } {
+	const d = Math.ceil((t - now) / 86400e3);
+	if (d < 0) return { label: `${-d}d late`, tone: 'alert' };
+	if (d === 0) return { label: 'Due today', tone: 'alert' };
+	if (d <= 5) return { label: `${d}d left`, tone: 'warn' };
+	return { label: `${d}d left`, tone: 'muted' };
 }
-export const fmtDate = (d: string) => new Date(d).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
-export const QUALITY_LABEL: Record<string, string> = { measured: 'Measured', supplier_reported: 'Supplier-Reported', estimated: 'Estimated', verified: 'Independently Verified' };
-export const QUALITY_PILL: Record<string, string> = { measured: 'pill-emerald', supplier_reported: 'pill-cobalt', estimated: 'pill-terracotta', verified: 'pill-dark' };
+
+export const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day: '2-digit', month: 'short' });
+export const dayTime = (t: number) => new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
+export const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+
+/** Shift pattern used on the Sample City floor: A 06–14, B 14–22, C 22–06, G general 09–17:30. */
+export function shiftOf(d = new Date()): { id: 'A' | 'B' | 'C'; label: string; endsAt: Date } {
+	const h = d.getHours();
+	const end = new Date(d);
+	end.setMinutes(0, 0, 0);
+	if (h >= 6 && h < 14) {
+		end.setHours(14);
+		return { id: 'A', label: 'Shift A · 06:00–14:00', endsAt: end };
+	}
+	if (h >= 14 && h < 22) {
+		end.setHours(22);
+		return { id: 'B', label: 'Shift B · 14:00–22:00', endsAt: end };
+	}
+	if (h >= 22) end.setDate(end.getDate() + 1);
+	end.setHours(6);
+	return { id: 'C', label: 'Shift C · 22:00–06:00', endsAt: end };
+}
+
+export const kg = (v: number) => (v >= 1000 ? `${(v / 1000).toFixed(v >= 10000 ? 1 : 2)} t` : `${Math.round(v)} kg`);

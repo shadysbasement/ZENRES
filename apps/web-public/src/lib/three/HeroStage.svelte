@@ -9,44 +9,47 @@
 	}
 	let { play }: Props = $props();
 
-	const HOTSPOTS: Record<HotspotId, { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string }> = {
+	type Hotspot = { n: string; pillar: string; title: string; body: string; stat: [string, string]; href: string };
+	/** The four stations of the scene, told as one manufacturing order from build to site handover. */
+	const HOTSPOTS: Record<HotspotId, Hotspot> = {
 		factory: {
 			n: '01',
-			pillar: 'Costing · Production · QC',
-			title: 'Your plant, on autopilot',
-			body: 'Quotes, T&A plans and three-tier inspections run from the records you already keep in Tally and on the floor.',
-			stat: ['3', 'inspections per order — inline, midline, final'],
-			href: '#lifecycle'
+			pillar: 'Work order · Build · Test',
+			title: 'Built to the released revision',
+			body: 'Each work order points to its drawing and BOM revision. Build stages and factory test results are recorded against the unit’s serial.',
+			stat: ['8', 'steps from engineering release to site acceptance'],
+			href: '#flow'
 		},
 		container: {
 			n: '02',
-			pillar: 'Compliance · Documents',
-			title: 'Paperwork that files itself',
-			body: 'Invoice, packing list, e-way bill and shipping bill are drafted from one order — and every batch carries a QR passport.',
-			stat: ['28', 'documents per shipment, handled'],
-			href: '#lifecycle'
+			pillar: 'Unit record · Evidence',
+			title: 'One record per serial',
+			body: 'Revision, material lots, test results, deviations and sign-offs stay linked to the unit they belong to.',
+			stat: ['1', 'record per serial, in the sample workspace'],
+			href: '#flow'
 		},
 		freight: {
 			n: '03',
-			pillar: 'FreightLink network',
-			title: 'No empty kilometres',
-			body: 'Once your consignment is delivered, the freed container is re-dispatched to the next shipper’s load in the ZENRES network.',
-			stat: ['0', 'empty runs back to base'],
-			href: '#freightlink'
+			pillar: 'Dispatch',
+			title: 'Shipped with its evidence',
+			body: 'Packing, shipment and proof of delivery join the same record. Export paperwork is an optional workflow for orders that cross a border.',
+			stat: ['0', 'separate spreadsheets in the target workflow'],
+			href: '#flow'
 		},
 		port: {
 			n: '04',
-			pillar: 'Shipping · Payment',
-			title: 'From port to paid',
-			body: 'FOB on board, B/L held until funds land, then e-BRC, RoDTEP and drawback filed — the cycle closes itself.',
-			stat: ['$51,456', 'realised, loop closed'],
-			href: '#lifecycle'
+			pillar: 'Installation · Acceptance',
+			title: 'A handover pack the customer can accept',
+			body: 'Installation, commissioning and acceptance records close the pack. In a pilot, the criteria come from your own templates.',
+			stat: ['1–2', 'workflows in a first pilot'],
+			href: '#pilot'
 		}
 	};
 
 	let host: HTMLDivElement;
 	let Canvas: Component<Record<string, unknown>> | null = $state(null);
 	let Scene: Component<Record<string, unknown>> | null = $state(null);
+	let shadowMapType = $state<number>(1);
 	let status = $state<'loading' | 'ready' | 'fallback'>('loading');
 	let active = $state(true);
 	let hovered = $state<HotspotId | null>(null);
@@ -62,10 +65,11 @@
 			status = 'fallback';
 			return () => io.disconnect();
 		}
-		Promise.all([import('@threlte/core'), import('./HeroScene.svelte')])
-			.then(([core, scene]) => {
+		Promise.all([import('@threlte/core'), import('./HeroScene.svelte'), import('three')])
+			.then(([core, scene, three]) => {
 				Canvas = core.Canvas as unknown as Component<Record<string, unknown>>;
 				Scene = scene.default as unknown as Component<Record<string, unknown>>;
+				shadowMapType = three.PCFShadowMap;
 				status = 'ready';
 			})
 			.catch(() => (status = 'fallback'));
@@ -80,9 +84,9 @@
 
 <div class="stage" bind:this={host} class:ready={status === 'ready' && play}>
 	<div class="aura" aria-hidden="true"></div>
-	<div class="canvas" role="img" aria-label="Interactive 3D model of a ZENRES-connected factory, container, freight loop and export port">
+	<div class="canvas" role="img" aria-label="Interactive 3D preview of a sample factory, container, freight corridor and export port">
 		{#if status === 'ready' && Canvas && Scene}
-			<Canvas shadows dpr={[1, 1.75]}>
+			<Canvas shadows={shadowMapType} dpr={[1, 1.75]}>
 				<Scene {play} {active} {selected} {hovered} onhover={(id: HotspotId | null) => (hovered = id)} onselect={select} />
 			</Canvas>
 		{:else if status === 'fallback'}
@@ -204,7 +208,7 @@
 	.hint {
 		position: absolute;
 		left: 50%;
-		bottom: 64px;
+		bottom: 84px;
 		transform: translateX(-50%);
 		display: inline-flex;
 		align-items: center;
@@ -236,9 +240,13 @@
 		bottom: 8px;
 		transform: translateX(-50%);
 		display: flex;
+		flex-wrap: wrap;
+		justify-content: center;
+		width: max-content;
+		max-width: calc(100% - 24px);
 		gap: 4px;
 		padding: 4px;
-		border-radius: 999px;
+		border-radius: 22px;
 		background: rgba(252, 253, 255, 0.62);
 		border: 1px solid rgba(255, 255, 255, 0.9);
 		box-shadow: 0 10px 30px -16px rgba(17, 17, 17, 0.45);
@@ -248,11 +256,11 @@
 	.legend button {
 		display: inline-flex;
 		align-items: center;
-		gap: 7px;
-		height: 32px;
-		padding: 0 12px 0 5px;
+		gap: 5px;
+		height: 28px;
+		padding: 0 9px 0 4px;
 		border-radius: 999px;
-		font-size: 12.5px;
+		font-size: 11px;
 		font-weight: 600;
 		color: var(--ink-secondary);
 		white-space: nowrap;
@@ -261,11 +269,11 @@
 	.legend .n {
 		display: grid;
 		place-items: center;
-		width: 22px;
-		height: 22px;
+		width: 20px;
+		height: 20px;
 		border-radius: 50%;
 		background: var(--surface-subtle);
-		font-size: 10px;
+		font-size: 9.5px;
 		font-weight: 700;
 		transition: background 300ms;
 	}

@@ -1,38 +1,63 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
+	import { softwareJsonLd } from '$lib/seo/site';
+	import { pilotHref } from '$lib/content';
+	import { APP_URL } from '$lib/auth';
 	import ConveyorPreloader from '$lib/components/ConveyorPreloader.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import Marquee from '$design/components/Marquee.svelte';
-	import { reveal, magnetic, parallax, scrollToTarget } from '$design/motion';
+	import { magnetic, reveal, scrollToTarget } from '$design/motion';
 	import HeroStage from '$lib/three/HeroStage.svelte';
-	import DocChaos from '$lib/components/DocChaos.svelte';
-	import Journey3D from '$lib/components/Journey3D.svelte';
-	import ExportFlow from '$lib/components/ExportFlow.svelte';
-	import PillarTabs from '$lib/components/PillarTabs.svelte';
-	import FreightCorridor from '$lib/components/FreightCorridor.svelte';
-	import PricingMatrix from '$lib/components/PricingMatrix.svelte';
-	import QrPassportDemo from '$lib/components/QrPassportDemo.svelte';
 	import SectionHead from '$lib/components/SectionHead.svelte';
 	import ScrollText from '$lib/components/ScrollText.svelte';
 	import { ui } from '$lib/stores/ui.svelte';
-	import { DISCLAIMERS } from '$lib/content';
 
-	const sectors = ['Home décor', 'Metalware', 'Handicrafts', 'Lighting', 'Furniture', 'Textiles', 'Industrial components'];
+	const equipment = ['Air handling units', 'Fan wall units', 'CRAH / CRAC units', 'Coolant distribution units', 'Chilled-water coils', 'Close-control units', 'Export manufacturers'];
 
-	const trust = [
-		['Tenant isolation', 'PostgreSQL row-level security on every tenant-scoped table. Suppliers and job-workers never see each other.'],
-		['Argon2id credentials', 'Memory-hard password hashing, mandatory email verification and optional TOTP.'],
-		['Passkeys & Proton', 'WebAuthn passkeys tuned for Proton Pass, with PGP-encrypted login links via WKD.'],
-		['Tamper-evident audit', 'SHA-256 hash-chained evidence trail with selective off-chain anchoring.']
+	const paths = [
+		{
+			id: 'cooling',
+			eyebrow: 'Critical cooling equipment',
+			title: 'Engineering release to tested, serialised unit.',
+			text: 'For OEMs building AHUs, fan walls, CRAH/CRAC units, CDUs and coils: work orders, shop-floor stages, factory test records, rework and a handover pack per serial.',
+			href: '/solutions/critical-cooling',
+			cta: 'See the cooling workflow'
+		},
+		{
+			id: 'export',
+			eyebrow: 'Export operations',
+			title: 'Orders that cross a border.',
+			text: 'A document checklist and handoff view for export orders, with carbon and QR passport previews. Most export automation is still on the roadmap, and the page says which parts.',
+			href: '/solutions/export-operations',
+			cta: 'See export operations'
+		}
+	];
+
+	const flow = [
+		['Engineering release', 'Approved drawing and BOM revision tied to the work order.'],
+		['Materials', 'Material and lot references against the BOM.'],
+		['Build', 'Fabrication and assembly stages, with who moved each unit and when.'],
+		['Factory test', 'Results against agreed limits, instrument reference and sign-off.'],
+		['Exceptions', 'Failed tests, rework and disposition, closed with a retest.'],
+		['Unit record', 'One serial linked to revision, materials, tests and deviations.'],
+		['Dispatch', 'Packing, shipment and proof of delivery.'],
+		['Site handover', 'Installation and customer acceptance evidence in one pack.']
+	];
+
+	const pilot = [
+		['One plant', 'and one product family.'],
+		['One or two workflows', 'such as order-to-test or test-to-handover.'],
+		['A fixed set of work orders', 'historical or live, agreed up front.'],
+		['Named success measures', 'and a decision date, set with your sponsor.']
 	];
 </script>
 
-<svelte:head>
-	<title>ZENRES — The export operating system. From CAD to cash, automated.</title>
-	<meta
-		name="description"
-		content="ZENRES automates the export lifecycle for Indian manufacturers — costing, T&A, inspections, compliance, shipping documents and payment — on top of the Tally books you already keep."
-	/>
-</svelte:head>
+<Seo
+	title="ZENRES | Plant execution and evidence for manufacturers"
+	description="ZENRES helps manufacturers run work orders, quality tests, serial records and handover packs. Explore a labelled sample workspace, then scope a pilot."
+	path="/"
+	jsonLd={[softwareJsonLd()]}
+/>
 
 <ConveyorPreloader ondone={() => (ui.ready = true)} />
 
@@ -43,123 +68,109 @@
 	</div>
 	<div class="container-wide hero-inner">
 		<div class="hero-copy">
-			<div class="hero-meta"><span class="dot-live"></span>The export operating system for Indian manufacturers</div>
+			<div class="hero-meta">
+				<span class="dot-live"></span>
+				Pre-launch · pilots being scoped · sample workspace uses fictional data
+			</div>
 			<SplitText
 				tag="h1"
 				class="hero-title"
 				manual
 				play={ui.ready}
 				delay={120}
-				lines={[[{ text: 'From CAD' }], [{ text: 'to cash.' }], [{ text: 'Automated.', accent: true }]]}
+				lines={[[{ text: 'From engineering' }], [{ text: 'release to' }], [{ text: 'tested unit.', accent: true }]]}
 			/>
 			<p class="hero-lede">
-				Costing, production, inspections, compliance, shipping documents and payment — run as one flow on top of the Tally books you already
-				keep.
+				ZENRES helps manufacturers coordinate work orders, quality tests, serial-level records and site handover. Explore a clearly
+				labelled sample workspace, then scope a pilot with your plant team.
 			</p>
 			<div class="hero-ctas">
-				<span use:magnetic><a href="/signup" class="btn btn-primary btn-lg" data-cursor="Start">Start free workspace <span class="arrow">→</span></a></span>
-				<button class="btn btn-lg btn-outline" onclick={() => scrollToTarget('#lifecycle', 0)}>See the lifecycle</button>
+				<span use:magnetic><a href={pilotHref('home-hero')} class="btn btn-primary btn-lg" data-cursor="Pilot">Request a pilot conversation <span class="arrow">→</span></a></span>
+				<a class="btn btn-lg btn-outline" href="{APP_URL}/dashboard">Explore the sample workflow <span aria-hidden="true">↗</span></a>
 			</div>
 			<dl class="hero-stats">
-				<div><dt>Stages, one flow</dt><dd>08</dd></div>
-				<div><dt>Documents per shipment</dt><dd>28</dd></div>
-				<div><dt>Inspections per order</dt><dd>03</dd></div>
+				<div><dt>Pilot scope</dt><dd>1 plant</dd></div>
+				<div><dt>Product family</dt><dd>1</dd></div>
+				<div><dt>Workflows</dt><dd>1–2</dd></div>
 			</dl>
 		</div>
 		<div class="hero-stage">
 			<HeroStage play={ui.ready} />
 		</div>
 	</div>
-	<button class="scroll-cue" onclick={() => scrollToTarget('#chaos-title', -140)} aria-label="Scroll to the next section">
+	<button class="scroll-cue" onclick={() => scrollToTarget('#paths', -100)} aria-label="Scroll to the next section">
 		<span>Scroll</span><i aria-hidden="true"></i>
 	</button>
 </section>
 
-<!-- ───────────────────────── SECTOR BAND ───────────────────────── -->
+<!-- ───────────────────────── EQUIPMENT BAND ───────────────────────── -->
 <section class="band" aria-label="Who ZENRES is built for">
 	<Marquee speed={42}>
-		{#each sectors as s (s)}
+		{#each equipment as s (s)}
 			<span class="band-item">{s}</span><span class="band-sep" aria-hidden="true"></span>
 		{/each}
 	</Marquee>
 </section>
 
-<!-- ───────────────────────── THE PROBLEM ───────────────────────── -->
-<DocChaos />
+<!-- ───────────────────────── AUDIENCE PATHS ───────────────────────── -->
+<section class="section container-wide" id="paths">
+	<SectionHead index="01" label="Start here" title="What do you" serif="make and ship?">
+		Pick the path that matches your work. Shipping in India or abroad is a detail of each order, not a separate product.
+	</SectionHead>
+	<div class="paths">
+		{#each paths as p, i (p.id)}
+			<a class="card path" href={p.href} use:reveal={{ delay: i * 80 }}>
+				<span class="eyebrow">{p.eyebrow}</span>
+				<h3>{p.title}</h3>
+				<p>{p.text}</p>
+				<span class="path-cta">{p.cta} <span aria-hidden="true">→</span></span>
+			</a>
+		{/each}
+	</div>
+</section>
 
 <!-- ───────────────────────── MANIFESTO ───────────────────────── -->
 <section class="manifesto container">
 	<ScrollText
-		text="Indian factories already keep meticulous records. Exporting asks for *twenty-eight* more documents, three inspections and a dozen sign-offs. ZENRES turns the records you trust into everything an export needs — and keeps every container *moving.*"
+		text="Build milestones slip in spreadsheets. Test results sit in folders. Customers wait for a handover pack someone assembles by hand. ZENRES keeps the *order*, the *unit* and its *evidence* in one record."
 	/>
 </section>
 
-<!-- ───────────────────────── LIFECYCLE (3D) ───────────────────────── -->
-<Journey3D />
-
-<!-- ───────────────────────── STAGE BY STAGE ───────────────────────── -->
-<ExportFlow />
-
-<!-- ───────────────────────── PLATFORM ───────────────────────── -->
-<section class="section container-wide" id="platform">
-	<SectionHead index="04" label="The platform" title="Plus everything" serif="you already run on.">
-		Business records and a live 3D twin of the plant, measured carbon, batch passports, the FreightLink network and buyer discovery — one
-		tenant-isolated data model under every stage.
+<!-- ───────────────────────── ORDER TO HANDOVER ───────────────────────── -->
+<section class="section container-wide" id="flow">
+	<SectionHead index="02" label="Order to handover" title="One work order," serif="one traceable unit.">
+		The sample workspace walks a fictional cooling order through these steps. In a pilot, the fields, test limits and sign-offs come from
+		your own templates.
 	</SectionHead>
-	<PillarTabs />
+	<ol class="flow">
+		{#each flow as [title, text], i (title)}
+			<li use:reveal={{ delay: i * 45 }}>
+				<span class="mono">{String(i + 1).padStart(2, '0')}</span>
+				<h3>{title}</h3>
+				<p>{text}</p>
+			</li>
+		{/each}
+	</ol>
+	<p class="section-note">
+		Sample workspace: simulated data for a fictional manufacturer. Live connectors, imports and evidence storage are not launched yet;
+		<a class="link-u" href="/features">see the feature status page</a>.
+	</p>
 </section>
 
-<!-- ───────────────────────── FREIGHTLINK ───────────────────────── -->
-<section class="section container-wide" id="freightlink">
-	<SectionHead index="05" label="FreightLink network" title="No empty" serif="kilometres.">
-		Once your consignment is delivered, the container doesn’t drive home empty. Its freed capacity goes to the ZENRES network and is
-		re-dispatched to the next shipper’s load — wherever that load is going.
+<!-- ───────────────────────── PILOT ───────────────────────── -->
+<section class="section container-wide" id="pilot">
+	<SectionHead index="03" label="How a pilot works" title="Small, bounded" serif="and measured.">
+		We don't sell the whole roadmap. A pilot covers one workflow you care about, with success measures and a decision date agreed before
+		any data is loaded. Fees are agreed per pilot after a discovery call.
 	</SectionHead>
-	<FreightCorridor />
-</section>
-
-<!-- ───────────────────────── TRACEABILITY ───────────────────────── -->
-<section class="section container-wide" id="traceability">
-	<SectionHead index="06" label="Batch passports" title="One container." serif="Every batch inside it.">
-		Container ZV-001 links to production batches A-101, A-102 and A-103. Each scanner sees only what their role permits.
-	</SectionHead>
-	<QrPassportDemo />
-</section>
-
-<!-- ───────────────────────── PRICING ───────────────────────── -->
-<section class="section container-wide" id="pricing">
-	<SectionHead index="07" label="Pricing" title="From first order" serif="to full scale.">
-		Each workspace is complete for its tier. Higher-tier capabilities never appear as padlocks — only as a quiet suggestion when your own
-		work calls for them.
-	</SectionHead>
-	<PricingMatrix />
-	<p class="section-note">{DISCLAIMERS.reporting}</p>
-</section>
-
-<!-- ───────────────────────── TRUST ───────────────────────── -->
-<section class="trust-wrap on-dark">
-	<div class="section container-wide trust">
-		<div>
-			<span class="eyebrow" use:reveal><span class="idx">08</span> — Security</span>
-			<h2 class="trust-title" use:reveal={{ delay: 80 }}>Secure <span>by design.</span></h2>
-			<div class="trust-grid">
-				{#each trust as [title, body], i (title)}
-					<div class="trust-item" use:reveal={{ delay: i * 90 }}>
-						<span class="ti">0{i + 1}</span>
-						<h3>{title}</h3>
-						<p>{body}</p>
-					</div>
-				{/each}
-			</div>
-		</div>
-		<div class="trust-visual" aria-hidden="true">
-			<div class="tv-inner" use:parallax={0.06}>
-				<span>sha256 · 9f2c…e41a</span>
-				<span>rls · org_id = current_setting('app.current_org_id')</span>
-				<span>argon2id · t=3 m=64MiB p=4</span>
-				<span>webauthn · proton pass</span>
-			</div>
-		</div>
+	<div class="pilot">
+		{#each pilot as [lead, rest], i (lead)}
+			<div class="card pilot-item" use:reveal={{ delay: i * 60 }}><strong>{lead}</strong> <span>{rest}</span></div>
+		{/each}
+	</div>
+	<div class="pilot-ctas">
+		<a href={pilotHref('home-pilot')} class="btn btn-primary btn-lg">Request a pilot conversation <span class="arrow">→</span></a>
+		<a href="/pricing" class="btn btn-lg">How pilots are priced</a>
 	</div>
 </section>
 
@@ -399,91 +410,6 @@
 		color: var(--ink-faint);
 	}
 
-	/* TRUST */
-	.trust-wrap {
-		background: #0e0e0f;
-	}
-	.trust {
-		display: grid;
-		grid-template-columns: 8fr 4fr;
-		gap: clamp(24px, 4vw, 64px);
-		align-items: stretch;
-	}
-	.trust-title {
-		margin: 18px 0 40px;
-		font-size: clamp(2.4rem, 4.4vw, 4.4rem);
-		letter-spacing: -0.05em;
-		line-height: 1;
-	}
-	.trust-title span {
-		color: var(--zr-steel);
-	}
-	.trust-grid {
-		display: grid;
-		grid-template-columns: 1fr 1fr;
-		border-top: 1px solid #2e3035;
-	}
-	.trust-item {
-		padding: 28px 28px 28px 0;
-		border-bottom: 1px solid #2e3035;
-		display: flex;
-		flex-direction: column;
-		gap: 10px;
-	}
-	.trust-item:nth-child(odd) {
-		border-right: 1px solid #2e3035;
-	}
-	.trust-item:nth-child(even) {
-		padding-left: 28px;
-	}
-	.ti {
-		font-family: var(--font-mark);
-		font-size: 11px;
-		color: #8a8f98;
-	}
-	.trust-item h3 {
-		font-size: 1.35rem;
-	}
-	.trust-item p {
-		font-size: var(--fs-sm);
-		color: #8a8f98;
-	}
-	.trust-visual {
-		position: relative;
-		border-radius: var(--radius-lg);
-		overflow: hidden;
-		min-height: 280px;
-		background-color: #151618;
-		background-image: linear-gradient(#222428 1px, transparent 1px), linear-gradient(90deg, #222428 1px, transparent 1px);
-		background-size: 28px 28px;
-	}
-	.tv-inner {
-		position: absolute;
-		inset: 0;
-		display: flex;
-		flex-direction: column;
-		justify-content: center;
-		gap: 14px;
-		padding: 28px;
-	}
-	.tv-inner span {
-		font-family: var(--font-mono);
-		font-size: 12px;
-		color: #dcdce0;
-		background: #0e0e0f;
-		border: 1px solid #2e3035;
-		padding: 8px 10px;
-		border-radius: 6px;
-		width: fit-content;
-	}
-	.tv-inner span:nth-child(2) {
-		margin-left: 18px;
-		color: var(--zr-sky);
-	}
-	.tv-inner span:nth-child(3) {
-		margin-left: 8px;
-	}
-
 	@media (max-width: 1100px) {
 		.hero-inner {
 			grid-template-columns: 1fr;
@@ -500,27 +426,111 @@
 			display: none;
 		}
 	}
-	@media (max-width: 900px) {
-		.trust {
-			grid-template-columns: 1fr;
-		}
-	}
 	@media (max-width: 600px) {
-		.trust-grid {
-			grid-template-columns: 1fr;
-		}
-		.trust-item:nth-child(odd) {
-			border-right: 0;
-		}
-		.trust-item:nth-child(even) {
-			padding-left: 0;
-		}
 		.hero {
 			padding-top: 104px;
 		}
 		.hero-stats > div {
 			padding-right: 18px;
 			margin-right: 18px;
+		}
+	}
+	/* AUDIENCE PATHS */
+	.paths {
+		display: grid;
+		grid-template-columns: repeat(2, minmax(0, 1fr));
+		gap: var(--gap);
+	}
+	.path {
+		display: flex;
+		flex-direction: column;
+		align-items: flex-start;
+		gap: 14px;
+		padding: clamp(24px, 3vw, 40px);
+		min-height: 300px;
+		color: inherit;
+		transition: transform 400ms var(--ease-expo), box-shadow 400ms var(--ease-out);
+	}
+	.path:hover {
+		transform: translateY(-5px);
+		box-shadow: 0 14px 38px #53668a12;
+	}
+	.path h3 {
+		font-size: var(--fs-h2, 1.8rem);
+		letter-spacing: var(--tracking-display);
+		color: var(--ink-primary);
+		max-width: 18ch;
+	}
+	.path p {
+		max-width: 52ch;
+		line-height: 1.6;
+	}
+	.path-cta {
+		margin-top: auto;
+		font-weight: 600;
+		color: var(--ink-primary);
+	}
+	/* ORDER TO HANDOVER */
+	.flow {
+		list-style: none;
+		padding: 0;
+		margin: 0;
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		border-top: var(--hairline);
+	}
+	.flow li {
+		padding: 22px 20px 26px 0;
+		border-bottom: var(--hairline);
+	}
+	.flow .mono {
+		font: 12px var(--font-mono);
+		color: var(--brand-emerald);
+	}
+	.flow h3 {
+		margin-top: 14px;
+		font-size: 1.15rem;
+		color: var(--ink-primary);
+	}
+	.flow p {
+		margin-top: 6px;
+		font-size: var(--fs-sm);
+		line-height: 1.55;
+		max-width: 30ch;
+	}
+	/* PILOT */
+	.pilot {
+		display: grid;
+		grid-template-columns: repeat(4, minmax(0, 1fr));
+		gap: var(--gap);
+	}
+	.pilot-item {
+		padding: 22px;
+		line-height: 1.5;
+	}
+	.pilot-item strong {
+		display: block;
+		color: var(--ink-primary);
+		font-size: 1.1rem;
+		margin-bottom: 6px;
+	}
+	.pilot-ctas {
+		display: flex;
+		flex-wrap: wrap;
+		gap: 10px;
+		margin-top: 32px;
+	}
+	@media (max-width: 1000px) {
+		.flow,
+		.pilot {
+			grid-template-columns: repeat(2, minmax(0, 1fr));
+		}
+	}
+	@media (max-width: 650px) {
+		.paths,
+		.flow,
+		.pilot {
+			grid-template-columns: 1fr;
 		}
 	}
 </style>

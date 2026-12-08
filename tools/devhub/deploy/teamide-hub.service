@@ -1,0 +1,27 @@
+[Unit]
+Description=ZENRES Development Hub hub
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=teamide
+Group=teamide
+WorkingDirectory=/opt/teamide-hub
+Environment=NODE_ENV=production HOST=127.0.0.1 PORT=7420 TEAMIDE_DB=/var/lib/teamide/hub.db TEAMIDE_DOWNLOADS=/var/lib/teamide/downloads
+EnvironmentFile=-/etc/teamide/hub.env
+ExecStart=/usr/bin/node src/cli.js serve
+Restart=always
+RestartSec=3
+# hardening
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ReadWritePaths=/var/lib/teamide /var/backups/teamide
+CapabilityBoundingSet=
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

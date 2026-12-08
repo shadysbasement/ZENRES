@@ -1,7 +1,13 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
-	import { PILLARS } from '$lib/content';
+	import { PILLARS, DOMESTIC_PILLARS } from '$lib/content';
 	import { reveal } from '$design/motion';
+	import type { MarketMode } from '$lib/stores/ui.svelte';
+
+	interface Props {
+		mode?: MarketMode;
+	}
+	let { mode = 'international' }: Props = $props();
 
 	let active = $state(0);
 	let progress = $state(0);
@@ -9,6 +15,14 @@
 	let inView = $state(false);
 	let root: HTMLElement;
 	const DURATION = 8000;
+
+	const list = $derived(mode === 'domestic' ? DOMESTIC_PILLARS : PILLARS);
+
+	$effect(() => {
+		void mode;
+		active = 0;
+		progress = 0;
+	});
 
 	onMount(() => {
 		const io = new IntersectionObserver(([e]) => (inView = e.isIntersecting), { threshold: 0.3 });
@@ -22,7 +36,7 @@
 				progress += dt / DURATION;
 				if (progress >= 1) {
 					progress = 0;
-					active = (active + 1) % PILLARS.length;
+					active = (active + 1) % list.length;
 				}
 			}
 			raf = requestAnimationFrame(tick);
@@ -39,15 +53,15 @@
 		progress = 0;
 	}
 
-	const p = $derived(PILLARS[active]);
+	const p = $derived(list[active] ?? list[0]);
 
 	// deterministic pseudo-QR pattern
 	const qr = Array.from({ length: 81 }, (_, i) => ((i * 7919 + 13) % 11) % 3 !== 0);
 </script>
 
 <div class="pillars" bind:this={root} onpointerenter={() => (paused = true)} onpointerleave={() => (paused = false)} role="presentation">
-	<div class="list" role="tablist" aria-label="Four connected pillars">
-		{#each PILLARS as pillar, i (pillar.index)}
+	<div class="list" role="tablist" aria-label="Platform capabilities">
+		{#each list as pillar, i (pillar.index)}
 			<button
 				role="tab"
 				class="item"
@@ -64,7 +78,7 @@
 	</div>
 
 	<div class="stage card" role="tabpanel" use:reveal={{ delay: 120 }}>
-		{#key active}
+		{#key `${mode}-${active}`}
 			<div class="stage-inner">
 				<div class="copy">
 					<span class="eyebrow">{p.index} — {p.name}</span>
@@ -82,10 +96,24 @@
 							<div class="v-box mono"><span class="eyebrow">Source</span>Tally.ERP 9</div>
 							<div class="v-flow"><span></span><span></span><span></span></div>
 							<div class="v-rows">
-								{#each [['SAL/2611/0418', 'Sales', '$18,420'], ['PUR/2611/0233', 'Purchase', '$9,870'], ['STK/2611/0091', 'Stock', '42.6 t'], ['BOM/AL-6063', 'BOM', '4 inputs']] as row, i (row[0])}
+								{#each [['SAL/2611/0418', 'Sales', mode === 'domestic' ? '₹16,20,960' : '$18,420'], ['PUR/2611/0233', 'Purchase', mode === 'domestic' ? '₹8,68,560' : '$9,870'], ['STK/2611/0091', 'Stock', '42.6 t'], ['BOM/AL-6063', 'BOM', '4 inputs']] as row, i (row[0])}
 									<div class="v-row mono" style="--i:{i}"><span>{row[0]}</span><span>{row[1]}</span><span>{row[2]}</span></div>
 								{/each}
 							</div>
+						</div>
+					{:else if mode === 'domestic' && active === 1}
+						<div class="v-rows">
+							<div class="v-box mono"><span class="eyebrow">3D Twin Preview</span>Sample Plant · 36/40 on shift</div>
+							{#each [['PROD-A', 'Smelting · 142 kW', '11/12'], ['PROD-B', 'Extrusion · 118 kW', '12/12'], ['PACK-01', 'QR Bundling · 34 kW', '07/08'], ['WH-01', 'Dispatch Bay · 16 kW', '06/06']] as row, i (row[0])}
+								<div class="v-row mono" style="--i:{i}"><span>{row[0]}</span><span>{row[1]}</span><span>{row[2]}</span></div>
+							{/each}
+						</div>
+					{:else if mode === 'domestic' && active === 2}
+						<div class="v-rows">
+							<div class="v-box mono"><span class="eyebrow">FreightLink Sample Corridors</span>DEL ↔ BOM · LDH ↔ DEL</div>
+							{#each [['DEL → BOM', '32 ft container', '180 → 140 L'], ['LDH → DEL', '19 ft closed', '64 → 51 L'], ['PICKUP QR', 'Bhiwandi → Pune', 'Digital POD']] as row, i (row[0])}
+								<div class="v-row mono" style="--i:{i}"><span>{row[0]}</span><span>{row[1]}</span><span>{row[2]}</span></div>
+							{/each}
 						</div>
 					{:else if active === 1}
 						<div class="v-carbon">

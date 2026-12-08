@@ -1,0 +1,193 @@
+name: dev-deploy
+# Every push to the shared `dev` branch (made by the ZENRES Development Hub when a teammate approves an
+# agent's work) is checked, deployed to production on Vercel, and then promoted to the live branch.
+# Each stage reports to the hub so every teammate sees it live.
+#
+# Safety layout:
+#  - preflight: no dependencies installed; refuses anything but `dev` and refuses to deploy when the live
+#    branch has commits that `dev` lacks (so production and the live branch can never diverge).
+#  - checks: read-only token, no persisted git credentials, no secrets. Same gate as ci.yml plus the hub.
+#  - deploy: secrets only here; the Vercel CLI is pinned and installed in a step without secrets.
+#  - promote: the only job that can push, and it installs nothing.
+
+on:
+  push:
+    branches: [dev]
+
+concurrency:
+  group: dev-deploy
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+env:
+  LIVE_BRANCH: feat/auth-payments-mode-revamp
+  HUB_URL: https://139-84-168-113.sslip.io/api/deploy
+  VERCEL_ORG_ID: team_BMZNVx49BH7pFj9NMKkWvL9C
+  VERCEL_CLI: vercel@65.9.0
+
+jobs:
+  preflight:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Only the dev branch ships
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/dev" ]; then echo "::error::dev-deploy only runs for dev (got $GITHUB_REF)"; exit 1; fi
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0, persist-credentials: false }
+      - name: Live branch must be able to fast-forward to this commit
+        run: |
+          git fetch -q origin "$LIVE_BRANCH"
+          if ! git merge-base --is-ancestor "origin/$LIVE_BRANCH" "$GITHUB_SHA"; then
+            echo "::error::$LIVE_BRANCH has commits that are not in dev. Merge $LIVE_BRANCH into dev first."; exit 1
+          fi
+      - name: Report
+        if: always()
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: |
+          bash .github/scripts/devhub-report.sh checks "$([ '${{ job.status }}' = success ] && echo running || echo failed)" \
+            "$([ '${{ job.status }}' = success ] && echo 'Running checks' || echo 'Blocked: the live branch has commits that dev lacks')"
+
+  web:
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: node scripts/check-palette.mjs
+      - run: npm run check
+      - run: npm test
+      - run: npm run build
+      - run: npx playwright install --with-deps chromium
+      - run: npx playwright test --project=desktop-1440
+        working-directory: apps/web-public
+      - run: npx playwright test
+        working-directory: apps/web-app
+
+  go:
+    needs: preflight
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:17-alpine
+        env: { POSTGRES_USER: zevra, POSTGRES_PASSWORD: zevra, POSTGRES_DB: zevra }
+        ports: ["5432:5432"]
+        options: --health-cmd "pg_isready -U zevra" --health-interval 3s --health-retries 20
+    defaults: { run: { working-directory: services } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-go@v5
+        with: { go-version: "1.26", cache-dependency-path: services/go.sum }
+      - run: go vet ./...
+      - run: go test -race ./...
+      - name: Apply migrations and seed the pilot
+        env: { PGPASSWORD: zevra, DATABASE_URL: "postgres://zevra:zevra@localhost:5432/zevra?sslmode=disable" }
+        run: |
+          for f in ../db/migrations/*.sql; do psql -h localhost -U zevra -d zevra -v ON_ERROR_STOP=1 -f "$f"; done
+          go run ./core-api/cmd/seed-pilot
+
+  worker:
+    needs: preflight
+    runs-on: ubuntu-latest
+    defaults: { run: { working-directory: services/intel-worker } }
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install -e ".[dev]"
+      - run: pytest -q
+
+  devhub:
+    needs: preflight
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - run: npm ci && npm test
+        working-directory: tools/devhub/hub
+      - run: npm ci && npm run build
+        working-directory: tools/devhub/app
+
+  report-checks:
+    needs: [preflight, web, go, worker, devhub]
+    if: always() && needs.preflight.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: .github/scripts }
+      - env:
+          DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
+          RESULTS: "web=${{ needs.web.result }} go=${{ needs.go.result }} worker=${{ needs.worker.result }} devhub=${{ needs.devhub.result }}"
+        run: |
+          if [ "$RESULTS" = "web=success go=success worker=success devhub=success" ]; then
+            bash .github/scripts/devhub-report.sh checks passed "All checks passed"
+          else
+            bash .github/scripts/devhub-report.sh checks failed "Checks failed ($RESULTS). Nothing was deployed."
+          fi
+
+  deploy:
+    needs: [web, go, worker, devhub]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24 }
+      - name: Install the pinned Vercel CLI (no secrets in this step)
+        run: npm install --global --ignore-scripts "$VERCEL_CLI" && vercel --version
+      - name: Deploy auth service, website and app
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then
+            bash .github/scripts/devhub-report.sh deploy failed "VERCEL_TOKEN secret is missing"
+            echo "::error::Add the VERCEL_TOKEN repository secret"; exit 1
+          fi
+          bash .github/scripts/devhub-report.sh deploy running "Deploying auth service, website and app"
+          deploy() { # project-id dir
+            rm -rf .vercel services/.vercel
+            (cd "$2" && VERCEL_PROJECT_ID="$1" vercel deploy --prod --yes --token="$VERCEL_TOKEN" \
+              --meta githubCommitSha="$GITHUB_SHA" --meta githubCommitRef="$GITHUB_REF_NAME")
+          }
+          deploy prj_swSqYxaoFsdFcVIhuShLckCOLiDQ services
+          deploy prj_DUoGzgKh61JcoTiWHyG2JA0SpglC .
+          deploy prj_8bBJAUFr06p93jBk576dsKXbQ63G .
+          bash .github/scripts/devhub-report.sh deploy passed "Live" \
+            '{"public":"https://www.zenres.in","app":"https://app.zenres.in","auth":"https://zenres-auth.vercel.app"}'
+      - name: Report deploy failure
+        if: failure()
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: bash .github/scripts/devhub-report.sh deploy failed "Vercel deploy failed; see the Actions log"
+
+  promote:
+    needs: deploy
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - name: Fast-forward the live branch
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: |
+          bash .github/scripts/devhub-report.sh promote running "Updating $LIVE_BRANCH"
+          git fetch -q origin "$LIVE_BRANCH"
+          if ! git merge-base --is-ancestor "origin/$LIVE_BRANCH" "$GITHUB_SHA"; then
+            bash .github/scripts/devhub-report.sh promote failed "$LIVE_BRANCH moved during the deploy; merge it into dev"
+            echo "::error::$LIVE_BRANCH moved during the deploy"; exit 1
+          fi
+          git push origin "$GITHUB_SHA:refs/heads/$LIVE_BRANCH"
+          bash .github/scripts/devhub-report.sh promote passed "$LIVE_BRANCH now matches production"
+      - name: Report promote failure
+        if: failure()
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: bash .github/scripts/devhub-report.sh promote failed "Could not update $LIVE_BRANCH; see the Actions log"

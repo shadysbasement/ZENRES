@@ -9,10 +9,13 @@
 	import { page } from '$app/state';
 	import Cursor from '$design/components/Cursor.svelte';
 	import { initSmoothScroll } from '$design/motion';
+	import { ui } from '$lib/stores/ui.svelte';
 
 	let { children } = $props();
 
 	onMount(() => {
+		// Restore the visitor's Domestic/International choice (or ?mode=) on whichever page they land on.
+		ui.initMode(new URLSearchParams(location.search));
 		let cleanup: (() => void) | undefined;
 		initSmoothScroll().then((c) => (cleanup = c));
 		return () => cleanup?.();

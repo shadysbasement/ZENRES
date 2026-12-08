@@ -56,8 +56,8 @@
 		position: fixed;
 		inset: 0;
 		z-index: 200;
-		background: rgba(75, 92, 120, 0.16);
-		backdrop-filter: blur(3px);
+		background: var(--scrim);
+		backdrop-filter: blur(2px);
 		opacity: 0;
 		pointer-events: none;
 		transition: opacity 400ms var(--ease-out);
@@ -75,16 +75,25 @@
 		width: min(var(--w), calc(100vw - 16px));
 		display: flex;
 		flex-direction: column;
-		background: #fcfdfffa;
-		backdrop-filter: blur(30px);
-		border: 1px solid #fff;
-		border-radius: var(--radius-lg);
-		box-shadow: var(--shadow-pop);
+		background: var(--surface-glass);
+		border: 1px solid var(--border);
+		backdrop-filter: var(--blur);
+		-webkit-backdrop-filter: var(--blur);
+		color: var(--text-2);
+		border-radius: 28px;
+		box-shadow: var(--shadow-3);
 		transform: translateX(calc(100% + 24px));
-		transition: transform 650ms var(--ease-expo);
+		visibility: hidden;
+		transition:
+			transform 650ms var(--ease-expo),
+			visibility 0s linear 650ms;
 	}
 	.drawer.open {
 		transform: none;
+		visibility: visible;
+		transition:
+			transform 650ms var(--ease-expo),
+			visibility 0s;
 	}
 	header {
 		display: flex;
@@ -96,7 +105,9 @@
 	}
 	h2 {
 		margin-top: 4px;
-		font-size: 1.3rem;
+		font-size: 1.5rem;
+		font-weight: 400;
+		letter-spacing: -0.03em;
 	}
 	.x {
 		width: 32px;

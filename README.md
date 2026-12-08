@@ -21,7 +21,7 @@ This monorepo implements both Codex plans:
 zevra/
 ├── apps/
 │   ├── web-public/        # public site — landing, pricing, FreightLink, QR resolver, auth, onboarding, hidden vault
-│   └── web-app/           # workspace — 3D digital twin, all four pillars, silent tier gating, ops vault
+│   └── web-app/           # FläktGroup India pilot — Plot 87 3D twin, production, quality, machines, energy, carbon, EHS; ops vault
 ├── packages/design/       # shared tokens, self-hosted fonts, motion primitives, preloader, cursor
 ├── services/
 │   ├── auth-api/          # Argon2id, Google/Apple OIDC+PKCE, Proton magic link + WKD + passkeys, PGP vault
@@ -37,7 +37,7 @@ zevra/
 
 ## Quick start — the design, in two commands
 
-The two web apps run standalone on seeded pilot data (Deccan Alloy Works, an aluminium MSME in Chakan, Pune), so you can explore every screen without any backend.
+Both web apps run standalone on seeded data, so you can explore every screen without any backend. The public site uses the Deccan Alloy Works MSME story; the workspace (`apps/web-app`) is the **FläktGroup India · Greater Noida pilot** (Unit 1, Plot 87).
 
 ```bash
 npm install
@@ -48,7 +48,7 @@ npm run dev:public   # http://localhost:5173
 npm run dev:app      # http://localhost:5174
 ```
 
-In the app, open the avatar menu → **Demo organisation** to switch between **MSME Starter**, **MSME Growth** and **EU Importer Hub** and watch the workspace re-shape itself.
+In the workspace, everything you change (orders, tests, tickets, stock moves, safety observations) is saved in the browser; **Settings → Reset demo data** restores the seed. Toggle light/dark from the sun/moon button in the top bar.
 
 ## Full stack
 
@@ -92,7 +92,7 @@ The public `/features` page distinguishes interactive sample workflows, pilot ba
 
 **Hidden PGP admin vault** — no link, sitemap, robots entry or client-bundle string points at it. The gate lives at `ADMIN_GATE_PATH` behind a catch-all route that 404s every other path identically; `Ctrl+Shift+Alt+Z` (or five Shift-clicks on the footer build ID) opens a passphrase prompt that only the server can resolve. The admin requests an RFC 9580 challenge encrypted to their pinned key, decrypts and clearsigns it offline (`gpg --decrypt | gpg --clearsign`), and the Go verifier checks signer fingerprint, verified bytes (constant-time hash compare), 120 s expiry, /24 subnet, 3-attempt cap and atomic single-use consumption. Unknown identifiers receive an indistinguishable decoy challenge. A one-time handoff code becomes a host-only `__Host-zv_ops` cookie on the app, bound to UA + subnet with 4 h / 30 min expiry.
 
-**Web app** — procedural Threlte/Three.js factory twin (production lines with furnaces and a moving gantry, packaging conveyor with instanced crates sized from live WIP, glass mezzanine offices, racking whose fill heights track stock), camera presets, workers/SKUs/emissions overlays, Studio/CAD modes, 2D SVG fallback and a zone inspector whose edits broadcast to every open tab. Mail bell (Buyers & Agencies / Deadlines / Alerts) with RFQ conversion; ⌘K command palette; dedicated pages for every module in both blueprints; **silent tier gating** — locked modules never reach the DOM and 15 trigger-to-whisper rules surface calm, dismissible hints (14-day cooldown) only when your own actions call for them.
+**Web app (FläktGroup India pilot)** — a plant operations workspace for Unit 1, Plot 87, Ecotech-1 Ext-1, Greater Noida, built from the facility research dossier (`src/lib/flakt/`). A 1:1-scaled Threlte twin of the mounted PLANT LAYOUT plaque — 10,000 m² plot, 4,847 m² shop floor, 750 m² glazed office with EXPO Center, ~8xx m² steel mezzanine (RM Store + upper enclosures), AHU Assembly Cells 1–6 under an animated EOT crane, Fiber & Laminate Room, Panel Cells 1–3 (Amada AE 2510 NT, EHP 110 press brakes), CCU Cell with Multi-DENCO islands, Lab for CCU, BAV fan-casing rolling, the AHRI coil cell with immersion leak tank and hoist, the outdoor AMCA fan rig and the blue-epoxy aisle with flow arrows. Overlays for machine status, orders, energy, live sensors, crew and model fidelity (plaque / video / inferred); camera presets, cut-away, 2D plaque plan and a zone inspector that drives machine state. Modules: Command Center, Production (kanban + work-order routing + unit serials), Quality Lab (coil leak, AMCA 210/300, CCU run, EN 1886 with auto pass/fail and the Customer Concern Room Top-5 boards), Machines (OEE, PM, tickets), Stores (kanban racking, auto purchase requests), Dispatch (FreightLink return loads), Energy & BMS (three sensor layers over BACnet/Modbus/OPC UA/MQTT, ISO 50001 register), Carbon & Passports (product footprints, Scope 1–3, what-if, QR unit passports), EHS, India Sites and Settings. Full light and dark themes; the twin switches to a night-shift look in dark. Orders, readings and people (other than the plant director) are sample data.
 
 ## Enrolling a real admin key
 
@@ -103,13 +103,13 @@ make enroll-admin HANDLE=zv-founder-01 KEY=founder.asc
 
 Set `ADMIN_GATE_PATH`, `ADMIN_GATE_SECRET` and `ADMIN_GATE_PASSPHRASE_SHA256` (sha256 of your trigger passphrase) in the deployment's secret store — never in git. For local testing without GnuPG, `services/auth-api/cmd/vault-dev-sign` generates a throwaway key and performs the decrypt + clearsign step.
 
-The deployed auth service lives in the `services` Vercel project. Run migrations `001` and `003` against its Postgres database, then enroll a public key with `make enroll-admin`. The public and app projects both need `AUTH_API_URL`; the public site and auth API share `ADMIN_GATE_SECRET`, while the app and auth API share `INTERNAL_API_SECRET`. The one-time handoff is stored in Postgres so it works across Vercel instances.
+The deployed auth service lives in the `services` Vercel project. Run migrations `001`–`008` in order against its Postgres database (the auth service also uses `002`'s organizations tables and `008`'s MFA and billing tables), then enroll a public key with `make enroll-admin`. The public and app projects both need `AUTH_API_URL`; the public site and auth API share `ADMIN_GATE_SECRET`, while the app and auth API share `INTERNAL_API_SECRET`. The one-time handoff is stored in Postgres so it works across Vercel instances.
 
 ## Legal release preparation
 
 The six ZENRES legal pages are review drafts available in local development. They return 404 in production, have no production footer links and are excluded from the sitemap until the copy is approved. The legal text in `apps/web-public/src/lib/legal/policies.ts` still contains explicit review notes, so setting environment variables alone cannot publish it. An approved revision must replace those notes and change the `LEGAL_COPY_APPROVED` gate in `apps/web-public/src/lib/server/legal.ts` after legal review.
 
-Before enabling account registration under the approved terms, confirm the actual operator or legal entity, contact address, support and privacy contacts, jurisdiction, retention schedule, policy versions and effective date in `.env.example`; review actual processing and vendor inventory, commercial/refund terms, and any needed DPA or partner agreements. ZENRES is currently an unincorporated project operated by Syed Mohammad Sufyan Ali, so public text must not claim a registered company exists. Apply migration `004_zenres_legal_consent.sql` to the auth database, then configure `ZENRES_LEGAL_APPROVED=true` with the same terms and privacy versions in the public and auth services. The app can set `PUBLIC_LEGAL_PUBLISHED=true` only when those public routes are live. New account creation then requires the current terms acceptance and privacy acknowledgement, stores immutable versioned events, and offers separate optional marketing consent with an account withdrawal control. New Google, Apple and Proton signups are held to the email flow until their own consent capture is implemented.
+Before enabling account registration under the approved terms, confirm the actual operator or legal entity, contact address, support and privacy contacts, jurisdiction, retention schedule, policy versions and effective date in `.env.example`; review actual processing and vendor inventory, commercial/refund terms, and any needed DPA or partner agreements. ZENRES is operated by ZENRES Technologies LLC, registered in Colorado, USA; contact details live in `apps/web-public/src/lib/support/contact.ts`. Apply migration `004_zenres_legal_consent.sql` to the auth database, then configure `ZENRES_LEGAL_APPROVED=true` with the same terms and privacy versions in the public and auth services. The app can set `PUBLIC_LEGAL_PUBLISHED=true` only when those public routes are live. New account creation then requires the current terms acceptance and privacy acknowledgement, stores immutable versioned events, and offers separate optional marketing consent with an account withdrawal control. New Google, Apple and Proton signups are held to the email flow until their own consent capture is implemented.
 
 The retention and deletion/export procedures still require an approved schedule and an operator workflow. A disposable Postgres integration test now verifies cross-tenant isolation for plant reads and writes under `zevra_app`; extend that verification across every tenant table and authenticated role path before live customer records are admitted. Material future terms changes also need a renewal screen for existing accounts. These are release blockers, not capabilities claimed by the draft notice.
 

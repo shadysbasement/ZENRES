@@ -44,19 +44,21 @@ type Config struct {
 	PrivacyVersion     string
 	SupportNotify      bool
 	SupportPlanEnforce bool
+	PilotNotifyEmail   string
 }
 
 type Server struct {
-	Cfg       Config
-	Users     store.Users
-	KV        store.KV
-	Vault     *pgp.Vault
-	Limiter   platform.Limiter
-	Mail      auth.Mailer
-	Providers map[string]auth.IdentityProvider
-	WebAuthn  *webauthn.WebAuthn
-	SupportDB *pgxpool.Pool
-	Now       func() time.Time
+	Cfg           Config
+	Users         store.Users
+	KV            store.KV
+	Vault         *pgp.Vault
+	Limiter       platform.Limiter
+	Mail          auth.Mailer
+	Providers     map[string]auth.IdentityProvider
+	WebAuthn      *webauthn.WebAuthn
+	SupportDB     *pgxpool.Pool
+	PilotRequests store.PilotRequests
+	Now           func() time.Time
 
 	MFA     store.MFA
 	Billing store.Billing
@@ -125,6 +127,7 @@ func (s *Server) Routes() http.Handler {
 		})
 	})
 	r.With(s.csrf).Post("/api/v1/onboarding/complete", s.onboardingComplete)
+	r.Post("/api/v1/pilot-requests", s.createPilotRequest)
 	r.Route("/api/v1/support", func(r chi.Router) {
 		r.Get("/announcements", s.supportAnnouncements)
 		r.With(s.csrf).Get("/tickets", s.supportTickets)

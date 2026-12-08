@@ -1,7 +1,7 @@
 <script lang="ts">
 	import Drawer from './ui/Drawer.svelte';
 	import Icon from './ui/Icon.svelte';
-	import { plant } from '$lib/demo/store.svelte';
+	import { plant } from '$lib/flakt/store.svelte';
 	import { ago } from '$lib/format';
 	import { goto } from '$app/navigation';
 

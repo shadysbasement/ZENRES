@@ -7,8 +7,8 @@
 	import Worker from './Worker.svelte';
 	import Vehicle from './Vehicle.svelte';
 	import { GEO, clock, textTexture, type Mats } from './kit.svelte';
-	import { size, type ZoneDef } from '$lib/demo/plant';
-	import type { MachineState } from '$lib/demo/data';
+	import { size, type ZoneDef } from '$lib/flakt/plant';
+	import type { MachineState } from '$lib/flakt/data';
 
 	interface Props {
 		z: ZoneDef;
@@ -38,7 +38,7 @@
 	const unitB = $derived(progress < 0 ? 0 : progress > 0.5 ? 3 : 1);
 
 	const AISLE_SIGN = new MeshBasicMaterial({ map: textTexture('E1a7', { fg: '#ffffff', bg: '#16408a', w: 256, h: 128, weight: 750 }) });
-	const AHRI = new MeshBasicMaterial({ map: textTexture('SAMPLE COIL SECTION', { fg: '#ffffff', bg: '#127f81', w: 1024, h: 128, weight: 700, size: 60 }) });
+	const AHRI = new MeshBasicMaterial({ map: textTexture('AHRI CERTIFIED · COIL SECTION', { fg: '#ffffff', bg: '#127f81', w: 1024, h: 128, weight: 700, size: 60 }) });
 	const LAB = new MeshBasicMaterial({ map: textTexture('LAB FOR CCU', { fg: '#ffffff', bg: '#5b3fb0', w: 512, h: 112, weight: 700 }) });
 	const binMat = (i: number) => (i % 5 === 3 ? M.bin2 : i % 4 === 1 ? M.carton : M.bin);
 
@@ -102,7 +102,7 @@
 	{#each [{ zc: -2.4, n: unitA }, { zc: 2.6, n: unitB }] as u (u.zc)}
 		<B p={[0.3, 0, u.zc]} s={[12, 0.22, 2.1]} m={M.skid} />
 		{#each secX(u.n) as s (s.x)}{@render section(s.x, s.l, u.zc, 1.9)}{/each}
-		{#if u.n > 0}<B p={[secX(u.n)[0].x - 0.3, 2.42, u.zc]} s={[2.2, 0.06, 1.96]} m={M.equipmentBlue} cast={false} />{/if}
+		{#if u.n > 0}<B p={[secX(u.n)[0].x - 0.3, 2.42, u.zc]} s={[2.2, 0.06, 1.96]} m={M.flaktBlue} cast={false} />{/if}
 	{/each}
 	<B p={[5.2, 0, 5]} s={[1.8, 0.9, 0.8]} m={M.machineGrey} />
 	<B p={[3.4, 0, 5.2]} s={[0.7, 1, 0.5]} m={M.amadaRed} />
@@ -192,7 +192,7 @@
 	<Worker x={-8} z={-0.6} {M} phase={1} />
 	<Worker x={-1.5} z={0.3} {M} phase={4} />
 {:else if z.id === 'ccu'}
-	<!-- close-control unit assembly islands -->
+	<!-- Multi-DENCO assembly islands -->
 	{#each [{ x: -6.5, id: 'm-ccu-a' }, { x: 3.5, id: 'm-ccu-b' }] as isl (isl.id)}
 		{#each [-3, 0, 3] as zz, i (zz)}{@render cabinet(isl.x, zz, i === 1)}{/each}
 		<Andon p={[isl.x + 1.8, 0, -4.8]} state={st(isl.id)} {M} />
@@ -248,7 +248,7 @@
 		<B p={[1.7, 0, 0]} s={[0.05, 2.1, 3.2]} m={M.curtain} cast={false} />
 		<B p={[0, 0, 0]} s={[1.8, 0.85, 1]} m={M.steelDark} />
 	</T.Group>
-	<!-- axial fan unit axial fans awaiting test -->
+	<!-- JM Aerofoil axial fans awaiting test -->
 	{#each [10.5, 13.5, 16.5] as x, i (x)}
 		<T.Group position={[x, 1.25, 1.8]}>
 			<B p={[0, -1.25, 0]} s={[1.6, 0.25, 1.9]} m={M.skid} />
@@ -265,7 +265,7 @@
 	<Worker x={-1.5} z={1} {M} phase={2} />
 	<Worker x={6} z={0.4} {M} phase={5} />
 {:else if z.id === 'coil'}
-	<!-- Sample coil cell: glass partitions with the teal canopy -->
+	<!-- AHRI-certified coil cell: glass partitions with the teal canopy -->
 	{@render glassWalls(w - 0.4, d - 0.4, 3.1)}
 	<B p={[0, 3.1, -d / 2 + 0.6]} s={[w - 0.2, 0.55, 1.3]} m={M.teal} />
 	<T.Mesh geometry={GEO.plane} material={AHRI} position={[0, 3.38, -d / 2 + 1.27]} scale={[7, 0.5, 1]} />

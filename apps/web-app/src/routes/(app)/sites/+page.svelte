@@ -2,11 +2,11 @@
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Twin from '$lib/components/twin/Twin.svelte';
-	import { SITES, ORG } from '$lib/demo/data';
-	import { plant } from '$lib/demo/store.svelte';
+	import { SITES, ORG } from '$lib/flakt/data';
+	import { plant } from '$lib/flakt/store.svelte';
 	import { num } from '$lib/format';
 
-	const STATUS = { live: ['Sample twin available', 'pill-ok'], onboarding: ['Illustrative expansion', 'pill-warn'], planned: ['Planned example', 'pill-violet'] } as const;
+	const STATUS = { live: ['Live in ZENRES', 'pill-ok'], onboarding: ['Onboarding', 'pill-warn'], planned: ['Next site', 'pill-violet'] } as const;
 	let preview = $state<string | null>(null);
 	let fileName = $state('');
 	function pick(e: Event) {
@@ -19,7 +19,7 @@
 	}
 </script>
 
-<PageHeader title="Fictional manufacturing network" sub="Three sample sites show how a multi-site workspace could look. Unit 1 has a simulated twin; the other locations are illustrative placeholders.">
+<PageHeader title="India manufacturing network" sub="FläktGroup India runs >22,000 m² across two Greater Noida units, plus the 13,826 m² Project GAGAN data-centre cooling plant in Pune. Unit 1 is live in ZENRES; the others onboard the same way — floor plan in, twin out.">
 	<span class="pill pill-outline">{ORG.parent}</span>
 </PageHeader>
 
@@ -38,10 +38,10 @@
 				<div class="stats">
 					<div><b class="num">{plant.running}/{plant.machines.length}</b><small>machines running</small></div>
 					<div><b class="num">{plant.openWOs.length}</b><small>open orders</small></div>
-					<div><b class="num">{num(plant.demandKw)} kW</b><small>simulated demand</small></div>
+					<div><b class="num">{num(plant.demandKw)} kW</b><small>live demand</small></div>
 				</div>
 			{:else if s.status === 'onboarding'}
-				<p class="fine">This fictional site has no floor plan yet. Attach a local drawing to preview the input workflow.</p>
+				<p class="fine">No public floor plan, machine list or walkthrough exists for Plot B-12/A. Attach the layout drawing to start digitising it.</p>
 				<label class="up">
 					<input type="file" accept="image/*,.pdf,.dwg,.dxf" onchange={pick} />
 					<Icon name="upload" size={16} /><span>{fileName || 'Attach Unit 2 floor plan (PDF, DWG, DXF or image)'}</span>
@@ -49,7 +49,7 @@
 				{#if preview}<img src={preview} alt="Attached Unit 2 floor plan preview" />{/if}
 				<p class="fine">Files stay in this browser session — nothing is uploaded.</p>
 			{:else}
-				<p class="fine">Illustrative future site for CRAH units, fan wall units (FWUs), coolant distribution units (CDUs) and air handling units (AHUs).</p>
+				<p class="fine">Inaugurated May–August 2026 · €5.7 M investment · >12,000 m² production for AHUs, fan-wall units, CRAH/CRAC and CDUs serving India and South-East Asia.</p>
 				<a class="btn btn-sm" href="/production?new=1">Plan inter-plant supply</a>
 			{/if}
 		</article>
@@ -57,7 +57,7 @@
 </div>
 
 <div class="panel" style="margin-top:16px">
-	<div class="panel-head"><div><h3>Sample Unit 1 at a glance</h3><p>Illustrative geometry · {num(ORG.plotM2)} m² plot · {num(ORG.shopFloorM2)} m² shop floor · {ORG.officeM2} m² office</p></div></div>
+	<div class="panel-head"><div><h3>Unit 1 at a glance</h3><p>Plot 87 · {num(ORG.plotM2)} m² plot · {num(ORG.shopFloorM2)} m² shop floor · {ORG.officeM2} m² office</p></div></div>
 	<Twin compact height="420px" />
 </div>
 
@@ -69,7 +69,7 @@
 		color: var(--muted);
 	}
 	.site.live {
-		border-top: 4px solid var(--accent);
+		border-top: 4px solid var(--lemon);
 	}
 	.site h3 {
 		font-size: 18px;

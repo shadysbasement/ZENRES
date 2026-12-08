@@ -6,15 +6,15 @@
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import EChart from '$lib/components/charts/EChart.svelte';
-	import { plant, TEST_LABEL } from '$lib/demo/store.svelte';
-	import { TEAM, productById, type Concern, type TestKind, type TestResult } from '$lib/demo/data';
+	import { plant, TEST_LABEL } from '$lib/flakt/store.svelte';
+	import { TEAM, productById, type Concern, type TestKind, type TestResult } from '$lib/flakt/data';
 	import { ago, dayTime } from '$lib/format';
 
 	type Field = { k: string; label: string; unit?: string; type: 'n' | 's'; def: number | string; options?: string[] };
 	const SPEC: Record<TestKind, { std: string; fields: Field[]; rule: string; judge: (r: Record<string, number | string>) => boolean; products: string[] }> = {
 		coil_leak: {
 			std: 'AHRI coil line · pneumatic water-immersion',
-			products: ['coil', 'cair', 'eqm', 'ccu'],
+			products: ['coil', 'cair', 'eqm', 'denco'],
 			fields: [
 				{ k: 'pressure_bar', label: 'Charge pressure', unit: 'bar', type: 'n', def: 31.5 },
 				{ k: 'hold_min', label: 'Hold time', unit: 'min', type: 'n', def: 10 },
@@ -38,7 +38,7 @@
 		},
 		ccu_run: {
 			std: 'Lab for CCU · 35 °C / 40 %RH functional run',
-			products: ['ccu'],
+			products: ['denco'],
 			fields: [
 				{ k: 'capacity_kw', label: 'Net capacity', unit: 'kW', type: 'n', def: 120 },
 				{ k: 'sat_c', label: 'Supply air temp', unit: '°C', type: 'n', def: 18 },
@@ -69,7 +69,7 @@
 	let kind = $state<TestKind>('coil_leak');
 	let wo = $state('');
 	let ref = $state('');
-	let operator = $state('Sample test technician');
+	let operator = $state('Vikas Yadav');
 	let note = $state('');
 	let readings = $state<Record<string, number | string>>({});
 	let override = $state<TestResult | ''>('');
@@ -134,7 +134,7 @@
 	const SL = { open: 'Open', containment: 'Containment', root_cause: 'Root cause', closed: 'Closed' };
 	const SC = { open: 'pill-alert', containment: 'pill-warn', root_cause: 'pill-violet', closed: 'pill-ok' };
 	const next = (s: Concern['status']) => STATUS[Math.min(STATUS.indexOf(s) + 1, STATUS.length - 1)];
-	let newConcern = $state({ board: 'internal' as Concern['board'], title: '', source: '', owner: 'Sample coil engineer' });
+	let newConcern = $state({ board: 'internal' as Concern['board'], title: '', source: '', owner: 'Priya Nair' });
 	function addConcern(e: SubmitEvent) {
 		e.preventDefault();
 		if (!newConcern.title.trim()) return;
@@ -145,7 +145,7 @@
 	const fmt = (v: number | string) => (typeof v === 'number' ? v.toLocaleString('en-IN', { maximumFractionDigits: 2 }) : v);
 </script>
 
-<PageHeader title="Quality Lab" sub="Coil immersion leak tests, AMCA 210/300 fan tests, close-control unit run tests in the Lab for CCU and EN 1886 casing leakage — with the Customer Concern Room's Top-5 boards.">
+<PageHeader title="Quality Lab" sub="Coil immersion leak tests, AMCA 210/300 fan tests, Multi-DENCO run tests in the Lab for CCU and EN 1886 casing leakage — with the Customer Concern Room's Top-5 boards.">
 	<button class="btn btn-primary" onclick={() => (open = true)}><Icon name="plus" size={14} /> Record test</button>
 </PageHeader>
 

@@ -4,7 +4,7 @@ import { ZONES, PLOT, HALL, OFFICE, MEZZ, area, resolveZone, underMezz, type Rec
 const inside = (a: Rect, b: Rect) => a[0] >= b[0] && a[1] >= b[1] && a[2] <= b[2] && a[3] <= b[3];
 const overlap = (a: Rect, b: Rect) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] && b[1] < a[3];
 
-describe('Kaveri Park geometry matches the mounted PLANT LAYOUT plaque', () => {
+describe('Plot 87 geometry matches the mounted PLANT LAYOUT plaque', () => {
 	it('plot is 10,000 m² (±0.5 %)', () => expect(Math.abs(area(PLOT) - 10000) / 10000).toBeLessThan(0.005));
 	it('shop floor is 4,847 m² (±0.1 %)', () => expect(Math.abs(area(HALL) - 4847) / 4847).toBeLessThan(0.001));
 	it('office block is 750 m²', () => expect(area(OFFICE)).toBe(750));

@@ -6,8 +6,8 @@
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Kpi from '$lib/components/ui/Kpi.svelte';
-	import { plant } from '$lib/demo/store.svelte';
-	import { PRODUCTS, STAGES, TEAM, productById, type Priority, type Stage } from '$lib/demo/data';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { PRODUCTS, STAGES, TEAM, productById, type Priority, type Stage } from '$lib/flakt/data';
 	import { day, dueIn, num } from '$lib/format';
 
 	let view = $state<'board' | 'table'>('board');
@@ -16,14 +16,14 @@
 	let showDone = $state(false);
 	let open = $state(false);
 
-	const blank = () => ({ customer: '', project: '', city: 'Delhi', product: 'eqm', model: 'air handling unit 18-12', qty: 4, priority: 'normal' as Priority, owner: 'Sample AHU lead', dueDays: 21 });
+	const blank = () => ({ customer: '', project: '', city: 'Delhi', product: 'eqm', model: 'eQ Master 18-12', qty: 4, priority: 'normal' as Priority, owner: 'Rohit Sharma', dueDays: 21 });
 	let form = $state(blank());
 	const MODELS: Record<string, string[]> = {
-		eqm: ['air handling unit 12-09 FAHU', 'air handling unit 15-12', 'air handling unit 18-12', 'air handling unit 21-15'],
-		cair: ['hygienic air handling unit 18-15 hygienic', 'hygienic air handling unit 24-18', 'hygienic air handling unit 30-21 hygienic'],
-		ccu: ['close-control unit F 60 A', 'close-control unit F 120 A', 'close-control unit F 160 W'],
-		jm: ['axial fan unit 1000 mm', 'axial fan unit 1600 mm', 'long-case axial fan 1250 mm'],
-		jt: ['jet fan unit 315', 'jet fan unit 400 reversible'],
+		eqm: ['eQ Master 12-09 FAHU', 'eQ Master 15-12', 'eQ Master 18-12', 'eQ Master 21-15'],
+		cair: ['CAIRplus 18-15 hygienic', 'CAIRplus 24-18', 'CAIRplus 30-21 hygienic'],
+		denco: ['Multi-DENCO F 60 A', 'Multi-DENCO F 120 A', 'Multi-DENCO F 160 W'],
+		jm: ['JM Aerofoil 100JM/20', 'JM Aerofoil 160JM/31', 'JMC long-cased 125'],
+		jt: ['JT Jet Fan 315', 'JT Jet Fan 400 reversible'],
 		coil: ['4-row Cu/Al 3/8" coil', '6-row Cu/Al 3/8" coil', '8-row Cu/Al 1/2" coil']
 	};
 	$effect(() => {
@@ -71,8 +71,6 @@
 	<a class="btn" href="/twin?zone=ahu1"><Icon name="cube" size={14} /> See on twin</a>
 	<button class="btn btn-primary" onclick={() => (open = true)}><Icon name="plus" size={14} /> New work order</button>
 </PageHeader>
-
-<p class="fine">Priority = business urgency. Delivery health = schedule status (on track, watch, or late). Both are sample assessments.</p>
 
 <div class="g4" style="margin-bottom:16px">
 	<Kpi i={0} label="Open work orders" value={String(plant.openWOs.length)} icon="clipboard" delta="{units} units in the pipeline" />
@@ -151,7 +149,7 @@
 
 <Drawer {open} title="New work order" eyebrow="Release to engineering" onclose={() => (open = false)} width={520}>
 	<form id="wo-form" class="form-grid" onsubmit={submit}>
-		<label class="field full"><span class="label">Customer *</span><input class="input" bind:value={form.customer} required placeholder="e.g. Sample Pharma A" /></label>
+		<label class="field full"><span class="label">Customer *</span><input class="input" bind:value={form.customer} required placeholder="e.g. Hamdard" /></label>
 		<label class="field full"><span class="label">Project</span><input class="input" bind:value={form.project} placeholder="e.g. Pharma block HVAC retrofit" /></label>
 		<label class="field"><span class="label">Site city</span><input class="input" bind:value={form.city} /></label>
 		<label class="field"><span class="label">Owner</span>

@@ -1,9 +1,9 @@
 <script lang="ts">
 	import { page } from '$app/state';
 	import Icon from '$lib/components/ui/Icon.svelte';
-	import { plant, TEST_LABEL } from '$lib/demo/store.svelte';
-	import { STAGES, productById, type Stage } from '$lib/demo/data';
-	import { zoneById } from '$lib/demo/plant';
+	import { plant, TEST_LABEL } from '$lib/flakt/store.svelte';
+	import { STAGES, productById, type Stage } from '$lib/flakt/data';
+	import { zoneById } from '$lib/flakt/plant';
 	import { day, dayTime, dueIn, kg, num } from '$lib/format';
 
 	const w = $derived(plant.wo(page.params.id ?? ''));
@@ -36,7 +36,6 @@
 	<div class="head rise">
 		<div>
 			<div class="row wrap"><span class="mono id">{w.id}</span>{#if w.priority !== 'normal'}<span class="pill {PRI[w.priority]}">{w.priority}</span>{/if}<span class="pill {plant.risk(w) === 'late' ? 'pill-alert' : plant.risk(w) === 'watch' ? 'pill-warn' : 'pill-ok'}">{plant.risk(w) === 'ok' ? 'On track' : plant.risk(w) === 'late' ? 'Late' : 'Watch'}</span></div>
-			<p class="fine">Priority = business urgency; delivery health = schedule status. Both are sample assessments.</p>
 			<h2>{w.customer} · {w.project}</h2>
 			<p>{w.qty} × {w.model} ({p.family}) · {w.city} · owner {w.owner}</p>
 		</div>
@@ -109,7 +108,7 @@
 						{#each cells as c (c)}<a class="pill pill-accent" href="/twin?zone={c}">{zoneById(c)?.name}</a> {/each}
 						{#if !cells.length}<span class="muted">Allocated when assembly starts</span>{/if}
 					</dd>
-					<dt>Sample standards</dt><dd>{p.certs.join(' · ')}</dd>
+					<dt>Certifications</dt><dd>{p.certs.join(' · ')}</dd>
 					<dt>Released</dt><dd>{day(w.created)}</dd>
 				</dl>
 				{#if w.notes}<p class="fine note">{w.notes}</p>{/if}
@@ -131,7 +130,7 @@
 					<dl>
 						<dt>Shipment</dt><dd class="mono">{ship.id}</dd>
 						<dt>Status</dt><dd><span class="pill pill-cyan">{ship.status.replace('_', ' ')}</span></dd>
-						<dt>Route</dt><dd>Sample City → {ship.city} · {num(ship.km)} km</dd>
+						<dt>Route</dt><dd>Greater Noida → {ship.city} · {num(ship.km)} km</dd>
 						<dt>Vehicle</dt><dd>{ship.vehicle} · {ship.transporter}</dd>
 					</dl>
 				{:else}

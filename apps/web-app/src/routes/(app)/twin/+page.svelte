@@ -1,9 +1,9 @@
 <script lang="ts">
 	import Twin from '$lib/components/twin/Twin.svelte';
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
-	import { ZONES, area } from '$lib/demo/plant';
-	import { plant } from '$lib/demo/store.svelte';
-	import { ORG } from '$lib/demo/data';
+	import { ZONES, area } from '$lib/flakt/plant';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { ORG } from '$lib/flakt/data';
 	import { num } from '$lib/format';
 	import { goto } from '$app/navigation';
 
@@ -12,13 +12,13 @@
 		window.scrollTo({ top: 0, behavior: 'smooth' });
 	}
 
-	const SRC = { verbatim: ['Sample layout', 'pill-accent'], video: ['Sample workflow', 'pill-cyan'], inferred: ['Illustrative', 'pill-warn'] } as const;
+	const SRC = { verbatim: ['Plaque', 'pill-accent'], video: ['Video', 'pill-cyan'], inferred: ['Inferred', 'pill-warn'] } as const;
 	const listed = ZONES.filter((z) => !['aisle', 'lawn', 'parking'].includes(z.id));
 	let filter = $state<'all' | 'verbatim' | 'video' | 'inferred'>('all');
 	const rows = $derived(listed.filter((z) => filter === 'all' || z.source === filter));
 </script>
 
-<PageHeader title="Sample digital twin · Kaveri Park" sub="An illustrative 3D factory model with simulated machines, sensors, crews and orders. Click a cell to inspect the sample state or try a machine control.">
+<PageHeader title="Digital twin · Plot 87" sub="A 1:1-scaled model of Unit 1 built from the mounted PLANT LAYOUT plaque and the 2022 factory tour. Machines, sensors, crews and orders update live; click any cell to inspect it or change a machine's state.">
 	<span class="pill pill-outline">Plot {num(ORG.plotM2)} m²</span>
 	<span class="pill pill-outline">Shop floor {num(ORG.shopFloorM2)} m²</span>
 	<span class="pill pill-outline">Office {ORG.officeM2} m²</span>
@@ -30,16 +30,16 @@
 <div class="split" style="margin-top:16px">
 	<div class="panel flush">
 		<div class="panel-head pad">
-			<div><h3>Zone register</h3><p>Illustrative areas and sample dimensions</p></div>
+			<div><h3>Zone register</h3><p>Every modelled area, its size and how we know it is there</p></div>
 			<div class="tabs" role="group" aria-label="Filter by source">
-				{#each [['all', 'All'], ['verbatim', 'Layout'], ['video', 'Workflow'], ['inferred', 'Illustrative']] as [id, l] (id)}
+				{#each [['all', 'All'], ['verbatim', 'Plaque'], ['video', 'Video'], ['inferred', 'Inferred']] as [id, l] (id)}
 					<button aria-pressed={filter === id} onclick={() => (filter = id as typeof filter)}>{l}</button>
 				{/each}
 			</div>
 		</div>
 		<div class="table-wrap">
 			<table class="table">
-				<thead><tr><th>Code</th><th>Zone</th><th class="r">Area</th><th>Example type</th><th>Sample status</th><th class="r">kW</th><th class="r">Crew</th></tr></thead>
+				<thead><tr><th>Code</th><th>Zone</th><th class="r">Area</th><th>Source</th><th>Status</th><th class="r">kW</th><th class="r">Crew</th></tr></thead>
 				<tbody>
 					{#each rows as z (z.id)}
 						{@const s = plant.zoneStatus(z.id)}
@@ -59,13 +59,15 @@
 		</div>
 	</div>
 	<div class="panel">
-		<div class="panel-head"><div><h3>About this sample model</h3><p>Illustrative geometry and workflows</p></div></div>
+		<div class="panel-head"><div><h3>How faithful is this model?</h3><p>Fidelity notes from the facility research dossier</p></div></div>
 		<ul class="notes">
-			<li><b>Sample layout:</b> AHU cells, a close-control unit cell, panel and coil areas, stores, office, and a loading yard are arranged to demonstrate navigation.</li>
-			<li><b>Example equipment:</b> punch, press brakes, coil forming and leak-test stations, fan test rig, and overhead crane illustrate common industry workflows.</li>
-			<li><b>Illustrative placement:</b> the utility and dispatch yards, zone dimensions, labels, and camera views are sample data.</li>
+			<li><b>Exact from the plaque:</b> plot 10,000 m², shop floor 4,847 m², office 750 m²; AHU Asly Cells 1–6 on the top row, Fiber & Laminate Room and Panel Cells 1–3 in the middle row, CCU Cell, Lab for CCU and Coil Mfg. Cell on the bottom row; the blue-epoxied main aisle with flow arrows; perimeter driveway with 3.5 m and 2.5 m gates.</li>
+			<li><b>Blurred on the plaque:</b> built-up area (~5,1xx m²) and the mezzanine steel extension (~8xx m²) — modelled at 864 m².</li>
+			<li><b>From the tour video:</b> Amada AE 2510 NT turret punch, EHP 110 press brakes, BAV three-roll bending, AHRI fin press, P-M/19 hairpin bender, water-immersion leak tank with chain hoist, overhead bridge crane, outdoor AMCA fan-test rig, labelled kanban racking (E1a7).</li>
+			<li><b>Inferred:</b> the utility yard and dispatch yard placement — needed to run the plant but not on any public drawing.</li>
+			<li><b>Orientation:</b> the plaque has no north arrow, so the model keeps the plaque's top/bottom orientation.</li>
 		</ul>
-		<p class="fine">Inspired by public industry workflows; no endorsement implied.</p>
+		<p class="fine">Share the CAD/DWG layout and every zone, label and camera view re-flows to the exact drawing.</p>
 	</div>
 </div>
 

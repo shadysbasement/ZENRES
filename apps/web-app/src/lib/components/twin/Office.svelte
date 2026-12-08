@@ -3,8 +3,7 @@
 	import B from './B.svelte';
 	import C from './C.svelte';
 	import { GEO, textTexture, type Mats } from './kit.svelte';
-	import { OFFICE, OFFICE_FLOORS, OFFICE_FLOOR_H } from '$lib/demo/plant';
-	import { DEMO_OEM } from '$lib/demo/data';
+	import { OFFICE, OFFICE_FLOORS, OFFICE_FLOOR_H } from '$lib/flakt/plant';
 	import { MeshBasicMaterial, MeshStandardMaterial } from 'three';
 
 	let { M, cutaway, night }: { M: Mats; cutaway: boolean; night: boolean } = $props();
@@ -14,11 +13,11 @@
 	const D = Z1 - Z0;
 	const mullZ = Array.from({ length: 21 }, (_, i) => Z0 + i * 2.5);
 
-	const sign = new MeshBasicMaterial({ map: textTexture(DEMO_OEM.name, { fg: '#ffffff', w: 1024, h: 160, weight: 750 }), transparent: true, depthWrite: false });
+	const sign = new MeshBasicMaterial({ map: textTexture('FläktGroup', { fg: '#ffffff', w: 1024, h: 160, weight: 750 }), transparent: true, depthWrite: false });
 	const expo = new MeshBasicMaterial({ map: textTexture('EXPO CENTER', { fg: '#ffffff', bg: '#1b5fb8', w: 512, h: 96, weight: 700 }) });
 	const safety = new MeshBasicMaterial({ map: textTexture('SAFETY CORNER', { fg: '#ffffff', bg: '#1f8a52', w: 512, h: 96, weight: 750 }) });
-	const ehs = new MeshStandardMaterial({ map: textTexture('SAMPLE EHS BOARD\nIllustrative safety metrics', { fg: '#ffffff', bg: '#16408a', w: 512, h: 256, size: 34, weight: 650 }) });
-	const layout = new MeshStandardMaterial({ map: textTexture('SAMPLE PLANT LAYOUT\nIllustrative geometry', { fg: '#1b2b44', bg: '#f4f6f8', w: 512, h: 256, size: 32, weight: 650 }) });
+	const ehs = new MeshStandardMaterial({ map: textTexture('EHS COMPLIANCE BOARD\nZero accidents · ISO 45001', { fg: '#ffffff', bg: '#16408a', w: 512, h: 256, size: 34, weight: 650 }) });
+	const layout = new MeshStandardMaterial({ map: textTexture('PLANT LAYOUT\nPlot 10,000 m² · Shop floor 4,847 m²', { fg: '#1b2b44', bg: '#f4f6f8', w: 512, h: 256, size: 32, weight: 650 }) });
 	const concern = new MeshStandardMaterial({ map: textTexture('CUSTOMER CONCERN ROOM\nInternal Top 5 · Customer Top 5', { fg: '#ffffff', bg: '#8a2a35', w: 512, h: 256, size: 32, weight: 650 }) });
 </script>
 
@@ -52,7 +51,7 @@
 	<B p={[0, 0.12, -9]} s={[3.6, 3.2, 7.6]} m={M.glass} cast={false} />
 	<B p={[0, 0, -9]} s={[1.2, 0.75, 3]} m={M.wood} />
 	<T.Mesh geometry={GEO.plane} material={concern} position={[1.7, 2.2, -9]} rotation.y={Math.PI / 2} scale={[3, 1.5, 1]} />
-	<!-- EHS board + sample layout board -->
+	<!-- EHS board + plant layout plaque -->
 	<B p={[0.9, 0.12, -2]} s={[0.2, 3, 5.6]} m={M.masonry} />
 	<T.Mesh geometry={GEO.plane} material={ehs} position={[1.02, 1.8, -3]} rotation.y={Math.PI / 2} scale={[3, 1.5, 1]} />
 	<T.Mesh geometry={GEO.plane} material={layout} position={[1.02, 1.6, 0.2]} rotation.y={Math.PI / 2} scale={[1.6, 0.85, 1]} />

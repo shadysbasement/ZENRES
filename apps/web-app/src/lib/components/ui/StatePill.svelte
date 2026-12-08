@@ -1,5 +1,5 @@
 <script lang="ts">
-	import type { MachineState } from '$lib/demo/data';
+	import type { MachineState } from '$lib/flakt/data';
 	let { state }: { state: MachineState } = $props();
 	const MAP: Record<MachineState, [string, string]> = { run: ['Running', 'pill-ok'], idle: ['Idle', ''], setup: ['Setup', 'pill-violet'], down: ['Down', 'pill-alert'], off: ['Off', 'pill-outline'] };
 </script>

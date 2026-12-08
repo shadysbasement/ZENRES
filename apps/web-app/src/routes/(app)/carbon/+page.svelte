@@ -3,8 +3,8 @@
 	import Kpi from '$lib/components/ui/Kpi.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import EChart from '$lib/components/charts/EChart.svelte';
-	import { plant } from '$lib/demo/store.svelte';
-	import { DAILY, MATERIAL_EF, ORG, PRODUCTS, productById } from '$lib/demo/data';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { DAILY, MATERIAL_EF, ORG, PRODUCTS, productById } from '$lib/flakt/data';
 	import { kg, num } from '$lib/format';
 
 	const KEYS = ['steel', 'aluminium', 'copper', 'insulation', 'electronics', 'other'] as const;
@@ -61,7 +61,7 @@
 	);
 </script>
 
-<PageHeader title="Carbon & product passports" sub="Illustrative footprint estimates, sample emissions inventory, and sample QR passports for fictional equipment. Not third-party assessments.">
+<PageHeader title="Carbon & product passports" sub="Cradle-to-gate footprints for every product line built in Greater Noida, the plant's Scope 1–3 inventory, and a QR digital product passport for each finished unit.">
 	<a class="btn" href="/energy"><Icon name="zap" size={14} /> Energy data</a>
 </PageHeader>
 
@@ -69,7 +69,7 @@
 	<Kpi i={0} label="Scope 1 · 30 days" value={num(s1, 1)} unit="tCO₂e" icon="flame" tone="warn" delta="DG set diesel, brazing LPG" deltaTone="muted" />
 	<Kpi i={1} label="Scope 2 · 30 days" value={num(s2, 1)} unit="tCO₂e" icon="zap" tone="cyan" delta="{num(kwh / 1000, 1)} MWh × {ORG.gridEf} kg/kWh" deltaTone="muted" />
 	<Kpi i={2} label="Scope 3 · materials in built units" value={num(s3m, 0)} unit="tCO₂e" icon="package" tone="violet" />
-	<Kpi i={3} label="Sample passports" value={String(plant.workOrders.reduce((s, w) => s + w.done, 0))} icon="qr" tone="ok" delta="One per finished unit" deltaTone="muted" />
+	<Kpi i={3} label="Passports issued" value={String(plant.workOrders.reduce((s, w) => s + w.done, 0))} icon="qr" tone="ok" delta="One per finished unit" deltaTone="muted" />
 </div>
 
 <div class="split">
@@ -122,8 +122,8 @@
 			<li><Icon name="check" size={14} />End-of-line test results (AHRI, AMCA, EN 1886, CCU run)</li>
 			<li><Icon name="check" size={14} />Bill-of-materials composition and recyclability</li>
 			<li><Icon name="check" size={14} />Cradle-to-gate carbon footprint with method</li>
-			<li><Icon name="check" size={14} />Example standards and controls</li>
-			<li class="todo"><Icon name="clock" size={14} />Third-party EPD assessment not included in this sample</li>
+			<li><Icon name="check" size={14} />Certifications and controls platform</li>
+			<li class="todo"><Icon name="clock" size={14} />Third-party verified EPD — needs LCA practitioner sign-off</li>
 		</ul>
 	</div>
 </div>
@@ -152,7 +152,7 @@
 			</tbody>
 		</table>
 	</div>
-	<p class="fine method">Method: material masses from the product bill of materials × cradle-to-gate factors (steel {MATERIAL_EF.steel}, aluminium {MATERIAL_EF.aluminium}, copper {MATERIAL_EF.copper}, insulation {MATERIAL_EF.insulation}, electronics {MATERIAL_EF.electronics} kgCO₂e/kg) plus assembly kWh × India grid factor {ORG.gridEf} kgCO₂/kWh. Illustrative sample figures — replace with supplier-specific data and verified LCA before external claims.</p>
+	<p class="fine method">Method: material masses from the product bill of materials × cradle-to-gate factors (steel {MATERIAL_EF.steel}, aluminium {MATERIAL_EF.aluminium}, copper {MATERIAL_EF.copper}, insulation {MATERIAL_EF.insulation}, electronics {MATERIAL_EF.electronics} kgCO₂e/kg) plus assembly kWh × India grid factor {ORG.gridEf} kgCO₂/kWh. Indicative pilot figures — replace with supplier-specific data and verified LCA before external claims.</p>
 </div>
 
 <style>

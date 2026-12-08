@@ -8,8 +8,8 @@
 	import Inspector from './Inspector.svelte';
 	import { clock } from './kit.svelte';
 	import type { Overlay, CamRequest } from './Scene.svelte';
-	import { VIEWS, resolveZone } from '$lib/demo/plant';
-	import { plant } from '$lib/demo/store.svelte';
+	import { VIEWS, resolveZone } from '$lib/flakt/plant';
+	import { plant } from '$lib/flakt/store.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 
 	interface Props {
@@ -50,7 +50,7 @@
 		energy: [['#5b9bff', '< 4 kW'], ['#14a3b8', '4–12 kW'], ['#e2702c', '12–25 kW'], ['#ef4b5f', '> 25 kW']],
 		sensors: [['#5b9bff', 'Product-embedded'], ['#8f74e0', 'QA lab & rigs'], ['#14a3b8', 'Shop floor & machines'], ['#ef4b5f', 'Out of range']],
 		people: [['var(--ok)', 'Crewed to plan'], ['var(--warn)', 'Below 85 % of plan']],
-		source: [['#2f6fd8', 'Sample layout zone'], ['#14a3b8', 'Sample workflow zone'], ['#e2702c', 'Illustrative support zone']]
+		source: [['#2f6fd8', 'Read verbatim off the plaque'], ['#14a3b8', 'Correlated from the tour video'], ['#e2702c', 'Inferred (not on public drawings)']]
 	};
 
 	// The URL is the single source of truth for the selected zone on the full twin page.
@@ -186,7 +186,7 @@
 			{:else if mode === 'plan'}
 				<div class="planwrap"><PlanSvg {overlay} {selected} onselect={select} /></div>
 			{:else}
-				<div class="loading"><span class="spin"></span>Loading the sample model…</div>
+				<div class="loading"><span class="spin"></span>Loading the Plot 87 model…</div>
 			{/if}
 
 			<div class="legend">

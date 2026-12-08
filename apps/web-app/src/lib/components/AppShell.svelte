@@ -7,8 +7,8 @@
 	import CommandPalette from './CommandPalette.svelte';
 	import NotificationsDrawer from './NotificationsDrawer.svelte';
 	import { ALL_NAV } from '$lib/nav';
-	import { plant } from '$lib/demo/store.svelte';
-	import { DEMO_OEM, ORG, SAMPLE_SNAPSHOT, SITES } from '$lib/demo/data';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { SITES } from '$lib/flakt/data';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { shiftOf, time } from '$lib/format';
 	import { env } from '$env/dynamic/public';
@@ -92,7 +92,7 @@
 				<div class="site-pick">
 					<button class="gpill site" onclick={() => (siteOpen = !siteOpen)} aria-expanded={siteOpen} aria-haspopup="listbox">
 						<Icon name="factory" size={17} />
-						<span class="lbl"><b>Sample plant:</b> {ORG.site}, {ORG.city}</span>
+						<span class="lbl"><b>Plant:</b> Plot 87, Ecotech-1 Ext-1, Greater Noida</span>
 						<Icon name="chevron" size={13} class="chev" />
 					</button>
 					{#if siteOpen}
@@ -100,30 +100,25 @@
 							{#each SITES as s (s.id)}
 								<a role="option" aria-selected={s.id === 'u1'} href={s.id === 'u1' ? '/dashboard' : '/sites'} class:sel={s.id === 'u1'}>
 									<span><b>{s.name}</b><small>{s.address}</small></span>
-									<span class="st {s.status}">{s.status === 'live' ? 'Sample' : s.status === 'onboarding' ? 'Example' : 'Planned example'}</span>
+									<span class="st {s.status}">{s.status === 'live' ? 'Live' : s.status === 'onboarding' ? 'Onboarding' : 'Next'}</span>
 								</a>
 							{/each}
 						</div>
 					{/if}
 				</div>
-				<div class="gpill shift" title="Simulated shift and crew">
+				<div class="gpill shift" title="Current shift · crew on floor">
 					<Icon name="clock" size={16} />
-					<span><b>Demo clock</b> <b class="num">{time(clock)}</b> · Sample shift {shift.id}</span>
+					<span><b class="num">{time(clock)}</b> · Shift {shift.id}</span>
 					<span class="crew num">{plant.present}/{plant.planned}</span>
 				</div>
 				<button class="glass-btn" onclick={() => (plant.paletteOpen = true)} aria-label="Search the workspace" title="Search (⌘K)"><Icon name="search" size={18} /></button>
 				<a class="glass-btn" href="/settings" aria-label="Settings" title="Settings"><Icon name="settings" size={18} /></a>
 			</div>
-			<div class="simulation-strip" role="note">
-				<strong>Simulated sample data — fictional company, not a live plant</strong>
-				<span>{DEMO_OEM.name} {DEMO_OEM.suffix} · Sample snapshot: {SAMPLE_SNAPSHOT}</span>
-				<small>Inspired by public industry workflows; no endorsement implied.</small>
-			</div>
 		</header>
 		<main id="main" tabindex="-1">{@render children()}</main>
 		<footer class="foot">
-			<span>ZENRES Plant OS · {DEMO_OEM.name} {DEMO_OEM.suffix}</span>
-			<span>All sites, geometry, orders, readings, and people are sample data</span>
+			<span>ZENRES Plant OS · FläktGroup India pilot</span>
+			<span>Plant geometry from the Plot 87 plaque · orders, readings and people are sample data</span>
 		</footer>
 	</div>
 </div>
@@ -292,20 +287,6 @@
 		padding: 30px 0 26px;
 		flex-wrap: wrap;
 	}
-	.simulation-strip {
-		flex: 0 0 100%;
-		display: flex;
-		align-items: baseline;
-		gap: 8px 18px;
-		flex-wrap: wrap;
-		padding: 10px 14px;
-		border: 1px solid var(--border-strong);
-		border-radius: 10px;
-		background: var(--surface-2);
-		color: var(--text);
-		font-size: 12px;
-	}
-	.simulation-strip small { color: var(--text-2); font-size: 11px; }
 	.burger {
 		display: none;
 	}
@@ -500,9 +481,5 @@
 		.controls {
 			width: 100%;
 		}
-	}
-	@media print {
-		.simulation-strip { display: flex !important; border: 1px solid #444; background: #fff; color: #111; }
-		.simulation-strip small { color: #333; }
 	}
 </style>

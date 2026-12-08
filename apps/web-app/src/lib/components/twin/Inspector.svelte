@@ -3,9 +3,9 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Spark from '$lib/components/ui/Spark.svelte';
 	import StatePill from '$lib/components/ui/StatePill.svelte';
-	import { zoneById, area } from '$lib/demo/plant';
-	import { plant } from '$lib/demo/store.svelte';
-	import { STAGES, type MachineState } from '$lib/demo/data';
+	import { zoneById, area } from '$lib/flakt/plant';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { STAGES, type MachineState } from '$lib/flakt/data';
 	import { theme } from '$lib/stores/theme.svelte';
 	import { num } from '$lib/format';
 
@@ -15,8 +15,9 @@
 	const sensors = $derived(plant.zoneSensors(zoneId));
 	const work = $derived(plant.zoneWork(zoneId));
 	const crew = $derived(plant.staffing[zoneId]);
-	const SRC = { verbatim: ['Sample layout', 'pill-accent'], video: ['Sample workflow', 'pill-cyan'], inferred: ['Illustrative placement', 'pill-warn'] } as const;
+	const SRC = { verbatim: ['Plaque · verbatim', 'pill-accent'], video: ['Tour video · correlated', 'pill-cyan'], inferred: ['Inferred placement', 'pill-warn'] } as const;
 	const ACTIONS: [MachineState, string][] = [['run', 'Run'], ['idle', 'Idle'], ['setup', 'Setup'], ['down', 'Down']];
+	const toSec = (ts: string) => ts.split(':').reduce((s, x) => s * 60 + Number(x), 0);
 	let downReason = $state('');
 </script>
 
@@ -29,6 +30,7 @@
 				<div class="row wrap" style="margin-top:8px">
 					<span class="pill {SRC[z.source][1]}">{SRC[z.source][0]}</span>
 					<span class="pill">{num(area(z.rect))} m²</span>
+					{#if z.video}<a class="pill pill-outline" href="https://www.youtube.com/watch?v=LQ0z-QLtk90&t={toSec(z.video)}s" target="_blank" rel="noopener noreferrer"><Icon name="play" size={10} /> Tour {z.video}</a>{/if}
 				</div>
 			</div>
 			<button class="icon-btn" onclick={onclose} aria-label="Close inspector"><Icon name="x" size={16} /></button>

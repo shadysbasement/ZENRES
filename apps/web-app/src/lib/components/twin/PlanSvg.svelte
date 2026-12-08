@@ -1,9 +1,9 @@
 <script lang="ts">
-	import { ZONES, PLOT, HALL, MEZZ, area, centre, size, type ZoneDef } from '$lib/demo/plant';
-	import { plant } from '$lib/demo/store.svelte';
+	import { ZONES, PLOT, HALL, MEZZ, area, centre, size, type ZoneDef } from '$lib/flakt/plant';
+	import { plant } from '$lib/flakt/store.svelte';
 	import type { Overlay } from './Scene.svelte';
 
-	/** Orthographic plan in sample orientation. */
+	/** Orthographic plan in plaque orientation (no north arrow on the source drawing). */
 	let { overlay = 'status', selected = null, onselect }: { overlay?: Overlay; selected?: string | null; onselect: (id: string) => void } = $props();
 
 	const VB = { x: -88, y: -57, w: 172, h: 136 };
@@ -14,7 +14,7 @@
 	const expo = byId('expo');
 	const aisle = byId('aisle');
 	const mezzRooms = ZONES.filter((z) => z.level && z.id !== 'mezz');
-	/** Mezzanine inset, like the sample plan: deck rotated 90°, sample scale. */
+	/** Mezzanine inset, like the plaque's separate revision-cloud drawing: deck rotated 90°, 1:1 scale. */
 	const INSET = { x: -20, y: 53 };
 	const ix = (zz: number) => INSET.x + (zz - MEZZ[1]);
 	const iy = (xx: number) => INSET.y + (xx - MEZZ[0]);
@@ -41,7 +41,7 @@
 	const fs = (z: ZoneDef) => Math.max(1.1, Math.min(2, size(z.rect)[0] / 9));
 </script>
 
-<svg viewBox="{VB.x} {VB.y} {VB.w} {VB.h}" class="plan" role="img" aria-label="Plant layout plan, Kaveri Park">
+<svg viewBox="{VB.x} {VB.y} {VB.w} {VB.h}" class="plan" role="img" aria-label="Plant layout plan, Plot 87">
 	<defs>
 		<pattern id="hatch" width="2" height="2" patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
 			<line x1="0" y1="0" x2="0" y2="2" class="hatch" />
@@ -55,7 +55,7 @@
 	<rect x={-84} y={37} width={160} height={9} class="road" />
 	<text x={-78} y={0} class="roadtxt" transform="rotate(-90 -78 0)">FRONT ROAD</text>
 
-	<!-- plot boundary (red, in the sample plan) -->
+	<!-- plot boundary (red, as on the plaque) -->
 	<rect x={PLOT[0]} y={PLOT[1]} width={PLOT[2] - PLOT[0]} height={PLOT[3] - PLOT[1]} class="plot" />
 	<rect x={HALL[0]} y={HALL[1]} width={HALL[2] - HALL[0]} height={HALL[3] - HALL[1]} class="hall" />
 	{#each zones as z (z.id)}
@@ -112,7 +112,7 @@
 	<!-- title block, clear of the plot boundary -->
 	<g transform="translate(-86 -55)">
 		<rect width="36" height="8.6" class="tb" />
-		<text x="1.4" y="2.6" class="tbh">SAMPLE PLANT LAYOUT</text>
+		<text x="1.4" y="2.6" class="tbh">PLANT LAYOUT · PLOT 87</text>
 		<text x="1.4" y="4.7" class="tbt">Plot 10,000 m² · Shop floor 4,847 m²</text>
 		<text x="1.4" y="6.6" class="tbt">Office 750 m² · Built-up ~5,1xx m²</text>
 	</g>

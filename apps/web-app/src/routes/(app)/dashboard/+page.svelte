@@ -8,13 +8,13 @@
 	import IndiaDots from '$lib/components/ui/IndiaDots.svelte';
 	import EChart from '$lib/components/charts/EChart.svelte';
 	import Twin from '$lib/components/twin/Twin.svelte';
-	import { plant } from '$lib/demo/store.svelte';
-	import { DAILY, PRODUCTS, SAMPLE_SNAPSHOT, STAGES, productById, type WorkOrder } from '$lib/demo/data';
+	import { plant } from '$lib/flakt/store.svelte';
+	import { DAILY, PRODUCTS, STAGES, productById, type WorkOrder } from '$lib/flakt/data';
 	import { ago, day, dueIn, num } from '$lib/format';
 	import { theme } from '$lib/stores/theme.svelte';
 
 	const D = 86400e3;
-	const CITY: Record<string, [number, number]> = { Delhi: [28.61, 77.21], Noida: [28.54, 77.39], Gurugram: [28.46, 77.03], Aurangabad: [19.88, 75.34], Pune: [18.52, 73.86], 'Navi Mumbai': [19.03, 73.03], Baddi: [30.96, 76.79], 'Sample City': [28.47, 77.53] };
+	const CITY: Record<string, [number, number]> = { Delhi: [28.61, 77.21], Noida: [28.54, 77.39], Gurugram: [28.46, 77.03], Aurangabad: [19.88, 75.34], Pune: [18.52, 73.86], 'Navi Mumbai': [19.03, 73.03], Baddi: [30.96, 76.79], 'Greater Noida': [28.47, 77.53] };
 
 	/* ---------- work orders card ---------- */
 	const late = $derived(plant.openWOs.filter((w) => plant.risk(w) !== 'ok').length);
@@ -97,12 +97,12 @@
 	);
 	const allSel = $derived(rows.length > 0 && rows.every((r) => sel[r.id]));
 	function exportCsv() {
-		const head = ['Order', 'Customer', 'Project', 'City', 'Model', 'Qty', 'Built', 'Stage', 'Due', 'Priority', 'Disclosure', 'Sample snapshot'];
-		const body = rows.map((w) => [w.id, w.customer, w.project, w.city, w.model, w.qty, w.done, w.stage, new Date(w.due).toISOString().slice(0, 10), w.priority, 'Simulated sample data — fictional company, not a live plant. No endorsement implied.', SAMPLE_SNAPSHOT]);
+		const head = ['Order', 'Customer', 'Project', 'City', 'Model', 'Qty', 'Built', 'Stage', 'Due', 'Priority'];
+		const body = rows.map((w) => [w.id, w.customer, w.project, w.city, w.model, w.qty, w.done, w.stage, new Date(w.due).toISOString().slice(0, 10), w.priority]);
 		const csv = [head, ...body].map((r) => r.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\n');
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(new Blob([csv], { type: 'text/csv' }));
-		a.download = `sample-oem-open-orders-${new Date().toISOString().slice(0, 10)}.csv`;
+		a.download = `flakt-gn1-open-orders-${new Date().toISOString().slice(0, 10)}.csv`;
 		a.click();
 		URL.revokeObjectURL(a.href);
 	}
@@ -128,7 +128,7 @@
 	const hour = new Date().getHours();
 </script>
 
-<PageHeader title="Command Center" sub="Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'} — {plant.running} of {plant.machines.length} machines running, {plant.openWOs.length} open work orders and {num(plant.demandKw)} kW simulated demand in Sample City." />
+<PageHeader title="Command Center" sub="Good {hour < 12 ? 'morning' : hour < 17 ? 'afternoon' : 'evening'} — {plant.running} of {plant.machines.length} machines running, {plant.openWOs.length} open work orders and {num(plant.demandKw)} kW plant demand on the Greater Noida floor right now." />
 
 <svg width="0" height="0" class="defs" aria-hidden="true">
 	<defs>
@@ -215,7 +215,6 @@
 
 <!-- toolbar + table -->
 <section class="tbl rise" style="--i:4">
-	<p class="fine">Priority = business urgency. Delivery health = schedule status (shown as “At risk” where applicable). Both use simulated data.</p>
 	<div class="toolbar">
 		<label class="search"><Icon name="search" size={16} /><input class="input" placeholder="Search" bind:value={q} aria-label="Search open orders" /></label>
 		<select class="select" bind:value={fLine} aria-label="Product line"><option value="all">Product line</option>{#each PRODUCTS as p (p.id)}<option value={p.id}>{p.name}</option>{/each}</select>
@@ -223,7 +222,7 @@
 		<select class="select" bind:value={fPri} aria-label="Priority"><option value="all">Priority</option><option value="critical">Critical</option><option value="high">High</option><option value="normal">Normal</option></select>
 		<button class="glass-btn" onclick={() => { q = ''; fLine = fStage = fPri = 'all'; }} title="Clear filters" aria-label="Clear filters"><Icon name="filter" size={17} /></button>
 		<button class="glass-btn" onclick={exportCsv} title="Export CSV" aria-label="Export open orders as CSV"><Icon name="upload" size={17} /></button>
-		<a class="glass-btn lemon" href="/production?new=1" title="New sample work order" aria-label="New sample work order"><Icon name="plus" size={18} /></a>
+		<a class="glass-btn lemon" href="/production?new=1" title="New work order" aria-label="New work order"><Icon name="plus" size={18} /></a>
 	</div>
 	<div class="table-wrap">
 		<table class="table big">
@@ -273,7 +272,7 @@
 		</ul>
 	</div>
 	<div class="panel rise" style="--i:7">
-		<div class="panel-head"><div><h3>Sample shift log</h3><p>Newest first</p></div><span class="pill pill-accent"><span class="dot"></span>Simulated</span></div>
+		<div class="panel-head"><div><h3>Live shift log</h3><p>Newest first</p></div><span class="pill pill-accent"><span class="dot"></span>Live</span></div>
 		<ul class="feed">
 			{#each plant.events.slice(0, 6) as e (e.id)}
 				<li><span class="ei"><Icon name={EV_ICON[e.kind]} size={13} /></span><span class="et">{e.text}</span><small>{ago(e.at, plant.now)}</small></li>

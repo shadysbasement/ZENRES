@@ -2,8 +2,8 @@
 	import { T } from '@threlte/core';
 	import B from './B.svelte';
 	import { GEO, clock, type Mats } from './kit.svelte';
-	import { HALL, HALL_EAVE, HALL_RIDGE, MEZZ, MEZZ_LEVEL, CRANE } from '$lib/demo/plant';
-	import type { MachineState } from '$lib/demo/data';
+	import { HALL, HALL_EAVE, HALL_RIDGE, MEZZ, MEZZ_LEVEL, CRANE } from '$lib/flakt/plant';
+	import type { MachineState } from '$lib/flakt/data';
 	import Andon from './Andon.svelte';
 
 	interface Props {

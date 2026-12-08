@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Dot-matrix map of India with shipment lanes from Sample City — an abstract, low-detail
+	 * Dot-matrix map of India with shipment lanes from Greater Noida — an abstract, low-detail
 	 * silhouette (≈40-vertex outline), good for orientation, not for measurement.
 	 */
 	interface Lane {
@@ -48,7 +48,7 @@
 	const far = $derived(lanes.filter((l) => Math.hypot(l.at[0] - HOME[0], l.at[1] - HOME[1]) > 1.2));
 </script>
 
-<svg viewBox="-6 -6 {W + 12} {H + 12}" style="height:{height}px" class="map" class:compact role="img" aria-label="Shipment lanes from Sample City">
+<svg viewBox="-6 -6 {W + 12} {H + 12}" style="height:{height}px" class="map" class:compact role="img" aria-label="Shipment lanes from Greater Noida">
 	{#each dots as [lon, lat] (lon + ':' + lat)}
 		{@const hot = near(HOME, lon, lat, 2.1)}
 		{@const dest = far.some((l) => near(l.at, lon, lat, 1.5))}
@@ -68,7 +68,7 @@
 	{/each}
 	<circle cx={home[0]} cy={home[1]} r="13" class="halo" />
 	<circle cx={home[0]} cy={home[1]} r="7" class="pin home" />
-	{#if !compact}<text x={home[0] + 12} y={home[1] - 10} class="lbl strong">Sample City</text>{/if}
+	{#if !compact}<text x={home[0] + 12} y={home[1] - 10} class="lbl strong">Greater Noida</text>{/if}
 </svg>
 
 <style>

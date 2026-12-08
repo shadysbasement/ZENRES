@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0
+
+Attach files when you hand work to an agent.
+
+- Attach documents, PDFs, images, audio and video to a new run or a follow-up: use the paperclip, drop files on the prompt box, or paste them (screenshots too).
+- Agents get readable versions: text from Word, PowerPoint, Excel and OpenDocument files and from PDFs, converted copies of older .doc/.ppt/.xls files, frames sampled from videos, and details of audio files.
+- Attached files stay out of the repository and are never shipped. Teammates see only their names.
+
 ## 1.0.0
 
 A redesign of the whole app, and the full agent loop in one place: run, review, ship, and watch it go live.

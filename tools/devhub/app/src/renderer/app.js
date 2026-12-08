@@ -346,7 +346,8 @@ function showHome() {
         }).join('') : emptyState('note', 'No projects yet', 'Open your local clone of the team repository, or drop its folder onto this window.')}</div>
       </div>
       <aside class="home-side">
-        <div class="side-card"><h3>${ic('sparkle')} New in 1.0</h3><ul>
+        <div class="side-card"><h3>${ic('sparkle')} New in 1.1</h3><ul>
+          <li>Attach documents, PDFs, images, audio and video when you ask an agent for something</li>
           <li>Review an agent's changes file by file, then ship them in one click</li>
           <li>Follow the deploy live, and revert a shipped run if you need to</li>
           <li>Follow a teammate around the code</li>
@@ -2820,6 +2821,7 @@ document.addEventListener('pointerdown', (e) => { if (notifPanel && !notifPanel.
 // ---------------------------------------------------------------- what's new, shortcuts, tour
 function showWhatsNew() {
   const items = [
+    ['paperclip', 'Attach files for agents', 'Give an agent documents, PDFs, images, audio or video with the paperclip, by dropping them on the prompt box, or by pasting. It gets readable text and video frames too.'],
     ['diff', 'Review before you ship', "Every file an agent changed, side by side, with Ship one click away. Use ↑ and ↓ to move between files."],
     ['rocket', 'Follow it to production', 'Each shipped run shows its checks, deploy and live link. Revert puts the old version back.'],
     ['eye', 'Follow a teammate', 'Click someone in the title bar to jump wherever they go in the code.'],

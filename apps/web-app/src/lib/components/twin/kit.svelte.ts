@@ -1,5 +1,5 @@
 import { BoxGeometry, CylinderGeometry, SphereGeometry, ConeGeometry, TorusGeometry, PlaneGeometry, MeshStandardMaterial, MeshBasicMaterial, DoubleSide, CircleGeometry, Shape, ShapeGeometry, CanvasTexture, SRGBColorSpace } from 'three';
-import type { MachineState } from '$lib/flakt/data';
+import type { MachineState } from '$lib/demo/data';
 
 /** Unit geometries shared by every mesh — meshes are sized with `scale`. */
 export const GEO = {
@@ -26,7 +26,7 @@ export const GEO = {
 
 const texCache = new Map<string, CanvasTexture>();
 /**
- * Text rendered to a canvas texture — used for floor-painted zone names (like the plaque),
+ * Text rendered to a canvas texture — used for floor-painted zone names (in the sample plan),
  * façade signage and wall signs. Avoids loading a font over the network (CSP-safe).
  */
 export function textTexture(text: string, o: { fg?: string; bg?: string; w?: number; h?: number; weight?: number; size?: number; align?: CanvasTextAlign } = {}): CanvasTexture {
@@ -118,7 +118,7 @@ function build(look: Look) {
 		concrete: std(n ? '#33312d' : '#e9e8e5', { r: 0.9 }),
 		panel: std(n ? '#b9b6b0' : '#f1f0ed', { r: 0.55, m: 0.1 }),
 		panelEdge: std(n ? '#5c5954' : '#8f8c86', { r: 0.5, m: 0.4 }),
-		flaktBlue: std('#1b5fb8', { r: 0.4, m: 0.2 }),
+		equipmentBlue: std('#1b5fb8', { r: 0.4, m: 0.2 }),
 		skid: std(n ? '#3a3834' : '#5b5955', { r: 0.6, m: 0.5 }),
 		amadaRed: std('#c4313b', { r: 0.4, m: 0.25 }),
 		machineDark: std(n ? '#20262f' : '#30353d', { r: 0.5, m: 0.4 }),

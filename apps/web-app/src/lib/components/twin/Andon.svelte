@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { T } from '@threlte/core';
-	import type { MachineState } from '$lib/flakt/data';
+	import type { MachineState } from '$lib/demo/data';
 	import { GEO, type Mats } from './kit.svelte';
 
 	/** Machine stack light — glows in the machine's live state colour. */

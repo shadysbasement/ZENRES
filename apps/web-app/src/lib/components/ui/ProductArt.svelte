@@ -1,12 +1,12 @@
 <script lang="ts">
 	/**
 	 * Graphite-and-silver product illustrations for the spotlight card and table thumbnails.
-	 * Stylised, not to scale — one per FläktGroup product family built in Greater Noida.
+	 * Stylised sample equipment, not to scale.
 	 */
 	let { kind, size = 220 }: { kind: string; size?: number } = $props();
 	const uid = $props.id();
 	const g = (n: string) => `${uid}-${n}`;
-	const family = $derived(kind === 'eqm' || kind === 'cair' ? 'ahu' : kind === 'denco' ? 'denco' : kind === 'jm' ? 'fan' : kind === 'jt' ? 'jet' : kind === 'coil' ? 'coil' : kind);
+	const family = $derived(kind === 'eqm' || kind === 'cair' ? 'ahu' : kind === 'ccu' ? 'ccu' : kind === 'jm' ? 'fan' : kind === 'jt' ? 'jet' : kind === 'coil' ? 'coil' : kind);
 	const blades = Array.from({ length: 9 }, (_, i) => (i / 9) * 360);
 	const fins = Array.from({ length: 34 }, (_, i) => i);
 </script>
@@ -57,7 +57,7 @@
 		<circle cx="131" cy="98" r="4" fill="#d9d8d4" />
 		<rect x="30" y="136" width="160" height="6" fill="#1d1c1a" />
 		<rect x="40" y="62" width="22" height="3" rx="1.5" style="fill: var(--lemon)" />
-	{:else if family === 'denco'}
+	{:else if family === 'ccu'}
 		<!-- precision close-control cabinet with HMI -->
 		<polygon points="70,22 96,10 186,10 160,22" fill="url(#{g('top')})" />
 		<polygon points="160,22 186,10 186,136 160,148" fill="url(#{g('side')})" />

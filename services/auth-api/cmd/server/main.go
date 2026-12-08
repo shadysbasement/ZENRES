@@ -35,6 +35,7 @@ func main() {
 	var mfaStore store.MFA
 	var billingStore store.Billing
 	var supportDB *store.Postgres
+	var pilotRequests store.PilotRequests
 	mem := store.NewMemory()
 	var kv store.KV = mem
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" && platform.Env("STORE", "postgres") == "postgres" {
@@ -44,6 +45,9 @@ func main() {
 			os.Exit(1)
 		}
 		users, vaultStore, supportDB, mfaStore, billingStore = pg, pg, pg, pg, pg
+		if pilotRequests, err = store.NewPostgresPilotRequests(ctx, pg); err != nil {
+			slog.Error("pilot requests unavailable", "err", err)
+		}
 		// Serverless instances don't share memory, so OAuth and passkey state must live in Postgres.
 		if pkv, err := store.NewPostgresKV(ctx, pg); err == nil {
 			kv = pkv
@@ -148,8 +152,9 @@ func main() {
 			PrivacyVersion:     os.Getenv("ZENRES_LEGAL_PRIVACY_VERSION"),
 			SupportNotify:      supportNotificationsEnabled(os.Getenv("SUPPORT_EMAIL_NOTIFICATIONS"), mailer),
 			SupportPlanEnforce: os.Getenv("SUPPORT_PLAN_ENTITLEMENTS_ENFORCED") == "true",
+			PilotNotifyEmail:   strings.TrimSpace(os.Getenv("PILOT_REQUEST_NOTIFY_EMAIL")),
 		},
-		MFA: mfaStore, Billing: billingStore, Sealer: sealer, Pay: pay,
+		MFA: mfaStore, Billing: billingStore, PilotRequests: pilotRequests, Sealer: sealer, Pay: pay,
 		Users: users, KV: kv, Vault: vault, Limiter: platform.NewMemLimiter(), Mail: mailer, Providers: providers, WebAuthn: wa, Now: time.Now,
 	}
 	if supportDB != nil {

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { fly } from 'svelte/transition';
-	import { plant } from '$lib/flakt/store.svelte';
+	import { plant } from '$lib/demo/store.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
 </script>
 

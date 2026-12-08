@@ -6,19 +6,19 @@ beforeEach(() => plant.reset());
 
 describe('work orders', () => {
 	it('creates an order with one serial per unit, released to engineering', () => {
-		const id = plant.createWO({ customer: 'Test Pharma', project: 'Block A', city: 'Delhi', product: 'eqm', model: 'eQ Master 15-12', qty: 3, priority: 'high', owner: 'Rohit Sharma', dueDays: 10 });
+		const id = plant.createWO({ customer: 'Test Pharma', project: 'Block A', city: 'Delhi', product: 'eqm', model: 'air handling unit 15-12', qty: 3, priority: 'high', owner: 'Sample AHU lead', dueDays: 10 });
 		const w = plant.wo(id)!;
 		expect(w.stage).toBe('engineering');
 		expect(w.serials).toHaveLength(3);
 		expect(new Set(w.serials).size).toBe(3);
 	});
 	it('fans skip the coil stage; coils skip sheet metal and assembly', () => {
-		const fan = plant.createWO({ customer: 'X', project: 'Y', city: 'Noida', product: 'jt', model: 'JT Jet Fan 315', qty: 2, priority: 'normal', owner: 'Arjun Mehta', dueDays: 10 });
+		const fan = plant.createWO({ customer: 'X', project: 'Y', city: 'Noida', product: 'jt', model: 'jet fan unit 315', qty: 2, priority: 'normal', owner: 'Sample fabrication lead', dueDays: 10 });
 		plant.advance(fan);
 		expect(plant.wo(fan)!.stage).toBe('sheet_metal');
 		plant.advance(fan);
 		expect(plant.wo(fan)!.stage).toBe('assembly');
-		const coil = plant.createWO({ customer: 'X', project: 'Y', city: 'Pune', product: 'coil', model: '4-row Cu/Al 3/8" coil', qty: 2, priority: 'normal', owner: 'Priya Nair', dueDays: 10 });
+		const coil = plant.createWO({ customer: 'X', project: 'Y', city: 'Pune', product: 'coil', model: '4-row Cu/Al 3/8" coil', qty: 2, priority: 'normal', owner: 'Sample coil engineer', dueDays: 10 });
 		plant.advance(coil);
 		expect(plant.wo(coil)!.stage).toBe('coil');
 		plant.advance(coil);
@@ -42,7 +42,7 @@ describe('quality', () => {
 	it('a failed test raises a notification and a Top-5 concern', () => {
 		const notes = plant.notes.length;
 		const concerns = plant.concerns.length;
-		plant.recordTest('coil_leak', 'FG-TEST-1', undefined, { pressure_bar: 31, hold_min: 10, bubbles: 2 }, 'fail', 'Vikas Yadav');
+		plant.recordTest('coil_leak', 'KT-TEST-1', undefined, { pressure_bar: 31, hold_min: 10, bubbles: 2 }, 'fail', 'Sample test technician');
 		expect(plant.notes.length).toBe(notes + 1);
 		expect(plant.concerns.length).toBe(concerns + 1);
 		expect(plant.tests[0].result).toBe('fail');
@@ -86,8 +86,8 @@ describe('machine labels', () => {
 
 describe('carbon', () => {
 	it('unit footprint = Σ BOM mass × factor + assembly kWh × grid factor', () => {
-		const p = productById('denco')!;
+		const p = productById('ccu')!;
 		const expected = (Object.keys(p.bom) as (keyof typeof p.bom)[]).reduce((s, k) => s + p.bom[k] * MATERIAL_EF[k], 0) + p.kwh * ORG.gridEf;
-		expect(plant.carbonPerUnit('denco').total).toBeCloseTo(expected, 6);
+		expect(plant.carbonPerUnit('ccu').total).toBeCloseTo(expected, 6);
 	});
 });

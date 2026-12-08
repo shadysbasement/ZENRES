@@ -36,7 +36,7 @@ func main() {
 	var billingStore store.Billing
 	var supportDB *store.Postgres
 	mem := store.NewMemory()
-	var kv store.KV = mem // swap for Redis in multi-replica deployments
+	var kv store.KV = mem
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" && platform.Env("STORE", "postgres") == "postgres" {
 		pg, err := store.NewPostgres(ctx, dsn)
 		if err != nil {
@@ -44,6 +44,12 @@ func main() {
 			os.Exit(1)
 		}
 		users, vaultStore, supportDB, mfaStore, billingStore = pg, pg, pg, pg, pg
+		// Serverless instances don't share memory, so OAuth and passkey state must live in Postgres.
+		if pkv, err := store.NewPostgresKV(ctx, pg); err == nil {
+			kv = pkv
+		} else {
+			slog.Error("auth kv unavailable, falling back to memory (OAuth and passkeys may fail across instances)", "err", err)
+		}
 	} else {
 		slog.Warn("STORE=memory — data is ephemeral (development only)")
 		users, vaultStore, mfaStore, billingStore = mem, mem, mem, mem

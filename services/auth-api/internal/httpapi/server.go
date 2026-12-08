@@ -915,8 +915,8 @@ func (s *Server) resolveOAuthUser(ctx context.Context, w http.ResponseWriter, r 
 	if err == nil {
 		// Existing account with the same email: require confirmation before linking.
 		tok := platform.RandomToken(24)
-		b, _ := json.Marshal(map[string]string{"provider": provider, "subject": c.Subject, "email": c.Email, "user_id": existing.ID.String()})
-		s.KV.Put("link:"+tok, b, 10*time.Minute)
+		b, _ := json.Marshal(linkPending{Provider: provider, Subject: c.Subject, Email: c.Email, UserID: existing.ID.String(), Expires: s.Now().Add(linkTTL).Unix()})
+		s.KV.Put("link:"+tok, b, linkTTL)
 		return s.Cfg.PublicURL + "/login?link=" + tok + "&provider=" + provider, nil
 	}
 	if s.Cfg.LegalApproved {
@@ -946,6 +946,21 @@ func (s *Server) afterLogin(ctx context.Context, u *store.User) string {
 	return s.Cfg.PublicURL + "/onboarding"
 }
 
+// linkPending is an OAuth login waiting for the account owner's password before it is linked.
+type linkPending struct {
+	Provider string `json:"provider"`
+	Subject  string `json:"subject"`
+	Email    string `json:"email"`
+	UserID   string `json:"user_id"`
+	Expires  int64  `json:"exp"`
+	Tries    int    `json:"tries"`
+}
+
+const (
+	linkTTL      = 10 * time.Minute
+	linkMaxTries = 5
+)
+
 func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		LinkToken string `json:"link_token"`
@@ -960,15 +975,24 @@ func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 410, "link_expired")
 		return
 	}
-	var p map[string]string
+	var p linkPending
 	_ = json.Unmarshal(raw, &p)
-	uid, _ := uuid.Parse(p["user_id"])
+	uid, _ := uuid.Parse(p.UserID)
 	u, err := s.Users.UserByID(r.Context(), uid)
 	if err != nil || !auth.VerifyOrDummy(in.Password, u.PasswordHash) {
-		platform.Error(w, 401, "invalid_credentials")
+		// Put the token back so a typo doesn't force a new provider round trip,
+		// but cap the guesses per token and keep its original expiry.
+		p.Tries++
+		if left := time.Unix(p.Expires, 0).Sub(s.Now()); p.Tries < linkMaxTries && left > 0 {
+			b, _ := json.Marshal(p)
+			s.KV.Put("link:"+in.LinkToken, b, left)
+			platform.Error(w, 401, "invalid_credentials")
+			return
+		}
+		platform.Error(w, 410, "link_expired")
 		return
 	}
-	if err := s.Users.LinkIdentity(r.Context(), store.OAuthIdentity{UserID: u.ID, Provider: p["provider"], ProviderSubject: p["subject"], ProviderEmail: p["email"]}); err != nil && !errors.Is(err, store.ErrConflict) {
+	if err := s.Users.LinkIdentity(r.Context(), store.OAuthIdentity{UserID: u.ID, Provider: p.Provider, ProviderSubject: p.Subject, ProviderEmail: p.Email}); err != nil && !errors.Is(err, store.ErrConflict) {
 		s.fail(w, err)
 		return
 	}

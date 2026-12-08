@@ -299,6 +299,15 @@ try {
   try { await A.ev(`return await window.tide.call('run:followup', { runId: '${deniedRun}', text: 'must not bypass approval' })`); } catch { followupDenied = true; }
   check(followupDenied && !noStart.base && noStart.canFollowUp === false && !fs.existsSync(noStart.worktree), 'denied run cannot bypass start approval via follow-up');
 
+  // One click: with self-approval allowed (the default), shipping your own run needs nobody else.
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { approveStart: false, approveMerge: true, allowSelfApprove: true } }); return true`);
+  await until(() => A.ev(`const p = __tide.S.sessions.find((s) => s.id === '${sid}').policy; return !p.approveStart && p.allowSelfApprove`), 'session allows self-approval');
+  const soloRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'Solo change to src/app.js' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')?.status === 'done'`), 'solo run finished', 30000);
+  const soloMerged = await A.ev(`return await window.tide.call('run:merge', '${soloRun}')`);
+  const soloApproval = await A.ev(`return (__tide.S.events[__tide.S.sid] || []).find((e) => e.type === 'approval.resolved' && e.runId === '${soloRun}')`);
+  check(soloMerged === true && soloApproval?.user === NAME_A && soloApproval?.status === 'approved', 'one click ships your own run, recorded as approved by you');
+
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);
   await sleep(800);

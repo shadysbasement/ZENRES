@@ -400,8 +400,15 @@ class Engine extends EventEmitter {
   }
   list() { return [...this.runs.values()].map(({ proc, watcher, outboxTimer, spawnTimer, outboxSeen, outboxScan, spawnSeen, spawnScan, deliveredMessages, pendingFollowups, ...r }) => ({ ...r, canFollowUp: ['running', 'done', 'stopped', 'failed'].includes(r.status) && !!r.base && fs.existsSync(r.worktree), touched: [...r.touched], log: undefined })); }
 
-  async _approval(sid, runId, kind, detail) {
+  async _approval(sid, runId, kind, detail, { self = false } = {}) {
     const { approvalId } = await this.hub.request({ type: 'approval.request', sid, runId, kind, detail });
+    // When the session lets people approve their own requests, one click is enough: approve it here.
+    // It is still recorded on the hub as approved by you. If the hub refuses, it waits for a teammate.
+    if (self) setTimeout(() => this.hub.request({ type: 'approval.resolve', approvalId, approved: true }).catch((e) => {
+      const r = this.runs.get(runId); if (!r) return;
+      this._out(r, [{ kind: 'meta', text: `Could not approve it yourself (${e.message}); waiting for a teammate…` }]);
+      this._status(r, 'awaiting-merge', { diffstat: r.diffstat });
+    }), 0);
     const r = this.runs.get(runId);
     if (r && kind === 'merge') { r.approvalId = approvalId; this._save(r); }
     return new Promise((resolve) => this.approvalWaiters.set(approvalId, resolve));
@@ -663,9 +670,12 @@ class Engine extends EventEmitter {
     const ws = this.getWorkspace();
     const session = this.hub.state?.sessions.find((s) => s.id === r.sid);
     if (session?.policy.approveMerge && !approved) {
-      this._out(r, [{ kind: 'meta', text: 'Waiting for a teammate to approve the merge…' }]);
-      this._status(r, 'awaiting-merge', { diffstat: r.diffstat });
-      const ok = await this._approval(r.sid, r.id, 'merge', `Merge ${r.branch} (${r.diffstat}): ${r.changed.slice(0, 30).join(', ')}`);
+      const self = !!session.policy.allowSelfApprove;
+      if (!self) {
+        this._out(r, [{ kind: 'meta', text: 'Waiting for a teammate to approve the merge…' }]);
+        this._status(r, 'awaiting-merge', { diffstat: r.diffstat });
+      }
+      const ok = await this._approval(r.sid, r.id, 'merge', `Merge ${r.branch} (${r.diffstat}): ${r.changed.slice(0, 30).join(', ')}`, { self });
       r.approvalId = undefined;
       if (!ok) { this._status(r, 'done', { summary: 'Merge was denied' }); return false; }
     }

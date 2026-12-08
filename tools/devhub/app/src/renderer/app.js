@@ -1799,12 +1799,15 @@ async function handleRunAction(b) {
       const r = S.runs.find((x) => x.id === id) || S.localRuns.find((x) => x.id === id);
       const local = S.localRuns.find((x) => x.id === id);
       const sess = S.sessions.find((s) => s.id === (r?.sid || r?.session_id));
-      const approveMerge = sess ? !!sess.policy?.approveMerge : true;
-      let files = local?.changed || [];
-      try { const ch = await call('run:changes', id); if (Array.isArray(ch) && ch.length) files = ch; } catch {}
-      const confirmed = await confirmShipDialog(r, local, files, approveMerge);
-      if (!confirmed) return;
-      b.disabled = true;
+      // Teammate-only sessions still get the request dialog; otherwise Ship is one click.
+      const needsTeammate = sess ? !!sess.policy?.approveMerge && !sess.policy?.allowSelfApprove : false;
+      if (needsTeammate) {
+        let files = local?.changed || [];
+        try { const ch = await call('run:changes', id); if (Array.isArray(ch) && ch.length) files = ch; } catch {}
+        if (!(await confirmShipDialog(r, local, files, true))) return;
+      }
+      b.disabled = true; b.textContent = 'Shipping…';
+      if (!needsTeammate) toast('Shipping to dev and production…', '', 3000);
       const ok = await call('run:merge', id);
       if (ok) {
         toast('Pushed to dev — checks and production deploy starting', 'ok', 6000);
@@ -1880,7 +1883,7 @@ function renderRuns() {
     const local = mine.get(r.id);
     const isMine = r.user === S.me?.name && local;
     const sess = S.sessions.find((s) => s.id === (r.sid || r.session_id));
-    const approveMerge = sess ? !!sess.policy?.approveMerge : true;
+    const approveMerge = sess ? !!sess.policy?.approveMerge && !sess.policy?.allowSelfApprove : false;
     const touched = r.touched || [];
     const conflicts = r.status === 'conflict' ? extractConflictFiles(r, S.conflictFiles) : [];
     const label = agentDisplayName(r.agent, S.agents);
@@ -1889,7 +1892,7 @@ function renderRuns() {
     if (['pending', 'running'].includes(r.status)) acts.push(`<button data-run="stop" data-id="${r.id}">Stop</button>`);
     if (r.status === 'running') acts.push(`<button data-run="watch" data-id="${r.id}">${S.watching.has(r.id) ? 'Stop watching' : 'Watch live'}</button>`);
     if (isMine && ['done', 'stopped', 'awaiting-merge', 'failed', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button data-run="changes" data-id="${r.id}">Review changes</button>`);
-    if (isMine && ['done', 'stopped', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">${r.status === 'conflict' ? 'Retry ship…' : (approveMerge ? 'Request approval to ship…' : 'Ship to production…')}</button>`);
+    if (isMine && ['done', 'stopped', 'conflict'].includes(r.status) && (local.changed?.length || r.status === 'conflict')) acts.push(`<button class="primary" data-run="merge" data-id="${r.id}">${r.status === 'conflict' ? 'Retry ship…' : (approveMerge ? 'Request approval to ship…' : 'Ship to production')}</button>`);
     if (isMine && ['done', 'stopped', 'failed', 'conflict'].includes(r.status)) acts.push(`<button class="danger" data-run="discard" data-id="${r.id}">Discard</button>`);
     return `<div class="card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : ''}"><h4>${agentLogoHtml(r.agent, { label, user: r.user, userColor: colorOf(r.user), size: 18, ringBg: '#17171b' })}<span>${esc(r.user)} · ${esc(label)}</span><span class="badge ${esc(r.status)}">${esc(r.status)}</span>${local?.recovered ? '<span class="badge recovered" title="Brought back after the app restarted">recovered</span>' : ''}${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}${r.parent ? renderHelperChip(r, '#17171b') : ''}<span class="dim small" style="margin-left:auto">${ago(r.started)}</span></h4>
       <div>${esc((r.prompt || '').split('\n')[0].slice(0, 240))}</div>

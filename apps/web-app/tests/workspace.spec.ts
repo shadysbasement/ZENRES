@@ -11,7 +11,7 @@ test.beforeEach(async ({ page }) => {
 
 const PAGES: [string, RegExp][] = [
 	['/dashboard', /^Command Center$/],
-	['/twin', /Digital twin · Plot 87/],
+	['/twin', /Sample digital twin · Kaveri Park/],
 	['/production', /^Production$/],
 	['/quality', /Quality Lab/],
 	['/machines', /Machines & maintenance/],
@@ -20,7 +20,7 @@ const PAGES: [string, RegExp][] = [
 	['/energy', /Energy & BMS/],
 	['/carbon', /Carbon & product passports/],
 	['/ehs', /EHS & safety/],
-	['/sites', /India manufacturing network/],
+	['/sites', /Fictional manufacturing network/],
 	['/settings', /^Settings$/]
 ];
 
@@ -31,6 +31,7 @@ for (const [path, heading] of PAGES) {
 		await page.goto(path);
 		await expect(page.getByRole('heading', { level: 2, name: heading }).first()).toBeVisible({ timeout: 15_000 });
 		expect(errors).toEqual([]);
+		await expect(page.getByText('Simulated sample data — fictional company, not a live plant').first()).toBeVisible();
 	});
 }
 
@@ -54,11 +55,19 @@ test('a new work order can be released and advanced', async ({ page }) => {
 	await expect(page.locator('.step.cur')).toContainText('Sheet metal');
 });
 
-test('the 2D plan lists the plaque cells', async ({ page }) => {
+test('the 2D sample plan lists the cells', async ({ page }) => {
 	await page.addInitScript(() => localStorage.setItem('zr-twin-lowpower', '1'));
 	await page.goto('/twin');
-	await expect(page.getByRole('button', { name: 'Coil Mfg Cell (AHRI)' })).toBeVisible();
+	await expect(page.getByRole('button', { name: 'Coil manufacturing cell' })).toBeVisible();
 	await expect(page.getByRole('button', { name: 'AHU Assembly Cell 6' })).toBeVisible();
+});
+
+test('sample passport disclosure and watermark remain in print', async ({ page }) => {
+	await page.goto('/passport/KT-S1-CCU-26-1203');
+	await page.emulateMedia({ media: 'print' });
+	await expect(page.locator('.passport .simulation-note')).toBeVisible();
+	await expect(page.locator('.passport .watermark')).toBeVisible();
+	await expect(page.locator('.passport footer')).toContainText('Sample passport — demo issuer');
 });
 
 test('command palette finds a machine', async ({ page }) => {
@@ -87,10 +96,10 @@ test.describe('twin zone deep links', () => {
 		await page.goto('/twin?zone=upper');
 		await expect(page.locator('.insp h3')).toHaveText('Upper mezzanine enclosures');
 		await page.keyboard.press('ControlOrMeta+k');
-		await page.getByRole('textbox', { name: 'Search', exact: true }).fill('Coil Mfg Cell');
+		await page.getByRole('textbox', { name: 'Search', exact: true }).fill('Coil manufacturing cell');
 		await page.keyboard.press('Enter');
 		await expect(page).toHaveURL(/zone=coil/, { timeout: 15_000 });
-		await expect(page.locator('.insp h3')).toHaveText('Coil Mfg Cell (AHRI)');
+		await expect(page.locator('.insp h3')).toHaveText('Coil manufacturing cell');
 	});
 
 	test('zone register clicks write ?zone= and closing clears it', async ({ page }) => {

@@ -8,9 +8,9 @@
 	import StatePill from '$lib/components/ui/StatePill.svelte';
 	import Spark from '$lib/components/ui/Spark.svelte';
 	import EChart from '$lib/components/charts/EChart.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
-	import { TEAM, type MachineState, type Ticket } from '$lib/flakt/data';
-	import { zoneById } from '$lib/flakt/plant';
+	import { plant } from '$lib/demo/store.svelte';
+	import { TEAM, type MachineState, type Ticket } from '$lib/demo/data';
+	import { zoneById } from '$lib/demo/plant';
 	import { ago, day, num } from '$lib/format';
 
 	const D = 86400e3;
@@ -37,7 +37,7 @@
 
 	const STATES: [MachineState, string][] = [['run', 'Run'], ['idle', 'Idle'], ['setup', 'Setup'], ['down', 'Down'], ['off', 'Off']];
 	let reason = $state('');
-	let tk = $state({ kind: 'breakdown' as Ticket['kind'], title: '', assignee: 'Manoj Tiwari' });
+	let tk = $state({ kind: 'breakdown' as Ticket['kind'], title: '', assignee: 'Sample maintenance lead' });
 	function openTk(e: SubmitEvent) {
 		e.preventDefault();
 		if (!m || !tk.title.trim()) return;
@@ -48,7 +48,7 @@
 	const TK = { open: 'pill-alert', in_progress: 'pill-warn', done: 'pill-ok' } as const;
 </script>
 
-<PageHeader title="Machines & maintenance" sub="Live state, OEE and preventive maintenance for the CNC, coil-line, lab and utility assets on the Greater Noida floor. Connected over OPC UA, Modbus TCP/RTU and BACnet.">
+<PageHeader title="Machines & maintenance" sub="Simulated machine state, OEE and maintenance for a fictional floor. Protocol names show example connector types; no equipment is connected.">
 	<a class="btn" href="/twin"><Icon name="cube" size={14} /> View on twin</a>
 </PageHeader>
 
@@ -61,7 +61,7 @@
 
 <div class="panel flush">
 	<div class="panel-head pad">
-		<div><h3>Asset register</h3><p>Click a machine for live detail, state control, PM and tickets</p></div>
+		<div><h3>Asset register</h3><p>Click a machine for simulated detail, state control, PM and tickets</p></div>
 		<div class="tabs" role="group" aria-label="Filter">
 			<button aria-pressed={filter === 'all'} onclick={() => (filter = 'all')}>All</button>
 			<button aria-pressed={filter === 'A'} onclick={() => (filter = 'A')}>Critical (A)</button>
@@ -130,7 +130,7 @@
 				{/each}
 			</div>
 			<div class="g2">
-				<div class="mini"><span class="eyebrow">Live load</span><strong class="num">{m.kw} kW</strong><div class="bar cyan"><span style="width:{(m.kw / m.ratedKw) * 100}%"></span></div></div>
+				<div class="mini"><span class="eyebrow">Simulated load</span><strong class="num">{m.kw} kW</strong><div class="bar cyan"><span style="width:{(m.kw / m.ratedKw) * 100}%"></span></div></div>
 				<div class="mini"><span class="eyebrow">Cycles</span><strong class="num">{num(m.cycles)}</strong><span class="fine">MTBF {num(m.mtbfH)} h</span></div>
 			</div>
 			{#each plant.zoneSensors(m.zone) as s (s.id)}

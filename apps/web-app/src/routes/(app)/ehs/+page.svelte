@@ -4,9 +4,9 @@
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import Drawer from '$lib/components/ui/Drawer.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
-	import { FIVE_S, PPE, TEAM, type Incident, type Permit } from '$lib/flakt/data';
-	import { ZONES, zoneById } from '$lib/flakt/plant';
+	import { plant } from '$lib/demo/store.svelte';
+	import { FIVE_S, PPE, TEAM, type Incident, type Permit } from '$lib/demo/data';
+	import { ZONES, zoneById } from '$lib/demo/plant';
 	import { ago, dayTime, num, time } from '$lib/format';
 
 	const D = 86400e3;
@@ -21,7 +21,7 @@
 	const floorZones = ZONES.filter((z) => !['lawn', 'parking', 'mezz', 'expo'].includes(z.id));
 
 	let open = $state(false);
-	let form = $state({ kind: 'near_miss' as Incident['kind'], zone: 'ahu3', title: '', reporter: 'Kiran Pal' });
+	let form = $state({ kind: 'near_miss' as Incident['kind'], zone: 'ahu3', title: '', reporter: 'Sample EHS officer' });
 	onMount(() => {
 		if (page.url.searchParams.get('new') === '1') open = true;
 	});
@@ -33,7 +33,7 @@
 		open = false;
 	}
 	let actionText = $state<Record<string, string>>({});
-	let ptw = $state({ kind: 'hot_work' as Permit['kind'], zone: 'coil', title: '', holder: 'Vikas Yadav', hours: 4 });
+	let ptw = $state({ kind: 'hot_work' as Permit['kind'], zone: 'coil', title: '', holder: 'Sample test technician', hours: 4 });
 	function requestPermit(e: SubmitEvent) {
 		e.preventDefault();
 		if (!ptw.title.trim()) return;
@@ -42,15 +42,15 @@
 	}
 </script>
 
-<PageHeader title="EHS & safety" sub="Zero-accident tracking for the Greater Noida floor: observations from anyone, permits to work, PPE compliance from the Safety Corner and 5S audits by cell. Certified to ISO 45001:2018.">
+<PageHeader title="EHS & safety" sub="Simulated safety records for a fictional plant: sample observations, permits, PPE checks and 5S audits. Any standards shown are examples, not certifications.">
 	<button class="btn btn-primary" onclick={() => (open = true)}><Icon name="plus" size={14} /> Report observation</button>
 </PageHeader>
 
 <div class="hero panel rise">
 	<div class="days">
-		<span class="eyebrow">Days without a lost-time injury</span>
+		<span class="eyebrow">Simulated days without a lost-time injury</span>
 		<strong class="num">{num(ltiDays)}</strong>
-		<small>Zero accidents reported across the year while keeping operations running</small>
+		<small>Example metric from fictional records; not a real safety claim</small>
 	</div>
 	<div class="hk">
 		<div><span class="num">{plant.openIncidents.length}</span><small>Open observations</small></div>
@@ -143,7 +143,7 @@
 		<label class="field full"><span class="label">Where</span><select class="select" bind:value={form.zone}>{#each floorZones as z (z.id)}<option value={z.id}>{z.name}</option>{/each}</select></label>
 		<label class="field full"><span class="label">What happened? *</span><textarea class="textarea" bind:value={form.title} required placeholder="e.g. Pallet stacked over the orange walkway line at Panel Cell 3"></textarea></label>
 		<label class="field full"><span class="label">Reported by</span><select class="select" bind:value={form.reporter}>{#each TEAM as t (t.id)}<option>{t.name}</option>{/each}<option>Anonymous</option></select></label>
-		<p class="full fine">Logged at {dayTime(plant.now)}. The EHS officer is notified immediately.</p>
+		<p class="full fine">Logged at {dayTime(plant.now)}. This sample entry is saved in this browser.</p>
 	</form>
 	{#snippet footer()}
 		<button class="btn" onclick={() => (open = false)}>Cancel</button>

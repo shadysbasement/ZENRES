@@ -1,16 +1,16 @@
 /**
- * FläktGroup India — Unit 1, Plot 87, Ecotech-1 Ext-1, Greater Noida.
+ * Fictional Unit 1 — illustrative layout and equipment.
  *
- * Site geometry in metres. x runs left→right and z runs top→bottom exactly as the mounted
- * PLANT LAYOUT plaque is drawn (the plaque has no north arrow, so neither does the twin).
+ * Sample site geometry in metres. x runs left→right and z runs top→bottom as the illustrative
+ * plan is drawn (the sample plan has no north arrow).
  *
- * Verified plaque metrics: plot 10,000 m² · shop floor 4,847 m² · office 750 m².
- * Compression-blurred on the plaque: built-up ~5,1xx m² · mezzanine ~8xx m².
+ * Illustrative model dimensions: plot 10,000 m² · shop floor 4,847 m² · office 750 m².
+ * Approximate sample built-up and mezzanine areas.
  *
- * Every zone carries a `source` so the app can be honest about what it knows:
- *  - verbatim  label read directly off the plaque
- *  - video     placed by correlating the 2022 factory-tour video with the plaque
- *  - inferred  needed to run a plant (utilities, dock) but not on any public drawing
+ * Every zone carries an internal layout category:
+ *  - verbatim  example floor-plan zone
+ *  - video     example production workflow zone
+ *  - inferred  illustrative support zone
  */
 
 export type Rect = [x0: number, z0: number, x1: number, z1: number];
@@ -83,7 +83,7 @@ export const ZONES: ZoneDef[] = [
 	{ id: 'parking', code: 'PARK', name: 'Covered car bays', kind: 'parking', rect: [-69, -22, -58, -3], source: 'verbatim', blurb: 'Three angled covered car bays beside the brick-paved entry drive.', video: '00:05' },
 	{ id: 'lawn', code: 'LAWN', name: 'Garden & lawn', kind: 'lawn', rect: [-69, 1, -58, 27], source: 'verbatim', blurb: 'Hatched landscaped green belt facing the office façade.' },
 	{ id: 'office', code: 'OFF', name: 'Office block', kind: 'office', rect: OFFICE, source: 'verbatim', blurb: '750 m² glazed three-storey block — reception, EXPO Center, admin and operations.', video: '00:23' },
-	{ id: 'expo', code: 'EXPO', name: 'EXPO Center', kind: 'office', rect: [-56, -9, -43, 9], source: 'verbatim', blurb: 'Customer showroom: full-height DENCO unit, cutaway AHU, JM/JMC axial and JT jet fans.', video: '00:39' },
+	{ id: 'expo', code: 'EXPO', name: 'EXPO Center', kind: 'office', rect: [-56, -9, -43, 9], source: 'verbatim', blurb: 'Sample showroom with a close-control unit, AHU, and fan wall unit.', video: '00:39' },
 	{ id: 'safety', code: 'EHS', name: 'Concern room · EHS · Safety corner', kind: 'safety', rect: [-42, -13, -38, 11], source: 'verbatim', blurb: 'Customer Concern Room (Internal & Customer Top-5), EHS compliance board and Safety Corner PPE room.', video: '01:24' },
 	{ id: 'mezz', code: 'MEZZ', name: 'Mezzanine (steel extension)', kind: 'mezz', rect: MEZZ, level: MEZZ_LEVEL, source: 'verbatim', blurb: '~8xx m² steel-structure mezzanine holding the RM Store and upper enclosures overlooking the floor.', video: '01:14' },
 	{ id: 'rmstore', code: 'RM-ST', name: 'RM Store (mezzanine)', kind: 'stores', rect: [-37.5, -23.5, -20.5, -1], level: MEZZ_LEVEL, source: 'verbatim', blurb: 'Raw material store — fin foil, copper tube, gaskets, fasteners, filters.' },
@@ -95,10 +95,10 @@ export const ZONES: ZoneDef[] = [
 	{ id: 'panel1', code: 'PNL-1', name: 'Panel Cell 1 · Punching', kind: 'panel', rect: [-19, -4.5, 8, 6.5], source: 'video', blurb: 'Amada AE 2510 NT servo-electric turret punch with sheet load table.', video: '02:28' },
 	{ id: 'panel2', code: 'PNL-2', name: 'Panel Cell 2 · Bending', kind: 'panel', rect: [9.5, -4.5, 36, 6.5], source: 'video', blurb: 'EHP 110 and companion CNC press brakes forming panel skins and frames.', video: '02:40' },
 	{ id: 'panel3', code: 'PNL-3', name: 'Panel Cell 3 · Panel assembly', kind: 'panel', rect: [37.5, -4.5, 62, 6.5], source: 'verbatim', blurb: 'Double-skin insulated panel assembly and curing stations.' },
-	{ id: 'ccu', code: 'CCU', name: 'CCU Cell · Multi-DENCO', kind: 'ccu', rect: [-37, 10, -12, 22.5], source: 'verbatim', blurb: 'Parallel assembly islands for close-control units: frames, EC plug fans, heat exchangers, panels.', video: '01:40' },
+	{ id: 'ccu', code: 'CCU', name: 'CCU Cell · close-control unit', kind: 'ccu', rect: [-37, 10, -12, 22.5], source: 'verbatim', blurb: 'Parallel assembly islands for close-control units: frames, EC plug fans, heat exchangers, panels.', video: '01:40' },
 	{ id: 'cculab', code: 'CCU-LAB', name: 'Lab for CCU', kind: 'lab', rect: [-10, 10, 2, 22.5], source: 'verbatim', blurb: 'Functional T/RH, airflow, electrical-load and BMS-telemetry validation of every CCU.' },
 	{ id: 'fab', code: 'FAB', name: 'Production / fabrication bay', kind: 'fab', rect: [4, 10, 40, 22.5], source: 'video', blurb: 'Frame assembly, BAV three-roll fan-casing rolling and fan section build.', video: '02:03' },
-	{ id: 'coil', code: 'COIL', name: 'Coil Mfg Cell (AHRI)', kind: 'coil', rect: [42, 10, 62, 22.5], source: 'verbatim', blurb: 'Glass-partitioned AHRI-certified coil line: decoiler, fin press, hairpin bender, brazing, immersion leak test.', video: '02:59' },
+	{ id: 'coil', code: 'COIL', name: 'Coil manufacturing cell', kind: 'coil', rect: [42, 10, 62, 22.5], source: 'verbatim', blurb: 'Glass-partitioned sample coil line: decoiler, fin press, hairpin bender, brazing, immersion leak test.', video: '02:59' },
 	{ id: 'fantest', code: 'FAN-T', name: 'Fan test rig (AMCA 210)', kind: 'fantest', rect: [64.5, 11, 71, 23], source: 'video', blurb: 'Outdoor ducted rig for fan air-performance and sound tests to AMCA 210 / 300.', video: '02:20' },
 	{ id: 'dock', code: 'DOCK', name: 'Loading & dispatch', kind: 'dock', rect: [26, 25.5, 62, 34.5], source: 'inferred', blurb: 'Bottom driveway yard where finished AHUs and CCUs are loaded for site.' },
 	{ id: 'utility', code: 'UTIL', name: 'Utility yard', kind: 'utility', rect: [34, -34.5, 62, -30.5], source: 'inferred', blurb: 'HT substation, DG set and compressed-air plant. Not on any public drawing — placement is illustrative.' }
@@ -140,5 +140,5 @@ export const VIEWS: Record<string, { label: string; pos: [number, number, number
 	coil: { label: 'Coil cell', pos: [70, 24, 38], target: [52, 1, 16] },
 	ccu: { label: 'CCU & lab', pos: [-10, 20, 44], target: [-20, 1, 16] },
 	mezz: { label: 'Mezzanine', pos: [-14, 32, 42], target: [-29, 5.5, 1] },
-	plan: { label: 'Plan (plaque)', pos: [1, 205, 1.4], target: [1, 0, 0] }
+	plan: { label: 'Sample plan', pos: [1, 205, 1.4], target: [1, 0, 0] }
 };

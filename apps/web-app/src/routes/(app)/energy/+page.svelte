@@ -4,13 +4,13 @@
 	import Icon from '$lib/components/ui/Icon.svelte';
 	import Spark from '$lib/components/ui/Spark.svelte';
 	import EChart from '$lib/components/charts/EChart.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
-	import { DAILY, ORG, type SensorLayer } from '$lib/flakt/data';
-	import { ZONES, zoneById } from '$lib/flakt/plant';
+	import { plant } from '$lib/demo/store.svelte';
+	import { DAILY, ORG, type SensorLayer } from '$lib/demo/data';
+	import { ZONES, zoneById } from '$lib/demo/plant';
 	import { inr, num } from '$lib/format';
 
 	const LAYERS: { id: SensorLayer; title: string; tone: string; blurb: string; items: string[] }[] = [
-		{ id: 'product', title: 'Layer 1 · Product-embedded', tone: 'accent', blurb: 'Factory-fitted and wired into every AHU and Multi-DENCO, read during burn-in and test.', items: ['Supply / return / frost temperature', 'RH & dew point', 'Filter & fan ΔP', 'Ultrasonic airflow (VAV)', 'EEV pressure & superheat', 'Water-leak tape', 'EC fan kW & rpm'] },
+		{ id: 'product', title: 'Layer 1 · Product-embedded', tone: 'accent', blurb: 'Factory-fitted and wired into every AHU and close-control unit, read during burn-in and test.', items: ['Supply / return / frost temperature', 'RH & dew point', 'Filter & fan ΔP', 'Ultrasonic airflow (VAV)', 'EEV pressure & superheat', 'Water-leak tape', 'EC fan kW & rpm'] },
 		{ id: 'lab', title: 'Layer 2 · QA lab & end-of-line rigs', tone: 'violet', blurb: 'Precision metrology in the Lab for CCU, coil leak-test tank and AMCA fan rig.', items: ['CCU lab T/RH, airflow, electrical load', 'AMCA 210/300 nozzle ΔP, tacho, sound', 'AHRI coil tank pressure & bubble check', 'EN 1886 casing leakage & deflection'] },
 		{ id: 'floor', title: 'Layer 3 · CNC machinery & EHS', tone: 'cyan', blurb: 'Machine automation, building and utility metering on the shop floor.', items: ['Amada servo axis & spindle health', 'Press-brake light curtains & backgauge', 'Fin-press tonnage & feed counters', 'Compressed air, incomer demand', 'Office CO₂ (demand-controlled ventilation)'] }
 	];
@@ -70,14 +70,14 @@
 	const TARIFF = 8.9;
 </script>
 
-<PageHeader title="Energy & BMS" sub="One view of the three sensor layers the Greater Noida plant runs on — product-embedded, QA lab and shop floor — over BACnet IP/MS/TP, Modbus TCP/RTU, OPC UA and MQTT, with ISO 50001 energy performance tracking.">
+<PageHeader title="Energy & BMS" sub="Simulated product, lab and floor sensor layers with example BACnet, Modbus, OPC UA and MQTT feeds. No plant equipment or certification is connected.">
 	<a class="btn" href="/twin"><Icon name="thermo" size={14} /> Sensors on twin</a>
 </PageHeader>
 
 <div class="g4" style="margin-bottom:16px">
 	<Kpi i={0} label="Plant demand (main incomer)" value={num(demand?.value ?? plant.demandKw)} unit="kW" icon="zap" tone="cyan" spark={demand?.history.slice(-30)} />
 	<Kpi i={1} label="Energy so far today" value={num(todayKwh)} unit="kWh" icon="activity" tone="accent" delta="{num(monthKwh / 1000, 1)} MWh last 30 days" />
-	<Kpi i={2} label="EnPI · kWh per unit" value={num(enpi, 0)} unit="kWh" icon="gauge" tone="violet" delta="ISO 50001:2018 baseline" />
+	<Kpi i={2} label="EnPI · kWh per unit" value={num(enpi, 0)} unit="kWh" icon="gauge" tone="violet" delta="Sample ISO 50001 method" />
 	<Kpi i={3} label="Points out of range" value={String(outOfRange.length)} unit="/ {plant.sensors.length}" icon="alert" tone={outOfRange.length ? 'warn' : 'ok'} delta="Compressed air {num(air?.value ?? 0, 1)} bar" deltaTone="muted" />
 </div>
 
@@ -85,7 +85,7 @@
 	{#each LAYERS as l, i (l.id)}
 		{@const ss = plant.sensors.filter((s) => s.layer === l.id)}
 		<button class="panel layer {l.tone}" class:on={layer === l.id} onclick={() => (layer = layer === l.id ? 'all' : l.id)} style="--i:{i}">
-			<div class="row between"><h3>{l.title}</h3><span class="pill pill-{l.tone}">{ss.length} live points</span></div>
+			<div class="row between"><h3>{l.title}</h3><span class="pill pill-{l.tone}">{ss.length} sample points</span></div>
 			<p>{l.blurb}</p>
 			<ul>{#each l.items as it (it)}<li>{it}</li>{/each}</ul>
 			<div class="protos">{#each [...new Set(ss.map((s) => s.protocol))] as p (p)}<span class="mono">{p}</span>{/each}</div>
@@ -96,7 +96,7 @@
 
 <div class="panel flush" style="margin-top:16px">
 	<div class="panel-head pad">
-		<div><h3>BMS point list</h3><p>Live values every 2 s · click a layer card above to filter</p></div>
+		<div><h3>BMS point list</h3><p>Simulated values every 2 s · click a layer card above to filter</p></div>
 		<div class="row wrap">
 			<div class="tabs" role="group" aria-label="Layer">
 				{#each [['all', 'All layers'], ['product', 'Product'], ['lab', 'Lab'], ['floor', 'Floor']] as [id, l] (id)}<button aria-pressed={layer === id} onclick={() => (layer = id as typeof layer)}>{l}</button>{/each}
@@ -128,11 +128,11 @@
 
 <div class="g3" style="margin-top:16px">
 	<div class="panel">
-		<div class="panel-head"><div><h3>Live load by zone</h3><p>Machine kW mapped to the twin</p></div></div>
+		<div class="panel-head"><div><h3>Simulated load by zone</h3><p>Machine kW mapped to the twin</p></div></div>
 		<EChart option={loadOption} height={280} />
 	</div>
 	<div class="panel">
-		<div class="panel-head"><div><h3>Demand trend</h3><p>Main incomer, live</p></div></div>
+		<div class="panel-head"><div><h3>Demand trend</h3><p>Sample main incomer</p></div></div>
 		<EChart option={demandOption} height={280} />
 	</div>
 	<div class="panel">
@@ -143,7 +143,7 @@
 
 <div class="split" style="margin-top:16px">
 	<div class="panel flush">
-		<div class="panel-head pad"><div><h3>ISO 50001 opportunity register</h3><p>Engineering estimates at ₹{TARIFF}/kWh and {ORG.gridEf} kgCO₂/kWh — validate before investment</p></div></div>
+		<div class="panel-head pad"><div><h3>Sample energy opportunity register</h3><p>Illustrative engineering estimates at ₹{TARIFF}/kWh and {ORG.gridEf} kgCO₂/kWh</p></div></div>
 		<div class="table-wrap">
 			<table class="table">
 				<thead><tr><th>Opportunity</th><th class="r">kWh / yr</th><th class="r">₹ / yr</th><th class="r">tCO₂e / yr</th><th class="r">Payback</th></tr></thead>
@@ -163,12 +163,12 @@
 		</div>
 	</div>
 	<div class="panel">
-		<div class="panel-head"><div><h3>Control platforms</h3><p>Fläkt systems the workspace reads from</p></div></div>
+		<div class="panel-head"><div><h3>Control platforms</h3><p>sample systems the workspace reads from</p></div></div>
 		<ul class="plat">
-			<li><b>ISYteq 4.0</b><small>Central AHU DDC · BACnet IP, BACnet MS/TP, Modbus TCP/RTU · EN 18031</small><span class="pill pill-violet">Simulated</span></li>
-			<li><b>C5-12 microprocessor</b><small>Multi-DENCO 4.3" HMI · sensor averaging, auto-changeover</small><span class="pill pill-violet">Simulated</span></li>
-			<li><b>FläktEdge mini-BMS</b><small>Ventilation, chilled water, lighting, room CO₂/occupancy</small><span class="pill pill-violet">Simulated</span></li>
-			<li><b>CAREconnect cloud</b><small>Remote telemetry and trend logging</small><span class="pill">Not connected</span></li>
+			<li><b>sample AHU</b><small>Central AHU DDC · BACnet IP, BACnet MS/TP, Modbus TCP/RTU · EN 18031</small><span class="pill pill-violet">Simulated</span></li>
+			<li><b>Sample controller</b><small>close-control unit 4.3" HMI · sensor averaging, auto-changeover</small><span class="pill pill-violet">Simulated</span></li>
+			<li><b>sampleEdge mini-BMS</b><small>Ventilation, chilled water, lighting, room CO₂/occupancy</small><span class="pill pill-violet">Simulated</span></li>
+			<li><b>Sample telemetry cloud</b><small>Remote telemetry and trend logging</small><span class="pill">No demo connector</span></li>
 		</ul>
 		<a class="btn btn-sm" href="/settings" style="margin-top:12px">Manage integrations</a>
 	</div>

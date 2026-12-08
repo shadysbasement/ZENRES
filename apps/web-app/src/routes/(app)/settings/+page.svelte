@@ -3,9 +3,9 @@
 	import PageHeader from '$lib/components/ui/PageHeader.svelte';
 	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
 	import Icon from '$lib/components/ui/Icon.svelte';
-	import { plant } from '$lib/flakt/store.svelte';
+	import { plant } from '$lib/demo/store.svelte';
 	import { theme } from '$lib/stores/theme.svelte';
-	import { ORG, TEAM } from '$lib/flakt/data';
+	import { ORG, TEAM } from '$lib/demo/data';
 
 	let lowPower = $state(false);
 	let confirmReset = $state(false);
@@ -17,26 +17,27 @@
 	}
 	function exportData() {
 		plant.save();
-		const blob = new Blob([localStorage.getItem('zenres-flakt-gn1-v1') ?? '{}'], { type: 'application/json' });
+		const sample = JSON.parse(localStorage.getItem('zenres-sample-oem-v1') ?? '{}');
+		const blob = new Blob([JSON.stringify({ ...sample, sampleDisclosure: 'Simulated sample data — fictional company, not a live plant. Inspired by public industry workflows; no endorsement implied.' }, null, 2)], { type: 'application/json' });
 		const a = document.createElement('a');
 		a.href = URL.createObjectURL(blob);
-		a.download = `zenres-flakt-gn1-${new Date().toISOString().slice(0, 10)}.json`;
+		a.download = `zenres-sample-oem-${new Date().toISOString().slice(0, 10)}.json`;
 		a.click();
 		URL.revokeObjectURL(a.href);
 	}
 	const INTEGRATIONS = [
-		{ name: 'BACnet IP / MS/TP gateway', what: 'ISYteq 4.0 AHU controllers, CCU lab chamber, office BMS', status: 'Simulated', tone: 'pill-violet' },
+		{ name: 'BACnet IP / MS/TP gateway', what: 'sample AHU controllers, CCU lab chamber, office BMS', status: 'Simulated', tone: 'pill-violet' },
 		{ name: 'Modbus TCP / RTU', what: 'Press brakes, fin press, hairpin bender, leak-test tank, energy meters', status: 'Simulated', tone: 'pill-violet' },
 		{ name: 'OPC UA', what: 'Amada AE 2510 NT turret punch', status: 'Simulated', tone: 'pill-violet' },
 		{ name: 'MQTT edge broker', what: 'Shop-floor PM2.5 and wireless sensors', status: 'Simulated', tone: 'pill-violet' },
-		{ name: 'CAREconnect cloud', what: 'Fleet telemetry for installed units', status: 'Needs credentials', tone: '' },
+		{ name: 'Sample telemetry cloud', what: 'Fleet telemetry for installed units', status: 'Needs credentials', tone: '' },
 		{ name: 'ERP (orders, stock, GRN)', what: 'Work orders, BOMs, purchase requests', status: 'Needs credentials', tone: '' },
 		{ name: 'Email & WhatsApp alerts', what: 'Breakdowns, failed tests, safety observations', status: 'Not configured', tone: '' }
 	];
 	const ACCESS = { admin: 'pill-accent', supervisor: 'pill-violet', operator: 'pill-cyan', viewer: '' } as const;
 </script>
 
-<PageHeader title="Settings" sub="Appearance, twin performance, integrations, team access and the demo data behind this pilot workspace." />
+<PageHeader title="Settings" sub="Appearance, twin performance, integrations, team access and the sample data behind this workspace." />
 
 <div class="g2">
 	<div class="panel">
@@ -50,13 +51,13 @@
 	</div>
 	<div class="panel">
 		<div class="panel-head"><div><h3>Digital twin</h3><p>Performance on this device</p></div></div>
-		<label class="toggle"><input type="checkbox" checked={lowPower} onchange={(e) => setLow(e.currentTarget.checked)} /><span><b>Low-power mode</b><small>Open the twin as the 2D plaque plan instead of WebGL. Useful on shop-floor tablets.</small></span></label>
+		<label class="toggle"><input type="checkbox" checked={lowPower} onchange={(e) => setLow(e.currentTarget.checked)} /><span><b>Low-power mode</b><small>Open the twin as the 2D sample plan instead of WebGL. Useful on shop-floor tablets.</small></span></label>
 		<label class="toggle"><input type="checkbox" checked={theme.reducedMotion} disabled /><span><b>Reduced motion</b><small>Follows your device setting — freezes cranes, fans and vehicles in the twin.</small></span></label>
 	</div>
 </div>
 
 <div class="panel flush" style="margin-top:16px">
-	<div class="panel-head pad"><div><h3>Integrations</h3><p>How plant data reaches ZENRES. The pilot runs on a live simulation of each feed.</p></div></div>
+	<div class="panel-head pad"><div><h3>Integrations</h3><p>These connector feeds are simulated examples; no plant systems are connected.</p></div></div>
 	<div class="table-wrap">
 		<table class="table">
 			<thead><tr><th>Connector</th><th>Carries</th><th>Status</th></tr></thead>
@@ -71,7 +72,7 @@
 
 <div class="split" style="margin-top:16px">
 	<div class="panel flush">
-		<div class="panel-head pad"><div><h3>Team & access</h3><p>{ORG.people}+ people across FläktGroup India · showing plant leads</p></div></div>
+		<div class="panel-head pad"><div><h3>Team & access</h3><p>Sample team roles for {ORG.name} {ORG.parent}</p></div></div>
 		<div class="table-wrap">
 			<table class="table">
 				<thead><tr><th>Person</th><th>Role</th><th>Area</th><th>Shift</th><th>Access</th></tr></thead>
@@ -88,21 +89,21 @@
 				</tbody>
 			</table>
 		</div>
-		<p class="fine pad2">The plant director is named from the public factory-tour video; other people are sample records for the pilot.</p>
+		<p class="fine pad2">All people and roles are fictional examples.</p>
 	</div>
 	<div class="panel">
-		<div class="panel-head"><div><h3>Pilot data</h3><p>Everything you change is saved in this browser</p></div></div>
+		<div class="panel-head"><div><h3>Sample data</h3><p>Everything you change is saved in this browser</p></div></div>
 		<div class="stack">
 			<button class="btn" onclick={exportData}><Icon name="download" size={14} /> Export workspace data (JSON)</button>
 			{#if confirmReset}
 				<div class="confirm">
-					<p>Restore the original pilot seed? Orders, tests, tickets and observations you added in this browser will be removed.</p>
+					<p>Restore the original sample seed? Orders, tests, tickets and observations you added in this browser will be removed.</p>
 					<div class="row"><button class="btn btn-danger" onclick={() => { plant.reset(); confirmReset = false; }}>Yes, restore seed</button><button class="btn" onclick={() => (confirmReset = false)}>Cancel</button></div>
 				</div>
 			{:else}
 				<button class="btn btn-danger" onclick={() => (confirmReset = true)}><Icon name="x" size={14} /> Reset demo data</button>
 			{/if}
-			<p class="fine">Plant geometry, cells, machines, certifications and sensor platforms come from the December 2026 FläktGroup India facility research dossier. Orders, readings, tests and people (other than the plant director) are sample data.</p>
+			<p class="fine">Sites, geometry, equipment, credentials, standards, orders, readings, tests, and people are fictional sample data.</p>
 		</div>
 	</div>
 </div>

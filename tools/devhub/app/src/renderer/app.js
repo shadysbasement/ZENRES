@@ -15,6 +15,7 @@ import {
 } from './live-helpers.mjs';
 import { agentLogoHtml } from './agent-icons.js';
 import { createRunChatView } from './run-chat.js';
+import { createAttachTray, handledDrops } from './attach-ui.js';
 import { createTeamMap } from './team-map.js';
 import {
   ic, avatarHtml, avatarSvg, fileIcon, IMAGE_EXT, showToast, onNotify, notifications, markRead, clearNotifications,
@@ -1568,7 +1569,7 @@ const teamMap = createTeamMap($('teamMap'), {
   watchRun: async (runId) => { if (!S.watching.has(runId)) await handleRunAction({ dataset: { id: runId, run: 'watch' } }); },
   runAction: (act, runId) => handleRunAction({ dataset: { id: runId, run: act }, disabled: false }),
   sendToAgent: (runId, text) => call('hub:send', { type: 'agent.msg', to: runId, text }).catch(() => call('hub:send', { type: 'chat', sid: S.sid, text: `@${runId} ${text}` })),
-  followUp: (runId, text) => sendFollowUp(runId, text),
+  followUp: (runId, text, attachments) => sendFollowUp(runId, text, attachments),
   getRunEvents: (runId) => getRunEvents(runId),
   getAgents: () => S.agents,
   getConn: () => S.conn,
@@ -2036,14 +2037,17 @@ document.addEventListener('click', (e) => {
 });
 
 // ---- composer
+const composerAttach = createAttachTray({ tray: $('attachTray'), button: $('attachBtn'), dropTarget: $('composer'), input: $('prompt'), onError: (m) => toast(m, 'bad', 6000) });
 async function runAgent() {
   const prompt = $('prompt').value.trim(); if (!prompt) return;
   if (S.conn !== 'connected') return toast('Not connected to the hub', 'bad');
   const agentId = $('agentSel').value;
   if (!agentId) return toast('No agent selected', 'warn');
   $('runBtn').disabled = true;
-  try { await call('run:start', { sid: S.sid, agentId, prompt }); $('prompt').value = ''; }
-  catch (e) { fail(e); } finally { $('runBtn').disabled = false; }
+  const n = composerAttach.count;
+  if (n) $('runHint').textContent = `Preparing ${n} attachment${n > 1 ? 's' : ''}…`;
+  try { await call('run:start', { sid: S.sid, agentId, prompt, attachments: composerAttach.items }); $('prompt').value = ''; composerAttach.clear(); }
+  catch (e) { fail(e); } finally { $('runBtn').disabled = false; if (n) $('runHint').textContent = ''; }
 }
 $('runBtn').onclick = runAgent;
 $('prompt').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) runAgent(); };
@@ -2107,13 +2111,13 @@ function confirmShipDialog(r, local, files, approveMerge) {
 let tabRunChat = null;
 let runChatHost = null;
 
-async function sendFollowUp(runId, text) {
+async function sendFollowUp(runId, text, attachments = []) {
   const clean = String(text || '').trim();
   if (!clean) return { ok: false, error: 'Message cannot be empty.' };
   if (clean.length > 8000) return { ok: false, error: 'Message must be 8000 characters or fewer.' };
   const r = findRun(runId);
   try {
-    await call('run:followup', { runId, text: clean });
+    await call('run:followup', { runId, text: clean, attachments });
     return { ok: true };
   } catch (e) {
     const msg = e?.message || String(e);
@@ -2231,8 +2235,8 @@ function renderRuns() {
           onBack: closeRunChat,
           onAction: (b) => handleRunAction(b),
           onOpenParent: (pid) => openRunChat(pid),
-          onSend: async ({ run, text, mode }) => {
-            if (mode === 'followup') return await sendFollowUp(run.id, text);
+          onSend: async ({ run, text, mode, attachments }) => {
+            if (mode === 'followup') return await sendFollowUp(run.id, text, attachments);
             await call('hub:send', { type: 'agent.msg', to: run.id, text }).catch(() => call('hub:send', { type: 'chat', sid: S.sid, text: `@${run.id} ${text}` }));
             return { ok: true };
           },
@@ -2929,11 +2933,12 @@ splitter($('termSplit'), { cssVar: '--term-h', min: 90, max: () => innerHeight *
 
 // Drop a folder anywhere to open it.
 let dragDepth = 0, dropzone = null;
-addEventListener('dragenter', (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); if (++dragDepth === 1) { dropzone = el('<div class="dropzone">Drop a folder to open it</div>'); document.body.append(dropzone); } });
+addEventListener('dragenter', (e) => { if (![...(e.dataTransfer?.types || [])].includes('Files')) return; e.preventDefault(); if (++dragDepth === 1) { dropzone = el('<div class="dropzone">Drop a folder to open it<small>Drop files on the agent prompt box to attach them</small></div>'); document.body.append(dropzone); } });
 addEventListener('dragleave', () => { if (--dragDepth <= 0) { dragDepth = 0; dropzone?.remove(); } });
 addEventListener('dragover', (e) => e.preventDefault());
 addEventListener('drop', (e) => {
   e.preventDefault(); dragDepth = 0; dropzone?.remove();
+  if (handledDrops.has(e)) return; // attached to a prompt
   const f = e.dataTransfer?.files?.[0]; if (!f) return;
   const p = api.pathForFile?.(f);
   if (p) call('ws:open', p).then(opened).catch((err) => toast(/not a directory|ENOTDIR/i.test(err.message) ? 'Drop a folder, not a file' : err.message, 'bad'));

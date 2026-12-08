@@ -990,3 +990,16 @@ body.calm #ambient i { animation: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .001ms !important; animation-iteration-count: 1 !important; transition-duration: .001ms !important; }
 }
+
+/* attachments on agent prompts */
+.att-tray { display: flex; flex-wrap: wrap; gap: 5px; }
+.att-tray[hidden] { display: none; }
+.att-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 4px 3px 6px; border-radius: 8px; border: 1px solid var(--stroke); background: rgb(255 255 255 / .04); font-size: 11.5px; }
+.att-chip .att-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 180px; }
+.att-chip .att-size { color: var(--faint); font-size: 10.5px; }
+.att-x { padding: 0 5px; border: 0; background: transparent; color: var(--faint); font-size: 10px; line-height: 16px; }
+.att-x:hover { color: var(--text); }
+.att-over { outline: 2px dashed rgb(var(--acc) / .8); outline-offset: -4px; border-radius: 11px; }
+.rc-compose .att-tray { padding: 0 2px; }
+.rc-attach { align-self: stretch; flex: none; }
+.dropzone small { display: block; margin-top: 8px; font-family: var(--sans, inherit); letter-spacing: 0; font-size: 11px; color: var(--faint); text-align: center; }

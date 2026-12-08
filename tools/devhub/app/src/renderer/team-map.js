@@ -555,8 +555,8 @@ export function createTeamMap(host, hooks) {
         colorOf: hooks.colorOf,
         timeFn: hooks.time,
         onOpenParent: (pid) => { if (nodes.has('a:' + pid)) openDrawer('a:' + pid); },
-        onSend: async ({ run, text, mode }) => {
-          if (mode === 'followup' && hooks.followUp) return await hooks.followUp(run.id, text);
+        onSend: async ({ run, text, mode, attachments }) => {
+          if (mode === 'followup' && hooks.followUp) return await hooks.followUp(run.id, text, attachments);
           await hooks.sendToAgent(run.id, text);
           return { ok: true };
         },

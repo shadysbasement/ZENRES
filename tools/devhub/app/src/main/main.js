@@ -222,6 +222,18 @@ const handlers = {
 
   'agents:list': () => listAgents(config.load().customAgents),
   'run:start': (o) => engine.start(o),
+  // Pick files to attach to a prompt: any type (documents, PDFs, images, audio, video, ...).
+  'run:pickAttachments': async () => {
+    const r = await dialog.showOpenDialog(win, { title: 'Attach files', properties: ['openFile', 'multiSelections'], filters: [
+      { name: 'All files', extensions: ['*'] },
+      { name: 'Documents', extensions: ['pdf', 'doc', 'docx', 'odt', 'rtf', 'txt', 'md', 'ppt', 'pptx', 'odp', 'xls', 'xlsx', 'ods', 'csv'] },
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'svg', 'bmp', 'avif', 'heic'] },
+      { name: 'Audio', extensions: ['mp3', 'wav', 'flac', 'ogg', 'opus', 'm4a', 'aac'] },
+      { name: 'Video', extensions: ['mp4', 'mov', 'mkv', 'webm', 'avi', 'm4v'] },
+    ] });
+    if (r.canceled) return [];
+    return r.filePaths.flatMap((p) => { try { const st = fs.statSync(p); return st.isFile() ? [{ path: p, name: path.basename(p), size: st.size }] : []; } catch { return []; } });
+  },
   'run:followup': (o) => engine.followup(o),
   'run:stop': (id) => engine.stop(id),
   'run:list': () => engine.list(),

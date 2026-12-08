@@ -10,6 +10,7 @@ const { EventEmitter } = require('node:events');
 const { git } = require('./workspace');
 const { resolveAgent, listAgents, sandboxWrap, hasBwrap, createParser, realCommand, sessionId } = require('./agents');
 const { DATA } = require('./config');
+const attachments = require('./attachments');
 
 const CONTEXT_LIMIT = 12000;
 
@@ -240,7 +241,7 @@ class Engine extends EventEmitter {
     const gitPath = (await git(r.worktree, ['rev-parse', '--git-path', 'info/exclude'])).trim();
     const exclude = path.resolve(r.worktree, gitPath);
     let text = fs.existsSync(exclude) ? fs.readFileSync(exclude, 'utf8') : '';
-    for (const entry of ['.teamide/inbox.md', '.teamide/outbox/', '.teamide/spawn/']) {
+    for (const entry of ['.teamide/inbox.md', '.teamide/outbox/', '.teamide/spawn/', '.teamide/attachments/']) {
       if (!text.split('\n').includes(entry)) text += `${text.endsWith('\n') ? '' : '\n'}${entry}\n`;
     }
     fs.mkdirSync(path.dirname(exclude), { recursive: true });
@@ -372,16 +373,24 @@ class Engine extends EventEmitter {
     })();
     try { await r.spawnScan; } finally { r.spawnScan = null; }
   }
-  async followup({ runId, text }, queued = false) {
+  async followup({ runId, text, attachments: files }, queued = false) {
     const r = this.runs.get(runId);
     if (!r) throw new Error('This run is not yours or is unavailable on this machine');
-    if (typeof text !== 'string' || !text.trim() || text.length > 8000) throw new Error('Message must be 1–8000 characters');
+    // A queued follow-up replays with its attachment list already appended, so it may be longer.
+    if (typeof text !== 'string' || !text.trim() || text.length > (queued ? 64000 : 8000)) throw new Error('Message must be 1–8000 characters');
     if (!['running', 'done', 'stopped', 'failed'].includes(r.status)) throw new Error('This run cannot accept a follow-up');
     if (!r.base || !fs.existsSync(r.worktree)) throw new Error('This run never started or its worktree is unavailable');
+    const items = attachments.validate(files);
     const user = this.hub.state.you.name;
     if (!queued) {
-      await this.hub.request({ type: 'run.followup', runId, text });
-      this._out(r, [{ kind: 'user', text, user }]);
+      const shown = items.length ? `${text}\n${attachments.describe(items)}`.slice(0, 8000) : text;
+      await this.hub.request({ type: 'run.followup', runId, text: shown });
+      this._out(r, [{ kind: 'user', text: shown, user }]);
+    }
+    if (items.length) {
+      await this._excludeProtocol(r);
+      const { section } = await attachments.stage(r.worktree, items, `turn-${(r.turns || 0) + 1}-${Date.now().toString(36)}`);
+      text = `${text}\n\n${section}`;
     }
     if (r.status === 'running') {
       this._inbox(r, `### Follow-up from ${user} at ${new Date().toISOString()}\n${text}`);
@@ -475,8 +484,10 @@ class Engine extends EventEmitter {
     return text;
   }
 
-  async start({ sid, agentId, prompt, parent = null }) {
+  async start({ sid, agentId, prompt, parent = null, attachments: files }) {
     const ws = this.getWorkspace(); if (!ws) throw new Error('Open a folder first');
+    const items = attachments.validate(files);
+    if (items.length) prompt = `${prompt}\n\n${attachments.describe(items)}`;
     if (!(await ws.isRepo())) throw new Error('Agents need a git repository (each run gets its own branch)');
     const session = this.hub.state?.sessions.find((s) => s.id === sid);
     if (!session) throw new Error('Pick a session');
@@ -520,7 +531,12 @@ class Engine extends EventEmitter {
 
       const context = await this.buildContext(id).catch((e) => `# Team context unavailable (${e.message})`);
       fs.writeFileSync(path.join(dir, 'context.md'), context);
-      const fullPrompt = `${prompt}\n\n---\n${context}`;
+      let attached = '';
+      if (items.length) {
+        this._out(r, [{ kind: 'meta', text: `Preparing ${items.length} attached file${items.length > 1 ? 's' : ''}…` }]);
+        attached = (await attachments.stage(worktree, items)).section + '\n\n';
+      }
+      const fullPrompt = `${prompt}\n\n${attached}---\n${context}`;
 
       await this._launchTurn(r, fullPrompt, agent, policy, gitDir);
     } catch (e) {

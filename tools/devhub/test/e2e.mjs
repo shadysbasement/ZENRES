@@ -236,6 +236,18 @@ try {
   try { await B.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'wrong owner' })`); } catch { teammateDenied = true; }
   check(teammateDenied, 'follow-up on teammate run rejected');
 
+  // attachments: a pasted file goes into the worktree (never committed) and the prompt lists it
+  check(await A.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'MOCK_FOLLOWUP with a file', attachments: [{ name: 'brief.txt', data: new TextEncoder().encode('attached brief') }] })`), 'follow-up with an attachment accepted');
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')?.turns === 3 && __tide.S.localRuns.find((r) => r.id === '${askRun}')?.status === 'done'`), 'attachment turn finished', 30000);
+  const attDir = path.join(askInfo.worktree, '.teamide', 'attachments');
+  const attFile = fs.existsSync(attDir) ? fs.readdirSync(attDir, { recursive: true }).find((f) => String(f).endsWith('brief.txt')) : null;
+  check(attFile && fs.readFileSync(path.join(attDir, attFile), 'utf8') === 'attached brief', 'attachment copied into the run worktree');
+  check(!sh('git', ['ls-tree', '-r', '--name-only', askInfo.branch], askInfo.worktree).includes('.teamide/attachments'), 'attachment was not committed');
+  check(await A.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'run.followup' && e.runId === '${askRun}' && e.text.includes('[Attached: brief.txt]'))`), 'teammates see the attachment name in the feed');
+  let folderRejected = false;
+  try { await A.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'MOCK_FOLLOWUP folder', attachments: [{ path: '${askInfo.worktree}' }] })`); } catch { folderRejected = true; }
+  check(folderRejected, 'a folder cannot be attached');
+
   const parentRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_SPAWN:MOCK_CHILD_SPAWN' })`);
   const helper = await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.parent === '${parentRun}')`), 'codex helper appears in ana app', 30000);
   check(helper?.agent === 'codex', 'spawned helper is codex type');

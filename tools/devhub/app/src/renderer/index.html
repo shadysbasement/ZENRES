@@ -143,7 +143,8 @@
           <button id="ctxPreview" class="icon" title="Preview the team context agents get"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg></button>
         </div>
         <div class="prompt-wrap"><textarea id="prompt" rows="2" placeholder="Describe what you want the agent to do…"></textarea><span class="prompt-hint">Ctrl ↵ to run</span></div>
-        <div class="row"><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
+        <div id="attachTray" class="att-tray" hidden></div>
+        <div class="row"><button id="attachBtn" class="icon-btn" title="Attach files (documents, PDFs, images, audio, video): or drop them here, or paste"></button><button id="runBtn" class="primary">Run agent</button><span class="dim small" id="runHint"></span></div>
         <div class="row chat-row"><input id="chatIn" placeholder="Message the team (agents see this too)"><span id="chatQueued" class="queued" hidden></span><button id="chatBtn" class="icon-btn" title="Send"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h13M13 6l6 6-6 6"/></svg></button></div>
       </div>
     </section>

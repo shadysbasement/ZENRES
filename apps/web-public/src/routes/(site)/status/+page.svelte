@@ -5,13 +5,13 @@
 	const authLabel = $derived(data.auth === 'operational' ? 'Responding' : data.auth === 'unavailable' ? 'Not responding' : 'Not configured');
 </script>
 
-<Seo title="ZENRES Status — Basic Service Reachability" description="Basic service reachability checks for the ZENRES public website and sign-in API only. Does not monitor core APIs, worker jobs, backups or customer workflows." path="/status" />
+<Seo title="ZENRES Service Status" description="Current reachability of the ZENRES public site and authentication service." />
 
 <div class="container-wide status-page">
 	<header use:reveal>
-		<span class="eyebrow">Basic service reachability</span>
-		<h1>Basic service <span>reachability</span></h1>
-		<p>These checks test basic reachability for this website and the sign-in API only. They do not measure every login flow, data service or customer workflow.</p>
+		<span class="eyebrow">Service status</span>
+		<h1>Current <span>reachability</span></h1>
+		<p>These checks show whether this website and the authentication API respond right now. They do not measure every login flow, data service or customer workflow.</p>
 	</header>
 	<div class="checks">
 		<section class="card check" use:reveal={{ delay: 80 }}>
@@ -19,7 +19,7 @@
 			<span class="state good"><span class="dot"></span>Responding</span>
 		</section>
 		<section class="card check" use:reveal={{ delay: 160 }}>
-			<div><span class="eyebrow">Sign-in API</span><h2>Account and PGP sign-in service</h2></div>
+			<div><span class="eyebrow">Authentication API</span><h2>Account and PGP sign-in service</h2></div>
 			<span class:good={data.auth === 'operational'} class:bad={data.auth === 'unavailable'} class="state"><span class="dot"></span>{authLabel}</span>
 		</section>
 	</div>

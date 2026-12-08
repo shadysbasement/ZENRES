@@ -6,15 +6,9 @@ import { SITE_ORIGIN } from '$lib/seo/site';
 /** Indexable public pages. Sign-in, onboarding, account and billing pages are noindex and left out. */
 const PAGES: { path: string; priority: string; changefreq: string }[] = [
 	{ path: '/', priority: '1.0', changefreq: 'weekly' },
-	{ path: '/solutions/critical-cooling', priority: '0.8', changefreq: 'weekly' },
-	{ path: '/solutions/export-operations', priority: '0.8', changefreq: 'weekly' },
 	{ path: '/features', priority: '0.8', changefreq: 'weekly' },
 	{ path: '/pricing', priority: '0.8', changefreq: 'monthly' },
-	{ path: '/request-pilot', priority: '0.8', changefreq: 'monthly' },
 	{ path: '/freightlink', priority: '0.7', changefreq: 'monthly' },
-	{ path: '/about', priority: '0.6', changefreq: 'monthly' },
-	{ path: '/contact', priority: '0.6', changefreq: 'monthly' },
-	{ path: '/security', priority: '0.6', changefreq: 'monthly' },
 	{ path: '/support', priority: '0.6', changefreq: 'weekly' },
 	{ path: '/status', priority: '0.3', changefreq: 'daily' }
 ];

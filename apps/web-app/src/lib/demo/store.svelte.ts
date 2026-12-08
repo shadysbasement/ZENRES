@@ -3,7 +3,7 @@ import * as seed from './data';
 import type { Concern, Incident, Machine, MachineState, Material, Note, Permit, Shipment, Stage, TestKind, TestRecord, TestResult, Ticket, WorkOrder, EventLog } from './data';
 import { ZONES } from './plant';
 
-const KEY = 'zenres-flakt-gn1-v1';
+const KEY = 'zenres-sample-oem-v1';
 const clone = <T>(v: T): T => structuredClone(v);
 const D = 86400e3;
 
@@ -116,7 +116,7 @@ class Plant {
 		} catch {
 			/* ignore */
 		}
-		this.toast('Demo data restored to the pilot seed');
+		this.toast('Sample data restored');
 	}
 
 	/* ---------- helpers ---------- */
@@ -235,7 +235,7 @@ class Plant {
 		const seq = Math.max(...this.workOrders.map((w) => Number(w.id.slice(-3)))) + 1;
 		const yymm = new Date().toISOString().slice(2, 7).replace('-', '');
 		const id = `WO-${yymm}-${String(seq).padStart(3, '0')}`;
-		const prefix = { eqm: 'EQM', cair: 'CAIR', denco: 'DNC', jm: 'JM', jt: 'JT', coil: 'COIL' }[input.product] ?? 'UNIT';
+		const prefix = { eqm: 'EQM', cair: 'CAIR', ccu: 'CCU', jm: 'JM', jt: 'JT', coil: 'COIL' }[input.product] ?? 'UNIT';
 		const start = 7000 + seq * 10;
 		const w: WorkOrder = {
 			id,
@@ -251,7 +251,7 @@ class Plant {
 			due: Date.now() + input.dueDays * D,
 			created: Date.now(),
 			owner: input.owner,
-			serials: Array.from({ length: input.qty }, (_, i) => `FG-GN1-${prefix}-${String(new Date().getFullYear()).slice(2)}-${start + i}`)
+			serials: Array.from({ length: input.qty }, (_, i) => `KT-S1-${prefix}-${String(new Date().getFullYear()).slice(2)}-${start + i}`)
 		};
 		this.workOrders.unshift(w);
 		this.log('production', `${id} released to engineering — ${input.qty} × ${input.model} for ${input.customer}`);
@@ -261,7 +261,7 @@ class Plant {
 	}
 	#autoShipment(w: WorkOrder) {
 		if (this.shipments.some((s) => s.wo === w.id)) return;
-		const km = { Delhi: 46, Noida: 28, 'Greater Noida': 12, Gurugram: 72, Aurangabad: 1250, Pune: 1450, 'Navi Mumbai': 1420, Baddi: 330 }[w.city] ?? 500;
+		const km = { Delhi: 46, Noida: 28, 'Sample City': 12, Gurugram: 72, Aurangabad: 1250, Pune: 1450, 'Navi Mumbai': 1420, Baddi: 330 }[w.city] ?? 500;
 		this.shipments.unshift({
 			id: `SH-26-${3303 + this.shipments.length}`,
 			wo: w.id,
@@ -287,7 +287,7 @@ class Plant {
 		this.#settleKw(m);
 		this.log('machine', `${m.maker} ${m.model} · ${was} → ${state}${detail ? ` — ${detail}` : ''}`);
 		if (state === 'down') {
-			this.tickets.unshift({ id: `MT-${1183 + this.tickets.length}`, machine: id, kind: 'breakdown', title: detail || 'Breakdown reported from twin', opened: Date.now(), status: 'open', assignee: 'Manoj Tiwari', downtimeMin: 0 });
+			this.tickets.unshift({ id: `MT-${1183 + this.tickets.length}`, machine: id, kind: 'breakdown', title: detail || 'Breakdown reported from twin', opened: Date.now(), status: 'open', assignee: 'Sample maintenance lead', downtimeMin: 0 });
 			this.notify({ tone: 'alert', title: `${m.name} ${m.model} down`, body: detail || 'Breakdown ticket opened.', href: `/machines?m=${id}` });
 		}
 		if (was === 'down' && state === 'run') for (const t of this.tickets) if (t.machine === id && t.status !== 'done' && t.kind === 'breakdown') t.status = 'done';
@@ -317,7 +317,7 @@ class Plant {
 		const m = this.machine(machineId);
 		if (!m) return;
 		m.lastPm = Date.now();
-		this.tickets.unshift({ id: `MT-${1183 + this.tickets.length}`, machine: machineId, kind: 'preventive', title: `Scheduled PM completed`, opened: Date.now(), status: 'done', assignee: 'Manoj Tiwari', downtimeMin: 45 });
+		this.tickets.unshift({ id: `MT-${1183 + this.tickets.length}`, machine: machineId, kind: 'preventive', title: `Scheduled PM completed`, opened: Date.now(), status: 'done', assignee: 'Sample maintenance lead', downtimeMin: 45 });
 		this.log('machine', `PM completed on ${m.maker} ${m.model}`);
 		this.save();
 		this.toast('Preventive maintenance logged');
@@ -415,9 +415,9 @@ class Plant {
 	matchBackhaul(id: string) {
 		const s = this.shipments.find((x) => x.id === id);
 		if (!s) return;
-		const load = s.city === 'Pune' ? 'Pune GAGAN FWU frames → Greater Noida' : s.km > 400 ? `${s.city} industrial cluster → NCR part-load (14 t)` : 'Local part-load to Ecotech-III';
+		const load = s.city === 'Pune' ? 'South Campus FWU frames → Sample City' : s.km > 400 ? `${s.city} industrial cluster → NCR part-load (14 t)` : 'Local sample part-load';
 		const savingInr = Math.round(s.km * 32 + 4000);
-		s.backhaul = { from: `${s.city} → Greater Noida`, load, savingInr, kmSaved: s.km };
+		s.backhaul = { from: `${s.city} → Sample City`, load, savingInr, kmSaved: s.km };
 		this.log('dispatch', `FreightLink matched a return load for ${id} · saves ₹${savingInr.toLocaleString('en-IN')}`);
 		this.notify({ tone: 'ok', title: 'FreightLink backhaul matched', body: `${load} — saves ₹${savingInr.toLocaleString('en-IN')}.`, href: '/dispatch' });
 		this.save();

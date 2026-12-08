@@ -19,7 +19,7 @@
 	<T.Mesh geometry={GEO.box} material={M.glass} position={[5.52, 2.2, 0]} scale={[0.06, 0.9, 2.2]} />
 	<T.Mesh geometry={GEO.box} material={M.skid} position={[-0.6, 0.85, 0]} scale={[9.6, 0.3, 2.3]} castShadow />
 	<T.Mesh geometry={GEO.box} material={M.truckBox} position={[-1.1, 2.4, 0]} scale={[8.6, 2.8, 2.5]} castShadow />
-	<T.Mesh geometry={GEO.box} material={M.flaktBlue} position={[-1.1, 2.4, 0]} scale={[8.62, 0.4, 2.52]} />
+	<T.Mesh geometry={GEO.box} material={M.equipmentBlue} position={[-1.1, 2.4, 0]} scale={[8.62, 0.4, 2.52]} />
 	{#each [3.9, -3, -4.4] as x (x)}
 		{#each [1.05, -1.05] as z (z)}
 			<T.Mesh geometry={GEO.cyl12} material={M.tyre} position={[x, 0.5, z]} rotation.x={Math.PI / 2} scale={[1, 0.4, 1]} />

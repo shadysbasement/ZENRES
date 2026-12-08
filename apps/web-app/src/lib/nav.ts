@@ -5,13 +5,13 @@ export interface NavItem {
 	hint: string;
 }
 
-/** Workspace navigation for the FläktGroup India · Greater Noida plant. */
+/** Navigation for the fictional sample plant. */
 export const NAV: { group: string; items: NavItem[] }[] = [
 	{
 		group: 'Overview',
 		items: [
-			{ href: '/dashboard', label: 'Command Center', icon: 'gauge', hint: 'Plant KPIs, alerts and the live floor' },
-			{ href: '/twin', label: 'Digital Twin', icon: 'cube', hint: '3D model of Plot 87 with live machine, sensor and WIP overlays' }
+			{ href: '/dashboard', label: 'Command Center', icon: 'gauge', hint: 'Sample plant KPIs, alerts and floor' },
+			{ href: '/twin', label: 'Digital Twin', icon: 'cube', hint: '3D sample model with simulated machine, sensor and WIP overlays' }
 		]
 	},
 	{
@@ -38,7 +38,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 	{
 		group: 'Network',
 		items: [
-			{ href: '/sites', label: 'India Sites', icon: 'map', hint: 'Unit 1, Unit 2 and Pune Project GAGAN' },
+			{ href: '/sites', label: 'India Sites', icon: 'map', hint: 'Fictional Unit 1, Unit 2 and South Campus' },
 			{ href: '/settings', label: 'Settings', icon: 'settings', hint: 'Theme, integrations, team and demo data' }
 		]
 	}

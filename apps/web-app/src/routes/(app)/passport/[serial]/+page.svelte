@@ -2,8 +2,8 @@
 	import { page } from '$app/state';
 	import QRCode from 'qrcode';
 	import Icon from '$lib/components/ui/Icon.svelte';
-	import { plant, TEST_LABEL } from '$lib/flakt/store.svelte';
-	import { MATERIAL_EF, ORG, productById } from '$lib/flakt/data';
+	import { plant, TEST_LABEL } from '$lib/demo/store.svelte';
+	import { MATERIAL_EF, ORG, SAMPLE_SNAPSHOT, productById } from '$lib/demo/data';
 	import { day, kg, num } from '$lib/format';
 
 	const serial = $derived(page.params.serial ?? '');
@@ -23,7 +23,7 @@
 	const cell = $derived.by(() => {
 		if (!w || !p) return '';
 		if (p.cell === 'ahu') return plant.ahuCellsFor(w)[0]?.replace('ahu', 'AHU Assembly Cell ') || 'AHU cells 1–6';
-		return { ccu: 'CCU Cell · Multi-DENCO', fab: 'Production / fabrication bay', coil: 'Coil Mfg Cell (AHRI)' }[p.cell] ?? '';
+		return { ccu: 'Close-control unit cell', fab: 'Production / fabrication bay', coil: 'Coil manufacturing cell' }[p.cell] ?? '';
 	});
 </script>
 
@@ -36,22 +36,24 @@
 			<button class="btn btn-sm" onclick={() => window.print()}><Icon name="download" size={13} /> Print label</button>
 		</div>
 		<article class="passport panel">
+			<div class="watermark" aria-hidden="true">SAMPLE</div>
+			<div class="simulation-note"><strong>Simulated sample data — fictional company, not a live plant</strong><span>Sample snapshot: {SAMPLE_SNAPSHOT}. Inspired by public industry workflows; no endorsement implied.</span></div>
 			<header>
 				<div>
-					<span class="eyebrow">Digital product passport</span>
+					<span class="eyebrow">Sample digital product passport</span>
 					<h2>{p.name} <span>· {w.model}</span></h2>
 					<p class="mono serial">{serial}</p>
 				</div>
 				{#if qr}<img src={qr} alt="QR code linking to this passport" width="132" height="132" />{/if}
 			</header>
 			<div class="grid3">
-				<div><span class="eyebrow">Manufacturer</span><b>{ORG.name}</b><small>{ORG.site}, {ORG.city}</small></div>
-				<div><span class="eyebrow">Built in</span><b>{cell}</b><small>Order {w.id} · unit {idx + 1} of {w.qty} · released {day(w.created)}</small></div>
+					<div><span class="eyebrow">Sample manufacturer</span><b>{ORG.name}</b><small>{ORG.site}, {ORG.city}</small></div>
+					<div><span class="eyebrow">Example build cell</span><b>{cell}</b><small>Order {w.id} · unit {idx + 1} of {w.qty} · sample date {day(w.created)}</small></div>
 				<div><span class="eyebrow">Destination</span><b>{w.customer}</b><small>{w.project} · {w.city}</small></div>
 			</div>
 
 			<section>
-				<h3>Carbon footprint</h3>
+					<h3>Estimated sample carbon footprint</h3>
 				<div class="cf">
 					<div class="big"><b class="num">{kg(c.total)}</b><small>CO₂e per unit · cradle-to-gate</small></div>
 					<div class="parts">
@@ -72,7 +74,7 @@
 					</table>
 				</section>
 				<section>
-					<h3>Quality & certification</h3>
+					<h3>Sample quality and standards</h3>
 					<ul class="certs">{#each p.certs as cc (cc)}<li><Icon name="shield" size={13} />{cc}</li>{/each}</ul>
 					{#each tests.length ? tests : orderTests.slice(0, 3) as t (t.id)}
 						<div class="t"><span class="pill {t.result === 'pass' ? 'pill-ok' : t.result === 'fail' ? 'pill-alert' : 'pill-violet'}">{t.result}</span><span>{TEST_LABEL[t.kind]}{t.ref !== serial ? ' (batch)' : ''}</span><small class="mono">{t.id}</small></div>
@@ -81,7 +83,7 @@
 					{/each}
 				</section>
 			</div>
-			<footer class="fine">Issued by ZENRES for {ORG.short}. Footprint uses pilot emission factors and India grid factor {ORG.gridEf} kgCO₂/kWh; not a third-party verified EPD.</footer>
+			<footer class="fine"><strong>Sample passport — demo issuer, not a real product record.</strong> Footprint uses example emission factors and India grid factor {ORG.gridEf} kgCO₂/kWh; no third-party assessment is implied.</footer>
 		</article>
 	</div>
 {/if}
@@ -100,11 +102,35 @@
 		transform: rotate(180deg);
 	}
 	.passport {
+		position: relative;
 		display: flex;
 		flex-direction: column;
 		gap: 20px;
 		padding: 28px;
 	}
+	.watermark {
+		position: absolute;
+		top: 50%;
+		left: 50%;
+		transform: translate(-50%, -50%) rotate(-24deg);
+		font-size: clamp(70px, 14vw, 170px);
+		font-weight: 800;
+		letter-spacing: 0.1em;
+		color: var(--text);
+		opacity: 0.075;
+		pointer-events: none;
+		z-index: 1;
+	}
+	.simulation-note {
+		display: flex;
+		flex-direction: column;
+		gap: 4px;
+		padding: 10px 12px;
+		border: 1px solid var(--border-strong);
+		border-radius: 8px;
+		font-size: 12px;
+	}
+	.simulation-note span { color: var(--text-2); }
 	header {
 		display: flex;
 		justify-content: space-between;
@@ -246,6 +272,8 @@
 		}
 	}
 	@media print {
+		.watermark { display: block !important; color: #111 !important; opacity: 0.12 !important; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+		.simulation-note { display: flex !important; border: 1px solid #333; color: #111; }
 		:global(.side),
 		:global(.top),
 		:global(.foot),

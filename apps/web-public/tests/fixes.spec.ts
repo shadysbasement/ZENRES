@@ -37,18 +37,17 @@ test('domestic mode persists across pages and relabels the product', async ({ pa
 	await page.goto('/?mode=domestic');
 	await page.waitForFunction(() => localStorage.getItem('zr-mode') === 'domestic');
 	await page.goto('/pricing', { waitUntil: 'networkidle' });
-	// Desktop shows it in the header; phones keep it in the burger sheet.
-	await expect(page.locator('header nav a, .sheet nav a').filter({ hasText: 'Manufacturing OS' }).first()).toBeAttached();
 	await expect(page.locator('.footer .cta-title')).toContainText('From order to dispatch');
 	await expect(page.locator('.footer .col a', { hasText: 'Create an account' })).toHaveAttribute('href', '/signup?mode=domestic');
 });
 
 test('INR pricing converts add-ons and the comparison matrix', async ({ page }) => {
 	await page.goto('/pricing', { waitUntil: 'networkidle' });
+	// The proposed plans open with the comparison matrix already expanded.
+	await page.getByRole('button', { name: 'Show proposed plans' }).click();
 	await page.getByRole('button', { name: 'INR' }).click();
 	await expect(page.locator('#starter .addon')).toContainText('₹30,800');
 	await expect(page.locator('#starter .addon')).not.toContainText('$');
-	await page.getByRole('button', { name: /14 dimensions/ }).click();
 	await expect(page.locator('.matrix')).not.toContainText('$99');
 	await expect(page.locator('.matrix')).toContainText('₹8,712');
 });

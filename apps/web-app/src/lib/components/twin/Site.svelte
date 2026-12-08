@@ -5,7 +5,7 @@
 	import Tree from './Tree.svelte';
 	import Vehicle from './Vehicle.svelte';
 	import type { Mats } from './kit.svelte';
-	import { PLOT } from '$lib/flakt/plant';
+	import { PLOT } from '$lib/demo/plant';
 
 	let { M }: { M: Mats } = $props();
 	const [X0, Z0, X1, Z1] = PLOT;
@@ -76,7 +76,7 @@
 <B p={[-66.2, 2.8, -25]} s={[4, 0.25, 3.2]} m={M.steelDark} />
 <B p={[-67.95, 1, -25]} s={[0.06, 1.1, 1.8]} m={M.glass} />
 <!-- wayfinding directory (blue) -->
-<B p={[-62, 0, -29]} s={[0.15, 2.4, 1.6]} m={M.flaktBlue} />
+<B p={[-62, 0, -29]} s={[0.15, 2.4, 1.6]} m={M.equipmentBlue} />
 <!-- top & bottom driveway gates -->
 <B p={[64, 0, Z0 - 0.15]} s={[3.5, 1.9, 0.08]} m={M.steelLight} />
 <B p={[66, 0, Z1 + 0.15]} s={[2.5, 1.9, 0.08]} m={M.steelLight} />

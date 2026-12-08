@@ -30,7 +30,7 @@ export const day = (t: number) => new Date(t).toLocaleDateString('en-GB', { day:
 export const dayTime = (t: number) => new Date(t).toLocaleString('en-GB', { day: '2-digit', month: 'short', hour: '2-digit', minute: '2-digit' });
 export const time = (t: number) => new Date(t).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
 
-/** Shift pattern used on the Greater Noida floor: A 06–14, B 14–22, C 22–06, G general 09–17:30. */
+/** Shift pattern used on the Sample City floor: A 06–14, B 14–22, C 22–06, G general 09–17:30. */
 export function shiftOf(d = new Date()): { id: 'A' | 'B' | 'C'; label: string; endsAt: Date } {
 	const h = d.getHours();
 	const end = new Date(d);

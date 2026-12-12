@@ -90,6 +90,7 @@ Later updates: bump `version` in `app/package.json`, rebuild, and run `deploy.sh
 - **Session rules** (shield icon): approvals, self-approval, sandbox, shell commands.
 - **Other CLI agents:** Settings → JSON such as `[{"id":"aider","label":"Aider","command":"aider","args":["--yes","--message","{prompt}"]}]`.
 - **Deploy webhook secret (server):** Set `TEAMIDE_DEPLOY_SECRET` in `/etc/teamide/hub.env` on the hub server and matching `DEVHUB_DEPLOY_SECRET` in GitHub Actions secrets so `POST /api/deploy` accepts signed updates.
+- **Private projects (server):** Set `TEAMIDE_PROJECT_ACCESS` to a JSON object mapping project slugs to arrays of hub user IDs. Look up IDs under `admin.users` or in the hub's `users` table. The listed IDs are the only accounts allowed into that project, including administrators. An empty array blocks access and an omitted project is open to hub members. Restart the hub to apply access changes. Use a private Git repository with the same collaborators to control access to the source code.
 - **Admin from the server:** `sudo -u teamide TEAMIDE_DB=/var/lib/teamide/hub.db node /opt/teamide-hub/src/cli.js <invite|users|disable NAME|token NAME --revoke-old|backup FILE>`.
 
 ## Develop and test

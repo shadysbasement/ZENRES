@@ -28,7 +28,10 @@ function client(port, token, project = 'zenres') {
       if (w) { c.waiters.splice(c.waiters.indexOf(w), 1); w.res(m); } else c.msgs.push(m);
     });
     ws.on('open', () => resolve(c));
-    ws.on('unexpected-response', () => reject(new Error('rejected')));
+    ws.on('unexpected-response', (_request, response) => {
+      response.resume();
+      reject(new Error(`Hub returned ${response.statusCode}`));
+    });
   });
 }
 
@@ -120,6 +123,49 @@ test('hub end to end', async () => {
 
   for (const c of [a, b, other]) c.ws.close();
   server.close();
+});
+
+test('a private project allows only its listed accounts and keeps live files in the project', async (t) => {
+  const { server, db } = createHub({ dbFile: ':memory:', projectAccess: '{"vertex":["owner","teammate"]}' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const port = server.address().port;
+  const account = db.prepare('INSERT INTO users (id, name, role, created) VALUES (?, ?, ?, 0)');
+  account.run('owner', 'ana', 'admin');
+  account.run('teammate', 'bo', 'member');
+  account.run('outsider', 'cy', 'admin');
+  const ownerToken = issueToken(db, 'owner');
+  const outsiderToken = issueToken(db, 'outsider');
+  await assert.rejects(client(port, outsiderToken, 'VERTEX'), /403/);
+
+  const owner = await client(port, ownerToken, 'vertex');
+  const teammate = await client(port, issueToken(db, 'teammate'), 'vertex');
+  const outsider = await client(port, outsiderToken, 'zenres');
+  t.after(() => { for (const c of [owner, teammate, outsider]) c.ws.close(); });
+  const { sessions: [session] } = await owner.next((m) => m.type === 'state');
+  const state = await teammate.next((m) => m.type === 'state');
+  assert.deepEqual(state.users.map((user) => user.name), ['ana', 'bo']);
+  assert.equal((await outsider.next((m) => m.type === 'state')).project, 'zenres');
+
+  owner.send({ type: 'run.start', sid: session.id, agent: 'mock', prompt: 'Edit README' });
+  const { runId } = await owner.next((m) => m.type === 'run.started');
+  outsider.send({ type: 'run.watch', runId, on: true, reqId: 1 });
+  assert.equal((await outsider.next((m) => m.reqId === 1)).type, 'error');
+  outsider.send({ type: 'chat', sid: session.id, text: 'Outside project', reqId: 2 });
+  assert.equal((await outsider.next((m) => m.reqId === 2)).type, 'error');
+
+  teammate.send({ type: 'run.watch', runId, on: true, reqId: 3 });
+  assert.equal((await teammate.next((m) => m.reqId === 3)).type, 'ok');
+  owner.send({ type: 'run.file', runId, path: 'README.md', content: 'Vertex' });
+  assert.equal((await teammate.next((m) => m.type === 'run.file')).content, 'Vertex');
+
+  owner.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await owner.next((m) => m.type === 'y.state')).seed, true);
+  teammate.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await teammate.next((m) => m.type === 'y.state')).seed, false);
+  outsider.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await outsider.next((m) => m.type === 'y.state')).seed, true);
+  assert.equal(outsider.msgs.some((m) => m.type === 'run.file'), false);
 });
 
 test('signed deploy webhook rejects bad signatures and persists status', async () => {

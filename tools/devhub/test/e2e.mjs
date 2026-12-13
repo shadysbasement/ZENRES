@@ -1,4 +1,4 @@
-// End-to-end: a real hub, two ZENRES Development Hub apps (two teammates, two clones), driven over Chrome DevTools.
+// End-to-end: a real hub, two Podspace apps (two teammates, two clones), driven over Chrome DevTools.
 // Usage: node test/e2e.mjs [workdir]   (runs Electron headless)
 import fs from 'node:fs';
 import crypto from 'node:crypto';

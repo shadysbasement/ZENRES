@@ -156,7 +156,7 @@ export function computeChatInputState({ run, isMine, isLocal, localRun, conn, up
         mode: 'followup',
         updateNeeded: true,
         placeholder: `Message ${agentName}…`,
-        reason: 'Update needed — update or restart ZENRES Development Hub to send follow-ups.',
+        reason: 'Update needed — update or restart Podspace to send follow-ups.',
         hint: '',
       };
     }

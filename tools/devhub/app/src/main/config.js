@@ -13,7 +13,7 @@ const DEFAULTS = {
   // Look and feel (v1): theme dark | light | system, accent ice | violet | mint | rose, interface zoom,
   // editor font size, and seeThrough: a transparent window your compositor blurs (Hyprland, KDE, macOS).
   surface: 'glass', reduceMotion: false, theme: 'dark', accent: 'ice', uiScale: 1, editorFontSize: 13,
-  minimap: true, wordWrap: false, seeThrough: false, window: null,
+  minimap: true, wordWrap: false, seeThrough: false, animatedBg: true, window: null,
 };
 
 function load() {

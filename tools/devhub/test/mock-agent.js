@@ -72,7 +72,7 @@ async function waitForInbox(match, timeout = 20000) {
     say({ type: 'result', subtype: 'success', result: refusal ? 'Grandchild refused' : 'Unexpected response' });
     return;
   }
-  const sawContext = prompt.includes('# Team context from ZENRES Development Hub');
+  const sawContext = prompt.includes('# Team context from Podspace');
   say({ type: 'assistant', message: { content: [{ type: 'text', text: `Got it. Team context present: ${sawContext}` }] } });
   if (prompt.startsWith('MOCK_ANSWER')) {
     const question = await waitForInbox((text) => text.match(/### ([a-f0-9]+) from [^\n]* \(([a-f0-9]+)\) at [^\n]+\nWhich file should I edit\?/));

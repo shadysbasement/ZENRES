@@ -34,7 +34,8 @@ class Updater extends EventEmitter {
   async check() {
     const { hubUrl, token } = this.getConfig();
     if (!hubUrl || !token) throw new Error('Sign in to a hub first');
-    this._set({ status: 'checking', error: '' });
+    const before = this.state.status;
+    if (!['ready', 'downloading'].includes(before)) this._set({ status: 'checking', error: '' });
     try {
       const url = new URL('/api/app/latest', hubUrl);
       if ((this.getConfig().updateChannel || 'stable') !== 'stable') url.searchParams.set('channel', this.getConfig().updateChannel);
@@ -42,11 +43,18 @@ class Updater extends EventEmitter {
       const body = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(body.error || `Hub answered ${res.status}`);
       const available = newer(body.version, this.state.current);
+      // Already downloaded (or downloading) this version: keep that state. Going back to 'available'
+      // would download it again and overwrite the rollback copy with the new version.
+      if (['ready', 'downloading'].includes(this.state.status) && this.state.latest?.version === body.version) {
+        this._set({ checkedAt: Date.now() });
+        return this.view();
+      }
       this.latest = body;
       this._set({ status: available ? 'available' : 'current', latest: { version: body.version, notes: body.notes || '', size: body.size, published: body.published }, checkedAt: Date.now() });
       return this.view();
     } catch (e) {
-      this._set({ status: 'error', error: e.message, checkedAt: Date.now() });
+      if (['ready', 'downloading'].includes(this.state.status)) this._set({ error: e.message, checkedAt: Date.now() });
+      else this._set({ status: 'error', error: e.message, checkedAt: Date.now() });
       throw e;
     }
   }
@@ -68,13 +76,18 @@ class Updater extends EventEmitter {
         const total = Number(res.headers.get('content-length')) || this.latest.size || 0;
         const hash = crypto.createHash('sha256');
         const out = fs.createWriteStream(tmp, { mode: 0o755 });
+        // A write error (disk full, folder gone) must fail the download, not hang it on 'drain' forever.
+        let writeError = null;
+        const failed = new Promise((_r, reject) => out.on('error', (e) => { writeError = e; reject(e); }));
+        failed.catch(() => {});
         let got = 0, lastEmit = 0;
         for await (const chunk of res.body) {
+          if (writeError) throw writeError;
           hash.update(chunk); got += chunk.length;
-          if (!out.write(chunk)) await new Promise((r) => out.once('drain', r));
+          if (!out.write(chunk)) await Promise.race([new Promise((r) => out.once('drain', r)), failed]);
           if (total && Date.now() - lastEmit > 200) { lastEmit = Date.now(); this._set({ progress: Math.min(0.99, got / total) }); }
         }
-        await new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve())));
+        await Promise.race([new Promise((resolve, reject) => out.end((e) => (e ? reject(e) : resolve()))), failed]);
         if (this.latest.sha256 && hash.digest('hex') !== this.latest.sha256) throw new Error('The download was corrupted (checksum mismatch). Try again.');
         if (total && got !== total) throw new Error('The download was cut short. Try again.');
         fs.chmodSync(tmp, 0o755);
@@ -120,8 +133,10 @@ class Updater extends EventEmitter {
 
   // Check now and every few hours; with auto-update on, download in the background.
   start() {
+    // A download left half-done when the app last quit is useless: clear it.
+    try { if (this.target) fs.rmSync(path.join(path.dirname(this.target), `.${path.basename(this.target)}.update`), { force: true }); } catch {}
     const tick = async () => {
-      if (!this.getConfig().token) return;
+      if (!this.getConfig().token || ['ready', 'downloading'].includes(this.state.status)) return;
       try {
         await this.check();
         if (this.state.status === 'available' && this.getConfig().autoUpdate !== false && this.target) await this.download();

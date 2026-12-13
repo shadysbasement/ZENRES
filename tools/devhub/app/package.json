@@ -1,10 +1,10 @@
 {
   "name": "teamide",
-  "productName": "ZENRES Development Hub",
-  "version": "1.1.0",
+  "productName": "Podspace",
+  "version": "1.4.0",
   "private": true,
   "type": "commonjs",
-  "description": "ZENRES Development Hub: a multiplayer IDE for the team and its AI agents",
+  "description": "Podspace: a multiplayer IDE for the team and its AI agents",
   "main": "src/main/main.js",
   "scripts": {
     "build": "node build.mjs",
@@ -15,9 +15,8 @@
     "ws": "^8.23.1"
   },
   "devDependencies": {
-    "@fontsource-variable/inter": "^5.3.1",
-    "@fontsource-variable/jetbrains-mono": "^5.3.1",
-    "@fontsource/michroma": "^5.3.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "electron": "^45.6.1",
     "electron-builder": "^26.18.0",
     "esbuild": "^0.28.2",
@@ -32,7 +31,7 @@
   "homepage": "https://example.invalid",
   "build": {
     "appId": "in.zenres.devhub",
-    "productName": "ZENRES Development Hub",
+    "productName": "Podspace",
     "artifactName": "ZENRES-Development-Hub-${version}-x86_64.AppImage",
     "files": [
       "dist/**",
@@ -49,7 +48,7 @@
       ],
       "category": "Development",
       "executableName": "zenres-dev-hub",
-      "synopsis": "ZENRES Development Hub: code together with your team and its AI agents",
+      "synopsis": "Podspace: code together with your team and its AI agents",
       "syncDesktopName": true,
       "icon": "build/icon.png"
     }

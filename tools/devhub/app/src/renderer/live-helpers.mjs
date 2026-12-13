@@ -1,8 +1,9 @@
 // Pure formatting, state-derivation and normalization helpers for the live repo, deploy and team UI.
 
 export const PALETTE = [
-  '#ff8a8a', '#7fd99a', '#8aa4ff', '#c79bff', '#6fd6d6', '#f472b6',
-  '#60a5fa', '#e57c63', '#5eead4', '#a78bfa', '#fb7185', '#7dd3fc',
+  // Teammates' colours: muted, so the monochrome UI stays calm, but still easy to tell apart. No yellows.
+  '#8fb8a8', '#a8a3d1', '#c99b9b', '#8fb0c9', '#c4a1b8', '#9fc29a',
+  '#c2a493', '#93c0c4', '#b5a0d6', '#d6a6a6', '#a3b9d6', '#b9b3c9',
 ];
 
 export const DEPLOY_STAGES = ['checks', 'deploy', 'promote'];

@@ -95,8 +95,15 @@ class Workspace {
   async gitStatus() {
     if (!(await this.isRepo())) return { repo: false };
     const branch = (await git(this.root, ['rev-parse', '--abbrev-ref', 'HEAD'], { allowFail: true }));
-    const out = await git(this.root, ['status', '--porcelain=v1', '-uall']);
-    const files = out.split('\n').filter(Boolean).map((l) => ({ index: l[0], work: l[1], path: l.slice(3).replace(/^.* -> /, '') }));
+    // -z keeps paths exact: without it git quotes names with spaces or non-ASCII characters ("a b.js"),
+    // and staging or discarding the quoted name fails.
+    const out = await git(this.root, ['status', '--porcelain=v1', '-uall', '-z']);
+    const parts = out.split('\0'), files = [];
+    for (let i = 0; i < parts.length; i++) {
+      const l = parts[i]; if (l.length < 4) continue;
+      files.push({ index: l[0], work: l[1], path: l.slice(3) });
+      if (l[0] === 'R' || l[0] === 'C') i++; // a rename or copy is followed by its old path
+    }
     const ab = await git(this.root, ['rev-list', '--left-right', '--count', '@{u}...HEAD'], { allowFail: true });
     const [behind, ahead] = typeof ab === 'string' ? ab.trim().split(/\s+/).map(Number) : [0, 0];
     return { repo: true, branch: typeof branch === 'string' ? branch.trim() : '?', files, ahead, behind };
@@ -104,7 +111,13 @@ class Workspace {
   async gitShow(ref, rel) { const r = await git(this.root, ['show', `${ref}:${rel}`], { allowFail: true }); return typeof r === 'string' ? r : ''; }
   gitStage(paths) { return git(this.root, ['add', '--', ...paths]); }
   gitUnstage(paths) { return git(this.root, ['reset', '-q', 'HEAD', '--', ...paths]); }
-  gitDiscard(paths) { return git(this.root, ['checkout', '--', ...paths]); }
+  async gitDiscard(paths) {
+    // Untracked files have nothing to go back to: "git checkout" fails on them, so delete them instead.
+    const untracked = new Set((await git(this.root, ['ls-files', '--others', '--exclude-standard', '-z', '--', ...paths])).split('\0').filter(Boolean));
+    const tracked = paths.filter((p) => !untracked.has(p));
+    for (const p of untracked) fs.rmSync(this.abs(p), { force: true, recursive: true });
+    if (tracked.length) await git(this.root, ['checkout', '--', ...tracked]);
+  }
   gitCommit(message) { return git(this.root, ['commit', '-m', message]); }
   async gitLog(n = 50) {
     const out = await git(this.root, ['log', `-${n}`, '--pretty=format:%h%x09%an%x09%ar%x09%s'], { allowFail: true });

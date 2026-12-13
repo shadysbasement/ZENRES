@@ -88,7 +88,7 @@ try {
   // Signed out: the sign-in screen.
   launch('out', { hubUrl: `http://127.0.0.1:${PORT}` }, 9401);
   const O = await cdp(9401);
-  await until(() => O.ev(`return !!document.querySelector('#boot .boot-mark')`), 'boot screen');
+  await until(() => O.ev(`return !!document.querySelector('#boot .boot-pod')`), 'boot screen');
   await sleep(900); await O.shot('boot-mid');
   await sleep(1000); await O.shot('boot');
   await until(() => O.ev(`return !!document.querySelector('.si') && !document.getElementById('boot')`), 'sign-in screen');
@@ -129,6 +129,18 @@ try {
   await A.ev(`document.querySelector('#hBack')?.click(); const c = await window.tide.call('config:set', { theme: 'light', accent: 'violet' }); __tide.S.cfg = c; __tide.applyAppearance(c); await __tide.openFile('src/lib/pricing.ts'); return true`);
   await sleep(500);
   await A.shot('light');
+  // Every themed look, with its living background, on the workspace.
+  for (const theme of ['abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost']) {
+    await A.ev(`const c = await window.tide.call('config:set', { theme: '${theme}', accent: 'ice' }); __tide.S.cfg = c; __tide.applyAppearance(c); return true`);
+    await sleep(700);
+    await A.shot(`theme-${theme}`);
+  }
+  await A.ev(`const c = await window.tide.call('config:set', { theme: 'nebula' }); __tide.S.cfg = c; __tide.applyAppearance(c); __tide.showHome(); return true`); await sleep(700);
+  await A.shot('theme-home');
+  await A.ev(`document.querySelector('#hBack')?.click(); return true`); await sleep(300);
+  await A.ev(`__tide.openSettings('appearance'); return true`); await sleep(500);
+  await A.shot('theme-picker');
+  await A.ev(`document.getElementById('modal')._close?.(); return true`); await sleep(200);
   await A.ev(`const c = await window.tide.call('config:set', { theme: 'dark', accent: 'ice' }); __tide.applyAppearance(c); return true`);
   if (A.errors.length || O.errors.length) { console.log('page errors:', [...A.errors, ...O.errors]); process.exitCode = 1; }
 

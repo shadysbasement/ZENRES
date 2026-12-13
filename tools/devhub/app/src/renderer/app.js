@@ -1,10 +1,9 @@
-// ZENRES Development Hub renderer: editor, side views, terminal, live repo/deploy sync and team panel.
+// Podspace renderer: editor, side views, terminal, live repo/deploy sync and team panel.
 import * as monaco from 'monaco-editor';
 import * as Y from 'yjs';
 import { MonacoBinding } from 'y-monaco';
-import '@fontsource/michroma/index.css';
-import '@fontsource-variable/inter/index.css';
-import '@fontsource-variable/jetbrains-mono/index.css';
+import '@fontsource-variable/geist/index.css';
+import '@fontsource-variable/geist-mono/index.css';
 import {
   PALETTE, DEPLOY_STAGES, DEPLOY_STAGE_LABELS, SHIP_CONSEQUENCE,
   esc, parseTime, ago, agoVerbose, formatElapsed, shortSha,
@@ -17,6 +16,8 @@ import { agentLogoHtml } from './agent-icons.js';
 import { createRunChatView } from './run-chat.js';
 import { createAttachTray, handledDrops } from './attach-ui.js';
 import { createTeamMap } from './team-map.js';
+import { THEMES, themeById, monacoTheme } from './themes.js';
+import { createBackground, snapshot } from './backgrounds.js';
 import {
   ic, avatarHtml, avatarSvg, fileIcon, IMAGE_EXT, showToast, onNotify, notifications, markRead, clearNotifications,
   menu, closeMenu, modal as uiModal, closeModal, confirmDialog, emptyState, splitter, fuzzy, tour, confetti, pixelMark,
@@ -174,18 +175,39 @@ function ask(title, value = '', { multiline = false, placeholder = '' } = {}) {
 // ---------------------------------------------------------------- screens: sign in, open folder
 const bootStep = (text, pct) => window.__bootStep?.(text, pct);
 const ACCENTS = ['ice', 'violet', 'mint', 'rose'];
+// Podspace 1.3 is monochrome: the accent setting is kept for old configs but no longer changes colours.
 const systemDark = matchMedia('(prefers-color-scheme: dark)');
-const isLight = (cfg = S.cfg) => cfg?.theme === 'light' || (cfg?.theme === 'system' && !systemDark.matches);
+// The theme in effect: "system" follows the desktop between Podspace (dark) and Paper (light).
+const activeTheme = (cfg = S.cfg) => {
+  const id = cfg?.theme || 'dark';
+  return themeById(id === 'system' ? (systemDark.matches ? 'dark' : 'light') : id);
+};
+const isLight = (cfg = S.cfg) => !!activeTheme(cfg).light;
+const background = createBackground($('ambient'));
+let themeVarKeys = [];
+const motionOff = (cfg = S.cfg) => !!cfg?.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 function applyAppearance(cfg) {
-  const b = document.body.classList;
+  const b = document.body.classList, t = activeTheme(cfg);
   b.toggle('solid', cfg?.surface === 'solid');
   b.toggle('glass', cfg?.surface !== 'solid');
   b.toggle('calm', !!cfg?.reduceMotion);
-  b.toggle('light', isLight(cfg));
+  b.toggle('light', !!t.light);
   b.toggle('see-through', !!S.appInfo?.seeThrough);
   for (const a of ACCENTS) b.toggle(`accent-${a}`, a !== 'ice' && cfg?.accent === a);
+  // Themed looks set their colours as variables on <body>; the plain ones use the stylesheet.
+  for (const k of themeVarKeys) document.body.style.removeProperty(k);
+  const vars = t.vars ? { ...t.vars, ...(cfg?.surface === 'solid' && { '--surface': t.vars['--surface-solid'] }) } : null;
+  themeVarKeys = vars ? Object.keys(vars) : [];
+  for (const k of themeVarKeys) document.body.style.setProperty(k, vars[k]);
+  for (const x of THEMES) b.toggle(`theme-${x.id}`, x.id === t.id);
+  b.toggle('themed', !!t.vars);
+  b.toggle('has-scene', !!t.scene);
+  background.set(S.appInfo?.seeThrough ? null : t.scene, { animated: cfg?.animatedBg !== false && !motionOff(cfg) });
   localStorage.setItem('reduceMotion', cfg?.reduceMotion ? '1' : '0');
   localStorage.setItem('theme', cfg?.theme || 'dark');
+  localStorage.setItem('themeId', t.id);
+  localStorage.setItem('themeLight', t.light ? '1' : '0');
+  localStorage.setItem('themeVars', vars ? JSON.stringify(vars) : '');
   localStorage.setItem('accent', cfg?.accent || 'ice');
   if (typeof applyEditorPrefs === 'function') applyEditorPrefs();
   $('sbTheme').innerHTML = ic(isLight(cfg) ? 'sun' : 'moon');
@@ -256,8 +278,8 @@ function showSignInV1(err = '') {
     s.innerHTML = `<div class="si">
       <section class="si-hero">
         ${pixelMark('pixmark')}
-        <h1>Code together with<br>your team <em>and its agents.</em></h1>
-        <p>The ZENRES Development Hub is a shared editor where teammates and their AI agents work side by side, and finished work ships to production in one click.</p>
+        <h1>Build together,<br><em>with every agent in the room.</em></h1>
+        <p>Podspace is a shared editor where teammates and their AI agents work side by side, and finished work ships to production in one click.</p>
         <div class="si-feats">
           <div class="si-feat"><span class="fic">${ic('users')}</span><div><b>Live together</b><span>Edit the same file at once and see everyone's cursor.</span></div></div>
           <div class="si-feat"><span class="fic">${ic('bot')}</span><div><b>Agents on their own branches</b><span>Claude Code, Codex and Antigravity work safely, side by side.</span></div></div>
@@ -346,12 +368,11 @@ function showHome() {
         }).join('') : emptyState('note', 'No projects yet', 'Open your local clone of the team repository, or drop its folder onto this window.')}</div>
       </div>
       <aside class="home-side">
-        <div class="side-card"><h3>${ic('sparkle')} New in 1.1</h3><ul>
-          <li>Attach documents, PDFs, images, audio and video when you ask an agent for something</li>
-          <li>Review an agent's changes file by file, then ship them in one click</li>
-          <li>Follow the deploy live, and revert a shipped run if you need to</li>
-          <li>Follow a teammate around the code</li>
-          <li>Light theme, accents, resizable panels and focus mode</li>
+        <div class="side-card"><h3>${ic('sparkle')} New in 1.4</h3><ul>
+          <li>Nine new themes with living backgrounds: Abyss, Petri, Nebula, Halftone, Aurora, Horizon, Phosphor, Ember and Frost</li>
+          <li>Each theme brings its own editor colours; try them in Settings → Appearance or Ctrl K → "Theme"</li>
+          <li>More dependable: steadier hub connection, exact file names in Source Control, safer updates</li>
+          <li>Stop a run that is still waiting for approval</li>
         </ul></div>
         <div class="side-card"><h3>${ic('keyboard')} Handy keys</h3><div class="kbd-grid">
           <span><kbd>Ctrl K</kbd> Search everything</span><span><kbd>Ctrl P</kbd> Go to file</span><span><kbd>Ctrl /</kbd> All shortcuts</span><span><kbd>Ctrl Alt F</kbd> Focus mode</span></div></div>
@@ -383,7 +404,7 @@ async function opened(info) {
   S.fileIndex = null;
   S.repoLocal = null; S.gitStatus = null; S.repoUnsupported = false;
   S.autoPulledAt = 0; S.autoPulledSha = '';
-  document.title = `${info.name} — ZENRES Development Hub`;
+  document.title = `${info.name} — Podspace`;
   if (!info.repo) toast('This folder is not a git repository. Editing works, but agents need git.', 'warn', 8000);
   renderRepoStrip();
   await renderTree();
@@ -1238,7 +1259,9 @@ $('gitFiles').onclick = async (e) => {
     if (act === 'diff') return openDiff({ title: `${p} (working tree)`, path: p, original: await call('git:show', { ref: 'HEAD', path: p }), modified: await call('fs:read', p).catch(() => '') });
     if (act === 'stage') await call('git:stage', [p]);
     if (act === 'unstage') await call('git:unstage', [p]);
-    if (act === 'discard' && await confirmDialog(`Discard your changes to ${p}?`, 'Your edits to this file since the last commit are thrown away.', { ok: 'Discard', danger: true })) { await call('git:discard', [p]); refreshRepoStatus(); }
+    const isNew = e.target.closest('.gitrow')?.querySelector('.st')?.textContent === '?';
+    if (act === 'discard' && await confirmDialog(isNew ? `Delete ${p}?` : `Discard your changes to ${p}?`,
+      isNew ? 'This file was never committed, so discarding it deletes it.' : 'Your edits to this file since the last commit are thrown away.', { ok: isNew ? 'Delete' : 'Discard', danger: true })) { await call('git:discard', [p]); refreshRepoStatus(); }
     refreshGit();
   } catch (err) { fail(err); }
 };
@@ -1254,51 +1277,57 @@ $('gitRefresh').onclick = () => { refreshGit(); refreshRepoStatus(); };
 
 // ---------------------------------------------------------------- editor + tabs
 // Editor themes follow the app theme and accent: transparent background so the glass shows through.
-const ACCENT_HEX = { ice: ['9bbdf1', 'b4a2ff'], violet: ['b4a2ff', 'e98cff'], mint: ['6fe3d0', '9bbdf1'], rose: ['f48fb1', 'b4a2ff'] };
+const ACCENT_HEX = { ice: ['f4f3f1', 'a9a9b1'] };
 function defineEditorThemes() {
-  const [a1, a2] = ACCENT_HEX[S.cfg?.accent] || ACCENT_HEX.ice;
+  const [a1, a2] = ACCENT_HEX.ice;
   monaco.editor.defineTheme('zen-dark', { base: 'vs-dark', inherit: true,
     rules: [
-      { token: 'comment', foreground: '6b7189', fontStyle: 'italic' }, { token: 'keyword', foreground: 'b4a2ff' },
-      { token: 'string', foreground: '8fe3c9' }, { token: 'number', foreground: 'f0a58a' }, { token: 'type', foreground: '9bbdf1' },
-      { token: 'identifier', foreground: 'dfe3ee' }, { token: 'delimiter', foreground: '9aa0b4' }, { token: 'tag', foreground: '9bbdf1' },
-      { token: 'attribute.name', foreground: 'b4a2ff' }, { token: 'attribute.value', foreground: '8fe3c9' }, { token: 'regexp', foreground: 'f48fb1' },
+      { token: 'comment', foreground: '6b6b73', fontStyle: 'italic' }, { token: 'keyword', foreground: 'f4f3f1', fontStyle: 'bold' },
+      { token: 'string', foreground: 'a9c2a4' }, { token: 'number', foreground: 'c9a99b' }, { token: 'type', foreground: 'a7b4cc' },
+      { token: 'type.identifier', foreground: 'a7b4cc' }, { token: 'identifier', foreground: 'd9d8d4' }, { token: 'delimiter', foreground: '8a8a92' },
+      { token: 'tag', foreground: 'f4f3f1' }, { token: 'attribute.name', foreground: 'a7b4cc' }, { token: 'attribute.value', foreground: 'a9c2a4' },
+      { token: 'regexp', foreground: 'c9a99b' }, { token: 'key', foreground: 'a7b4cc' },
     ],
     colors: {
       'editor.background': '#00000000', 'editorGutter.background': '#00000000', 'minimap.background': '#0a0c1440', 'editorOverviewRuler.background': '#ffffff03', 'editorOverviewRuler.border': '#00000000', 'scrollbar.shadow': '#00000000', 'minimap.foregroundOpacity': '#000000c0',
       'editor.lineHighlightBackground': '#ffffff08', 'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': `#${a1}40`, 'editor.inactiveSelectionBackground': `#${a1}1f`, 'editor.findMatchHighlightBackground': `#${a2}30`,
-      'editorLineNumber.foreground': '#4a4f62', 'editorLineNumber.activeForeground': '#c5c9d6',
-      'editorCursor.foreground': `#${a2}`, 'editorIndentGuide.background1': '#ffffff0d', 'editorIndentGuide.activeBackground1': '#ffffff26',
-      'editorWidget.background': '#141722f2', 'editorWidget.border': '#ffffff1f', 'editorSuggestWidget.background': '#141722f2',
-      'editorSuggestWidget.selectedBackground': `#${a1}26`, 'editorHoverWidget.background': '#141722f2', 'editorHoverWidget.border': '#ffffff1f',
+      'editor.selectionBackground': `#${a1}2e`, 'editor.inactiveSelectionBackground': `#${a1}17`, 'editor.findMatchHighlightBackground': `#${a2}30`,
+      'editorLineNumber.foreground': '#45454c', 'editorLineNumber.activeForeground': '#a9a9b1',
+      'editorCursor.foreground': `#${a1}`, 'editorIndentGuide.background1': '#ffffff0d', 'editorIndentGuide.activeBackground1': '#ffffff26',
+      'editorWidget.background': '#121214f7', 'editorWidget.border': '#ffffff1f', 'editorSuggestWidget.background': '#121214f7',
+      'editorSuggestWidget.selectedBackground': `#${a1}26`, 'editorHoverWidget.background': '#121214f7', 'editorHoverWidget.border': '#ffffff1f',
       'scrollbarSlider.background': '#ffffff14', 'scrollbarSlider.hoverBackground': '#ffffff26', 'scrollbarSlider.activeBackground': '#ffffff33',
-      'diffEditor.insertedTextBackground': '#4ade9a26', 'diffEditor.removedTextBackground': '#f0606a26',
-      'diffEditor.insertedLineBackground': '#4ade9a14', 'diffEditor.removedLineBackground': '#f0606a14',
-      'stickyScroll.background': '#10121a', 'editorStickyScrollHover.background': '#1a1d28',
+      'diffEditor.insertedTextBackground': '#5fd4a026', 'diffEditor.removedTextBackground': '#f2706f26',
+      'diffEditor.insertedLineBackground': '#5fd4a012', 'diffEditor.removedLineBackground': '#f2706f12',
+      'stickyScroll.background': '#0e0e10', 'editorStickyScrollHover.background': '#1a1a1c',
     } });
   monaco.editor.defineTheme('zen-light', { base: 'vs', inherit: true,
     rules: [
-      { token: 'comment', foreground: '8a90a3', fontStyle: 'italic' }, { token: 'keyword', foreground: '6b4fd8' },
-      { token: 'string', foreground: '0f7d64' }, { token: 'number', foreground: 'b4532f' }, { token: 'type', foreground: '2f62c4' },
-      { token: 'identifier', foreground: '1c2030' }, { token: 'delimiter', foreground: '5d6478' }, { token: 'tag', foreground: '2f62c4' },
-      { token: 'attribute.name', foreground: '6b4fd8' }, { token: 'attribute.value', foreground: '0f7d64' }, { token: 'regexp', foreground: 'b8336a' },
+      { token: 'comment', foreground: '7a7a82', fontStyle: 'italic' }, { token: 'keyword', foreground: '0a0a0a', fontStyle: 'bold' },
+      { token: 'string', foreground: '3f6b3a' }, { token: 'number', foreground: '8a4f3a' }, { token: 'type', foreground: '3d4f73' },
+      { token: 'type.identifier', foreground: '3d4f73' }, { token: 'identifier', foreground: '1c1c20' }, { token: 'delimiter', foreground: '66666e' },
+      { token: 'tag', foreground: '0a0a0a' }, { token: 'attribute.name', foreground: '3d4f73' }, { token: 'attribute.value', foreground: '3f6b3a' },
+      { token: 'regexp', foreground: '8a4f3a' },
     ],
     colors: {
       'editor.background': '#00000000', 'editorGutter.background': '#00000000', 'minimap.background': '#ffffff40', 'editorOverviewRuler.background': '#ffffff03', 'editorOverviewRuler.border': '#00000000', 'scrollbar.shadow': '#00000000', 'minimap.foregroundOpacity': '#000000c0',
       'editor.lineHighlightBackground': '#10142408', 'editor.lineHighlightBorder': '#00000000',
-      'editor.selectionBackground': `#${a1}66`, 'editor.inactiveSelectionBackground': `#${a1}33`,
+      'editor.selectionBackground': '#0a0a0a24', 'editor.inactiveSelectionBackground': '#0a0a0a12',
       'editorLineNumber.foreground': '#a6abbb', 'editorLineNumber.activeForeground': '#2f3446',
-      'editorCursor.foreground': '#3b2fb0', 'editorIndentGuide.background1': '#1014240f', 'editorIndentGuide.activeBackground1': '#10142429',
+      'editorCursor.foreground': '#0a0a0a', 'editorIndentGuide.background1': '#1014240f', 'editorIndentGuide.activeBackground1': '#10142429',
       'editorWidget.background': '#fffffff2', 'editorWidget.border': '#10142420', 'editorSuggestWidget.background': '#fffffff2',
       'editorHoverWidget.background': '#fffffff2', 'scrollbarSlider.background': '#10142418', 'scrollbarSlider.hoverBackground': '#1014242a',
-      'diffEditor.insertedTextBackground': '#18a86626', 'diffEditor.removedTextBackground': '#d63c4822',
-      'stickyScroll.background': '#f4f6fb',
+      'diffEditor.insertedTextBackground': '#1f8a5c22', 'diffEditor.removedTextBackground': '#c63a3a1f',
+      'stickyScroll.background': '#f4f3f1',
     } });
 }
 defineEditorThemes();
-const editorTheme = () => (document.body.classList.contains('light') ? 'zen-light' : 'zen-dark');
-const editorFont = "'JetBrains Mono Variable', 'JetBrains Mono', ui-monospace, monospace";
+for (const t of THEMES) if (t.vars) monaco.editor.defineTheme(`pod-${t.id}`, monacoTheme(t));
+const editorTheme = () => {
+  const t = activeTheme();
+  return t.vars ? `pod-${t.id}` : t.light ? 'zen-light' : 'zen-dark';
+};
+const editorFont = "'Geist Mono Variable', ui-monospace, Menlo, monospace";
 const editor = monaco.editor.create($('editorHost'), { theme: editorTheme(), automaticLayout: true, fontSize: 13, minimap: { enabled: true, renderCharacters: false }, model: null, fontFamily: editorFont, fontLigatures: true, smoothScrolling: true, tabSize: 2,
   cursorBlinking: 'smooth', cursorSmoothCaretAnimation: 'on', bracketPairColorization: { enabled: true }, guides: { bracketPairs: 'active' }, padding: { top: 10 }, roundedSelection: true, renderLineHighlight: 'all', stickyScroll: { enabled: true },
   mouseWheelZoom: true, linkedEditing: true, scrollBeyondLastLine: false, fixedOverflowWidgets: true });
@@ -1529,7 +1558,7 @@ function onRemoteCursor(m) {
   if (!cursorStyles.has(cls)) {
     cursorStyles.add(cls);
     const c = colorOf(m.name);
-    document.head.append(el(`<style>.${cls}{border-left:2px solid ${c}}.${cls}::after{content:"${m.name.replace(/[^\w .-]/g, '')}";position:absolute;transform:translateY(-100%);background:${c};color:#0b0b10;font-size:10px;padding:0 4px;border-radius:3px;white-space:nowrap;pointer-events:none}.${cls}-sel{background:${c}33}</style>`));
+    document.head.append(el(`<style>.${cls}{border-left:2px solid ${c}}.${cls}::after{content:"${m.name.replace(/[^\w .-]/g, '')}";position:absolute;transform:translateY(-100%);background:${c};color:#0f111b;font:600 10px 'Geist Variable',sans-serif;padding:0 5px;border-radius:4px;white-space:nowrap;pointer-events:none}.${cls}-sel{background:${c}33}</style>`));
   }
   const [sl, sc, el2, ec] = m.sel;
   const decos = [{ range: new monaco.Range(el2, ec, el2, ec), options: { beforeContentClassName: cls, stickiness: 1 } }];
@@ -2514,7 +2543,7 @@ async function updateNow() {
 onOptional('update:state', (u) => {
   const was = S.update?.status;
   S.update = u; renderUpdateBadge();
-  if (u.status === 'ready' && was !== 'ready') toast(`ZENRES Development Hub v${u.latest?.version} is downloaded. Click "Restart to update" in the title bar.`, 'ok', 10000);
+  if (u.status === 'ready' && was !== 'ready') toast(`Podspace v${u.latest?.version} is downloaded. Click "Restart to update" in the title bar.`, 'ok', 10000);
   document.querySelector('#modal .st-sec[data-sec="updates"]') && drawSettingsSection?.('updates');
 });
 $('tbUpdate').onclick = () => (S.update?.status === 'ready' ? restartForUpdate() : updateNow());
@@ -2546,21 +2575,24 @@ async function openSettings(section = 'general') {
           <div class="st-row"><div><b>Guided tour</b><span class="dim">A one-minute walk through the main parts of the app.</span></div><button id="stTour">Start tour</button></div>`,
         appearance: `<h3>Appearance</h3>
           <h4>Theme</h4>
-          <div class="themes">${[['dark', 'Dark'], ['light', 'Light'], ['system', 'Match system']].map(([v, l]) => `<button class="theme-opt ${theme === v ? 'on' : ''}" data-theme="${v}"><span class="tp ${v}"><i class="a"></i><i class="b"></i><i class="c"></i><i class="g"></i></span>${l}</button>`).join('')}</div>
-          <h4>Accent</h4>
-          <div class="accents">${ACCENTS.map((a) => `<button class="acc-opt ${a} ${accent === a ? 'on' : ''}" data-accent="${a}" title="${a[0].toUpperCase() + a.slice(1)}" aria-label="${a} accent"></button>`).join('')}</div>
+          <div class="theme-grid">${THEMES.map((t) => `<button class="theme-card ${theme === t.id ? 'on' : ''}" data-theme="${t.id}" aria-pressed="${theme === t.id}">
+            <span class="theme-prev" style="background:${t.preview || t.vars?.['--bg'] || '#0a0a0a'}">${t.scene ? `<canvas data-scene="${t.scene}" width="240" height="132"></canvas>` : ''}
+              <span class="theme-chips">${(t.dots || [t.vars['--acc'], t.vars['--acc2'], t.vars['--acc3']].map((c) => `rgb(${c})`)).map((c) => `<i style="background:${c}"></i>`).join('')}</span>
+              ${t.scene ? '<span class="theme-live">Live</span>' : ''}</span>
+            <span class="theme-name">${esc(t.name)}</span><span class="theme-blurb">${esc(t.blurb)}</span></button>`).join('')}</div>
+          ${toggleRow('stAnimBg', 'Animated background', 'Let the background of themes like Abyss, Nebula and Aurora move. It pauses while Podspace is in the background.', S.cfg.animatedBg !== false)}
           <h4>Window</h4>
-          <div class="st-row"><div><b>Surfaces</b><span class="dim">Liquid glass tints each panel over a soft aurora. Solid is plainer and lightest on the graphics card.</span></div>
+          <div class="st-row"><div><b>Surfaces</b><span class="dim">Glass lets the slide show faintly through each panel. Solid is plainer and lightest on the graphics card.</span></div>
             <div class="seg" style="flex:none"><button data-surface="glass" class="${S.cfg.surface !== 'solid' ? 'on' : ''}">Glass</button><button data-surface="solid" class="${S.cfg.surface === 'solid' ? 'on' : ''}">Solid</button></div></div>
           ${toggleRow('stSee', 'See-through window', `Lets your desktop's own blur show behind the app (Hyprland, KDE, GNOME with blur). Takes effect after a restart.${S.appInfo?.seeThrough ? ' On now.' : ''}`, !!S.cfg.seeThrough)}
           <div class="st-row"><div><b>Interface size</b><span class="dim">Also Ctrl + and Ctrl −. Ctrl 0 resets.</span></div><div class="range"><input type="range" id="stScale" min="0.8" max="1.5" step="0.05" value="${Number(S.cfg.uiScale) || 1}"><span id="stScaleV">${Math.round((Number(S.cfg.uiScale) || 1) * 100)}%</span></div></div>
-          ${toggleRow('stCalm', 'Reduce motion', 'Turns off the aurora drift, the boot animation and transitions.', S.cfg.reduceMotion)}
+          ${toggleRow('stCalm', 'Reduce motion', 'Stills the theme backgrounds, the boot animation and transitions.', S.cfg.reduceMotion)}
           <h4>Layout</h4>
           ${toggleRow('stSide', 'Show sidebar', 'Explorer, search and source control (Ctrl+B).', !document.body.classList.contains('no-sidebar'))}
           ${toggleRow('stTeam', 'Show team panel', 'Live now, session, deploys, agents, approvals (Ctrl+Alt+B).', !document.body.classList.contains('no-team'))}
           <div class="st-actions"><button id="stResetLayout">Reset panel sizes</button></div>`,
         editor: `<h3>Editor</h3>
-          <div class="st-row"><div><b>Font size</b><span class="dim">JetBrains Mono, with ligatures. Ctrl + mouse wheel zooms the editor only.</span></div><div class="range"><input type="range" id="stFont" min="10" max="22" step="1" value="${Number(S.cfg.editorFontSize) || 13}"><span id="stFontV">${Number(S.cfg.editorFontSize) || 13}px</span></div></div>
+          <div class="st-row"><div><b>Font size</b><span class="dim">Geist Mono. Ctrl + mouse wheel zooms the editor only.</span></div><div class="range"><input type="range" id="stFont" min="10" max="22" step="1" value="${Number(S.cfg.editorFontSize) || 13}"><span id="stFontV">${Number(S.cfg.editorFontSize) || 13}px</span></div></div>
           ${toggleRow('stAuto', 'Autosave', 'Keeps your disk in sync with live edits.', S.cfg.autosave)}
           ${toggleRow('stMini', 'Minimap', 'The code overview on the right edge.', S.cfg.minimap !== false)}
           ${toggleRow('stWrap', 'Wrap long lines', 'Wrap instead of scrolling sideways.', !!S.cfg.wordWrap)}`,
@@ -2597,7 +2629,7 @@ async function openSettings(section = 'general') {
           <div class="st-row">${avatarHtml(S.me?.name || S.cfg.name || '?', colorOf(S.me?.name || S.cfg.name || '?'), 40)}<div><b>${esc(S.me?.name || S.cfg.name || 'Not signed in')}</b><span class="dim">${esc(S.me?.role || '')} on ${esc(S.cfg.hubUrl || 'no hub')}</span></div><span class="conn ${S.conn === 'connected' ? 'on' : ''}">${esc(S.conn || 'offline')}</span></div>
           <div class="st-actions"><button class="danger" id="stOutBtn">${ic('logout')}Sign out</button></div>`,
         about: `<h3>About</h3>
-          <div class="upd-hero">${pixelMark('pixmark')}<div><div class="upd-ver">ZENRES Development Hub</div><div class="upd-state">Version ${esc(S.appInfo?.version || '?')}${S.update?.channel === 'beta' ? ' · beta channel' : ''}</div></div></div>
+          <div class="upd-hero">${pixelMark('pixmark')}<div><div class="upd-ver">Podspace</div><div class="upd-state">Version ${esc(S.appInfo?.version || '?')}${S.update?.channel === 'beta' ? ' · beta channel' : ''}</div></div></div>
           <div class="about-grid"><span>Electron</span><span>${esc(S.appInfo?.electron || '')}</span><span>Chromium</span><span>${esc(S.appInfo?.chrome || '')}</span><span>Desktop</span><span>${esc(S.appInfo?.desktop || S.appInfo?.platform || '')}</span><span>Hub</span><span>${esc(S.cfg.hubUrl || '—')}</span><span>Logs</span><span>${esc(S.appInfo?.logs || '')}</span></div>
           <div class="st-actions"><button id="stNews">${ic('sparkle')}What's new</button><button id="stKeys">${ic('keyboard')}Keyboard shortcuts</button><button id="stLogs">${ic('folder')}Open logs folder</button><button id="stDiag">${ic('copy')}Copy diagnostics</button></div>`,
       }[sec];
@@ -2613,6 +2645,8 @@ async function openSettings(section = 'general') {
       on('stFolder', 'onclick', () => { close(); showHome(); });
       on('stTour', 'onclick', () => { close(); startTour(); });
       body.querySelectorAll('[data-theme]').forEach((b) => { b.onclick = async () => { await save({ theme: b.dataset.theme }); draw('appearance'); }; });
+      body.querySelectorAll('canvas[data-scene]').forEach((c) => { try { snapshot(c.dataset.scene, c); } catch {} });
+      on('stAnimBg', 'onchange', (e) => save({ animatedBg: e.target.checked }));
       body.querySelectorAll('[data-accent]').forEach((b) => { b.onclick = async () => { await save({ accent: b.dataset.accent }); draw('appearance'); }; });
       body.querySelectorAll('[data-surface]').forEach((b) => { b.onclick = async () => { await save({ surface: b.dataset.surface }); draw('appearance'); }; });
       body.querySelectorAll('[data-chan]').forEach((b) => { b.onclick = async () => { await save({ updateChannel: b.dataset.chan }); call('update:check').catch(() => {}).finally(async () => { S.update = await call('update:state'); draw('updates'); renderUpdateBadge(); }); }; });
@@ -2681,6 +2715,7 @@ function paletteCommands() {
     C('Settings', 'gear', 'Ctrl ,', () => openSettings()),
     C('Appearance: theme, accent, size', 'palette', '', () => openSettings('appearance')),
     C('Toggle light / dark theme', 'sun', '', () => $('sbTheme').click()),
+    ...THEMES.map((t) => C(`Theme: ${t.name}`, 'palette', '', () => call('config:set', { theme: t.id }).then((c) => { S.cfg = c; applyAppearance(c); }), t.blurb)),
     C('Check for updates', 'download', '', () => openSettings('updates').then(() => call('update:check').catch(() => {}))),
     C('Team map', 'map', 'Ctrl M', () => activate(null)),
     C('Home: switch project', 'folderOpen', '', () => showHome()),
@@ -2821,19 +2856,21 @@ document.addEventListener('pointerdown', (e) => { if (notifPanel && !notifPanel.
 // ---------------------------------------------------------------- what's new, shortcuts, tour
 function showWhatsNew() {
   const items = [
+    ['palette', 'Nine living themes', 'Abyss, Petri, Nebula, Halftone, Aurora, Horizon, Phosphor, Ember and Frost: each with its own colours, editor colours and a moving background behind frosted panels. Settings → Appearance, or Ctrl K and type "theme".'],
+    ['sparkle', 'Steadier underneath', 'The hub connection recovers on its own after a hub restart, Source Control handles any file name, and updates never undo themselves.'],
     ['paperclip', 'Attach files for agents', 'Give an agent documents, PDFs, images, audio or video with the paperclip, by dropping them on the prompt box, or by pasting. It gets readable text and video frames too.'],
     ['diff', 'Review before you ship', "Every file an agent changed, side by side, with Ship one click away. Use ↑ and ↓ to move between files."],
     ['rocket', 'Follow it to production', 'Each shipped run shows its checks, deploy and live link. Revert puts the old version back.'],
     ['eye', 'Follow a teammate', 'Click someone in the title bar to jump wherever they go in the code.'],
     ['search', 'One search box', 'Ctrl K finds files, commands, agent runs, people and sessions.'],
-    ['palette', 'Light theme and accents', 'Dark, light or match your system, in four accents, at any size.'],
+    ['sun', 'Calm when you want it', 'Podspace and Paper stay plain, backgrounds pause when the app is in the background, and Reduce motion stills them.'],
     ['layers', 'Your layout', 'Drag panel edges to resize them, try the layouts, or go full focus with Ctrl Alt F.'],
     ['bell', 'Notifications', 'Approvals, deploys and messages for you, all under the bell.'],
     ['undo', 'Safer updates', 'Pick stable or beta updates, and go back to the previous version in one click.'],
     ['wifiOff', 'Works through hiccups', 'Chat messages queue while you are offline, and the window restores itself after a crash.'],
     ['image', 'Image preview', 'PNG, JPG, SVG and other images open as pictures.'],
   ];
-  modal(`<div class="wn-hero">${pixelMark('pixmark')}<div><h2>ZENRES Development Hub ${esc(S.appInfo?.version || '1.0')}</h2><p>A new look, and the whole agent loop in one place: run, review, ship and watch it go live.</p></div></div>
+  modal(`<div class="wn-hero">${pixelMark('pixmark')}<div><h2>Podspace ${esc(S.appInfo?.version || '1.4')}</h2><p>Make it yours: nine new themes with living backgrounds, and a steadier app underneath.</p></div></div>
     <div class="wn-list">${items.map(([i, t, d]) => `<div class="wn-item"><span class="fic">${ic(i)}</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
     <div class="wn-foot"><button id="wnTour">Take the tour</button><button class="primary" id="wnOk">Let's go</button></div>`, (box, close) => {
     box.querySelector('#wnOk').onclick = close;

@@ -1,5 +1,43 @@
 # Changelog
 
+## 1.4.0
+
+Make it yours: nine new themes with living backgrounds, and a steadier app underneath.
+
+- New themes, each with its own colours, editor colours and a moving background behind frosted panels: Abyss (the deep sea), Petri (pods under a microscope), Nebula (deep space), Halftone (the Podspace dot field), Aurora (northern lights), Horizon (a neon sunset grid), Phosphor (a green CRT), Ember (rising sparks) and Frost (bright, with snow). Pick one in Settings → Appearance, or press Ctrl K and type "theme".
+- Backgrounds pause while Podspace is in the background, step down their detail on slower machines, and stand still with Reduce motion or the new "Animated background" switch.
+- The hub connection now recovers by itself when the hub answers with an error while restarting, and opening another project no longer leaves a second connection running.
+- Source Control handles file names with spaces, quotes or accents, and discarding a brand-new file deletes it (after asking) instead of failing.
+- A run that is still waiting for a teammate's approval can now be stopped.
+- If saving an agent's work fails, the run is marked as failed instead of staying "running" for everyone.
+- Teammates now see the right state for runs that finished while you were offline.
+- Updates: a later check no longer re-downloads an update that is already waiting, which could overwrite the copy kept for rolling back; a full disk fails the download instead of stalling it.
+- Smaller fixes: the window remembers a resize made just before closing, opening the app with a file (not a folder) no longer tries to open it as a project, and a second copy no longer flashes a window.
+
+## 1.3.1
+
+- Your application menu now shows Podspace with the new icon. Older installs still showed "ZENRES Development Hub".
+
+## 1.3.0
+
+A calmer Podspace.
+
+- Monochrome: warm off-white on black, with colour only where it means something (green for done, red for failed, orange for warnings).
+- New type: Geist for everything you read, Geist Mono for code and labels.
+- A single-ink logo, a simpler start-up screen, and no moving background.
+- Quieter editor colours in both light and dark themes.
+- The accent picker is gone; your other settings carry over.
+
+## 1.2.0
+
+ZENRES Development Hub is now Podspace: a new name and a new look.
+
+- A new logo: an amoeba reaching out with one pseudopod. Every agent run is a pod that reaches out to what it needs, works in its own space, and splits off when it ships.
+- New colours: eosin pink for the brand and your actions, plasma teal for running and done, lilac for types and helpers. Accents are now Eosin, Lilac, Plasma and Coral.
+- New type: Bricolage Grotesque for headlines, Instrument Sans for everything you read, JetBrains Mono for code.
+- A new start-up animation, sign-in screen, Team Map background and editor colours, in both light and dark themes.
+- Your settings, layout and sign-in carry over.
+
 ## 1.1.0
 
 Attach files when you hand work to an agent.

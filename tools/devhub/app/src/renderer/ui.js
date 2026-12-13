@@ -71,7 +71,7 @@ export const ic = (name, cls = 'i') => `<svg class="${cls}" viewBox="0 0 24 24" 
 
 // ---------------------------------------------------------------- pixel avatars (5 × 5, mirrored, like the boot mark)
 const hash = (s) => { let h = 0x811c9dc5; for (const c of String(s)) { h ^= c.charCodeAt(0); h = Math.imul(h, 0x01000193) >>> 0; } return h; };
-export function avatarSvg(name, color = '#9bbdf1') {
+export function avatarSvg(name, color = '#a9a9b1') {
   let h = hash(name || '?');
   let cells = '';
   for (let y = 0; y < 5; y++) for (let x = 0; x < 3; x++) {
@@ -87,7 +87,7 @@ export const avatarHtml = (name, color, size = 26, extra = '') => `<span class="
 
 // ---------------------------------------------------------------- file type badges
 const FT = {
-  js: ['JS', '#e6c36a'], mjs: ['JS', '#e6c36a'], cjs: ['JS', '#e6c36a'], ts: ['TS', '#6aa5f0'], tsx: ['TSX', '#6aa5f0'], jsx: ['JSX', '#6ad7f0'],
+  js: ['JS', '#c9c8c4'], mjs: ['JS', '#c9c8c4'], cjs: ['JS', '#c9c8c4'], ts: ['TS', '#6aa5f0'], tsx: ['TSX', '#6aa5f0'], jsx: ['JSX', '#6ad7f0'],
   svelte: ['SV', '#ff7a50'], vue: ['VUE', '#5fd39a'], json: ['{}', '#b4a2ff'], md: ['MD', '#9bbdf1'], css: ['CSS', '#7f9cf5'], scss: ['SC', '#f07ab6'],
   html: ['<>', '#f08a6a'], go: ['GO', '#6fd6e6'], py: ['PY', '#7fb4f0'], rs: ['RS', '#f0a58a'], sql: ['SQL', '#c79bff'], sh: ['SH', '#7fd99a'],
   yml: ['YML', '#f472b6'], yaml: ['YML', '#f472b6'], toml: ['TML', '#a0a6b8'], env: ['ENV', '#7fd99a'], lock: ['LCK', '#7d8296'], txt: ['TXT', '#a0a6b8'],
@@ -303,7 +303,7 @@ export function confetti({ x = innerWidth / 2, y = innerHeight / 3, count = 140 
   const dpr = devicePixelRatio || 1; c.width = innerWidth * dpr; c.height = innerHeight * dpr;
   document.body.append(c);
   const ctx = c.getContext('2d'); ctx.scale(dpr, dpr);
-  const cols = ['#9bbdf1', '#b4a2ff', '#6fe3d0', '#4ade9a', '#f5f5f6', '#f48fb1'];
+  const cols = ['#f4f3f1', '#c9c8c4', '#a9a9b1', '#8a8a92', '#f4f3f1', '#5fd4a0'];
   const parts = Array.from({ length: count }, () => {
     const a = Math.random() * Math.PI * 2, v = 4 + Math.random() * 9;
     return { x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 6, s: 3 + Math.floor(Math.random() * 3) * 2, c: cols[Math.floor(Math.random() * cols.length)], life: 0 };
@@ -317,14 +317,11 @@ export function confetti({ x = innerWidth / 2, y = innerHeight / 3, count = 140 
   requestAnimationFrame(frame);
 }
 
-// ---------------------------------------------------------------- the ZENRES mark drawn in pixels (for screens)
+// ---------------------------------------------------------------- the Podspace mark (for screens)
+// An amoeba reaching out with one pseudopod, nucleus cut out. Single ink: it takes the text colour.
+// The function keeps its old name so every screen that drew the pixel ZENRES mark now draws the pod.
+export const MARK_PATH = 'M10 38C10 26 19.5 19 30 20.5C36.5 21.5 40 19.5 43 15C46.5 9.5 52 7 56 9.5C60 12 59.5 18 56 21.5C51.5 26 50 30 51 35.5C52.5 46 45 55.5 32 56C19 56.5 10 49.5 10 38ZM22 38.5a7 7 0 1 0 14 0a7 7 0 1 0-14 0Z';
 export function pixelMark(cls = 'pixmark') {
-  const G = 16; let r = '';
-  for (let y = 0; y < G; y++) for (let x = 0; x < G; x++) {
-    const cx = ((x + 0.5) / G) * 100, cy = ((y + 0.5) / G) * 100;
-    let c = '';
-    if (Math.abs(cx - 50) + Math.abs(cy - 50) <= 13) c = 'a'; else if (cx + cy <= 80) c = 'w'; else if (cx + cy >= 120) c = 'g';
-    if (c) r += `<rect class="px-${c}" x="${x + 0.06}" y="${y + 0.06}" width=".88" height=".88"/>`;
-  }
-  return `<svg class="${cls}" viewBox="0 0 16 16" aria-hidden="true"><style>.px-w{fill:var(--text)}.px-g{fill:#8a8f98}.px-a{fill:rgb(var(--acc))}</style>${r}</svg>`;
+  return `<svg class="${cls}" viewBox="0 0 64 64" aria-hidden="true"><path fill-rule="evenodd" d="${MARK_PATH}"/></svg>`;
 }
+export const markSvg = (cls = 'mark') => pixelMark(cls);

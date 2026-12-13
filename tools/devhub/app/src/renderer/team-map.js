@@ -8,7 +8,7 @@ import { resolveParentRun } from './live-helpers.mjs';
 import { computeChatInputState, createRunChatView } from './run-chat.js';
 
 const ACTIVE = new Set(['pending', 'running', 'stopping', 'awaiting-merge', 'conflict']);
-const STATUS_COLOR = { running: null, pending: '#8b8b95', stopping: '#8b8b95', 'awaiting-merge': '#9bbdf1', conflict: '#f4717a', done: '#5a5a64', stopped: '#5a5a64', failed: '#e5484d', merged: '#46b06a' };
+const STATUS_COLOR = { running: null, pending: '#8b8b95', stopping: '#8b8b95', 'awaiting-merge': '#f4f3f1', conflict: '#f4717a', done: '#5a5a64', stopped: '#5a5a64', failed: '#e5484d', merged: '#46b06a' };
 const AGENT_SHORT = { claude: 'Claude', codex: 'Codex', agy: 'Antigravity' };
 const MSG_TTL = 10 * 60e3, PUSH_TTL = 6e3, BUBBLE_TTL = 5e3;
 const folderOf = (p) => { const s = p.split('/'); return s.length <= 2 ? (s.length === 1 ? '·' : s[0]) : s.slice(0, 2).join('/'); };
@@ -218,7 +218,7 @@ export function createTeamMap(host, hooks) {
         const ux = dx / dist, uy = dy / dist;
         const endX = b.x - ux * (b.r + 4), endY = b.y - uy * (b.r + 4);
         ctx.moveTo(a.x, a.y); ctx.lineTo(endX, endY);
-        ctx.strokeStyle = '#9bbdf1'; ctx.globalAlpha *= 0.85; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.stroke();
+        ctx.strokeStyle = '#f4f3f1'; ctx.globalAlpha *= 0.85; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]); ctx.stroke();
         ctx.setLineDash([]);
         // Arrowhead pointing to child helper
         ctx.beginPath();
@@ -226,7 +226,7 @@ export function createTeamMap(host, hooks) {
         ctx.lineTo(endX - ux * 6 - uy * 3.5, endY - uy * 6 + ux * 3.5);
         ctx.lineTo(endX - ux * 6 + uy * 3.5, endY - uy * 6 - ux * 3.5);
         ctx.closePath();
-        ctx.fillStyle = '#9bbdf1';
+        ctx.fillStyle = '#f4f3f1';
         ctx.fill();
         if (dist > 34) {
           const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
@@ -234,7 +234,7 @@ export function createTeamMap(host, hooks) {
           const tw = ctx.measureText('helper').width + 8;
           ctx.fillStyle = '#12131a';
           roundRect(mx - tw / 2, my - 7, tw, 14, 4); ctx.fill();
-          ctx.fillStyle = '#9bbdf1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+          ctx.fillStyle = '#f4f3f1'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
           ctx.fillText('helper', mx, my + 0.5);
         }
       } else {
@@ -266,7 +266,7 @@ export function createTeamMap(host, hooks) {
       if (n.kind === 'person') {
         ctx.fillStyle = '#121215'; ctx.strokeStyle = n.color; ctx.lineWidth = n.me ? 3 : 2;
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
-        ctx.fillStyle = n.color; ctx.font = '600 13px Michroma, ui-sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ctx.fillStyle = n.color; ctx.font = '600 13px "Geist Variable", ui-sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
         ctx.fillText(n.label.slice(0, 1).toUpperCase(), n.x, n.y + 1);
         ctx.fillStyle = n.online ? '#46b06a' : '#5a5a64'; ctx.beginPath(); ctx.arc(n.x + n.r * 0.72, n.y - n.r * 0.72, 4, 0, Math.PI * 2); ctx.fill();
         ctx.fillStyle = '#e6e6ea'; ctx.font = '600 12px ui-sans-serif, system-ui'; ctx.fillText(n.label + (n.me ? ' (you)' : ''), n.x, n.y + n.r + 12);
@@ -287,7 +287,7 @@ export function createTeamMap(host, hooks) {
         ctx.fillStyle = '#8b8b95'; ctx.fillText(n.label + '/', n.x, n.y + n.r + 10);
       } else {
         if (n.hot) { ctx.shadowColor = '#f4717a'; ctx.shadowBlur = 10 + 6 * Math.sin(t / 300); }
-        if (fl) { const k = 1 - (t - fl) / PUSH_TTL; if (k > 0) { ctx.strokeStyle = '#9bbdf1'; ctx.globalAlpha = k; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 10 * (1 - k) + 3, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = baseAlpha; } }
+        if (fl) { const k = 1 - (t - fl) / PUSH_TTL; if (k > 0) { ctx.strokeStyle = '#f4f3f1'; ctx.globalAlpha = k; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 10 * (1 - k) + 3, 0, Math.PI * 2); ctx.stroke(); ctx.globalAlpha = baseAlpha; } }
         ctx.fillStyle = n.hot ? '#f4717a' : '#c9cbd6';
         ctx.beginPath(); ctx.arc(n.x, n.y, n.r * 0.7, 0, Math.PI * 2); ctx.fill(); ctx.shadowBlur = 0;
         if (showFileLabels || n.hot || hover === n) { ctx.fillStyle = n.hot ? '#f4a3aa' : '#8b8b95'; ctx.font = '10.5px ui-monospace, monospace'; ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.fillText(n.label, n.x + n.r + 3, n.y); }

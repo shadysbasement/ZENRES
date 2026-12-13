@@ -33,10 +33,21 @@ class Engine extends EventEmitter {
       else this._lateApproval(m);
     }
     if (m.type === 'state') this.recover().catch((e) => console.error('run recovery failed:', e));
+    if (m.type === 'state') this._resync(m.runs || []);
     if (m.type === 'run.stop') this.stop(m.runId, m.by);
     if (m.type === 'agent.message') this._deliverMessage(m);
     if (m.type === 'state') for (const message of [...(m.messages || [])].reverse()) this._deliverMessage(message);
     if (m.type === 'state' || m.type === 'repo.updated') this.repoStatus().catch(() => {});
+  }
+  // Runs that changed state while this app was offline still look stale (often "running") to the team.
+  _resync(hubRuns) {
+    const seen = new Map(hubRuns.map((x) => [x.id, x]));
+    for (const r of this.runs.values()) {
+      const h = seen.get(r.id);
+      if (h && h.status !== r.status && r.status !== 'stopping') {
+        this.hub.send({ type: 'run.status', runId: r.id, status: r.status, turns: r.turns, ...(r.summary && { summary: r.summary }), ...(r.diffstat && { diffstat: r.diffstat }) });
+      }
+    }
   }
   _sharedBranch() { return this.getWorkspace()?.sharedBranch(this.getConfig().sharedBranch || 'dev') || 'dev'; }
   _queue(ws, task) {
@@ -161,7 +172,7 @@ class Engine extends EventEmitter {
           await git(worktree, ['add', '-A'], { allowFail: true });
           const staged = await git(worktree, ['diff', '--cached', '--name-only'], { allowFail: true });
           if (typeof staged === 'string' && staged.trim()) {
-            await git(worktree, ['commit', '-q', '-m', `ZENRES Development Hub ${agentLabel}: ${prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${id} (recovered after a restart)`]);
+            await git(worktree, ['commit', '-q', '-m', `Podspace ${agentLabel}: ${prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${id} (recovered after a restart)`]);
             rescued = true;
           }
         });
@@ -420,6 +431,7 @@ class Engine extends EventEmitter {
     }), 0);
     const r = this.runs.get(runId);
     if (r && kind === 'merge') { r.approvalId = approvalId; this._save(r); }
+    if (r && kind === 'start') r.startApprovalId = approvalId;
     return new Promise((resolve) => this.approvalWaiters.set(approvalId, resolve));
   }
 
@@ -428,7 +440,7 @@ class Engine extends EventEmitter {
     const ws = this.getWorkspace();
     const me = this.hub.state?.you?.name;
     const ctx = await this.hub.request({ type: 'context', runId });
-    const L = ['# Team context from ZENRES Development Hub', '', `You are working for ${me} on project "${this.hub.project}". Teammates and their agents work on this codebase at the same time.`, ''];
+    const L = ['# Team context from Podspace', '', `You are working for ${me} on project "${this.hub.project}". Teammates and their agents work on this codebase at the same time.`, ''];
     const self = this.runs.get(runId);
     if (self?.parent) L.push(`You were started by ${me}'s ${this.runs.get(self.parent)?.agent || 'agent'} (${self.parent}) to help with: ${self.prompt}. Coordinate via .teamide/outbox messages to ${self.parent}.`, '');
     if (ctx.active.length) {
@@ -478,7 +490,7 @@ class Engine extends EventEmitter {
     }
     L.push('## Leaving memory for the team',
       'To record a decision or fact teammates\' agents should know, write a markdown file to `.teamide/outbox/<short-name>.md`.',
-      'Start it with a line `files: path/a.js, path/b.js` naming the files it is about, then a `# Title` line, then the note. ZENRES Development Hub publishes it and removes the file.');
+      'Start it with a line `files: path/a.js, path/b.js` naming the files it is about, then a `# Title` line, then the note. Podspace publishes it and removes the file.');
     let text = L.join('\n');
     if (text.length > CONTEXT_LIMIT) text = text.slice(0, CONTEXT_LIMIT) + '\n…(truncated)';
     return text;
@@ -510,7 +522,7 @@ class Engine extends EventEmitter {
       if (policy.approveStart) {
         this._out(r, [{ kind: 'meta', text: 'Waiting for a teammate to approve the start…' }]);
         if (!(await this._approval(sid, id, 'start', `${me} wants to run ${agent.label}: ${prompt.slice(0, 500)}`))) {
-          this._status(r, 'stopped', { summary: 'Start was denied' }); return id;
+          this._status(r, 'stopped', { summary: r.stoppedBeforeStart ? 'Stopped before it started' : 'Start was denied' }); return id;
         }
       }
       await this._queue(ws, async () => {
@@ -598,7 +610,9 @@ class Engine extends EventEmitter {
           if (!st.isFile()) return;
           if (!r.touched.has(rel) && !rel.startsWith('.teamide/')) { r.touched.add(rel); this.hub.send({ type: 'run.touch', runId: r.id, files: [rel] }); this.emit('changed', this.list()); }
           if (st.size < 256 * 1024) {
-            const content = fs.readFileSync(abs, 'utf8');
+            const raw = fs.readFileSync(abs);
+            if (raw.includes(0)) return; // binary: the live view can't show it
+            const content = raw.toString('utf8');
             const base = await git(r.worktree, ['show', `${r.base}:${rel}`], { allowFail: true });
             const msg = { runId: r.id, path: rel, content, base: typeof base === 'string' ? base : '' };
             this.hub.send({ type: 'run.file', ...msg });
@@ -619,12 +633,21 @@ class Engine extends EventEmitter {
     await this._scanOutbox(r, true).catch(() => {});
     await this._scanSpawn(r, true).catch(() => {});
     await this._publishOutbox(r).catch(() => {});
-    const { changed, diffstat } = await this._queue(this.getWorkspace(), async () => {
-      await git(r.worktree, ['add', '-A']);
-      const changed = (await git(r.worktree, ['diff', '--cached', '--name-only'])).split('\n').filter(Boolean);
-      if (changed.length) await git(r.worktree, ['commit', '-q', '-m', `ZENRES Development Hub ${r.agentLabel}: ${r.prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${r.id}`]);
-      return { changed, diffstat: changed.length ? (await git(r.worktree, ['diff', '--shortstat', `${r.base}..HEAD`])).trim() : 'no changes' };
-    });
+    let changed = [], diffstat = 'no changes';
+    try {
+      ({ changed, diffstat } = await this._queue(this.getWorkspace() || { root: r.root }, async () => {
+        await git(r.worktree, ['add', '-A']);
+        const changed = (await git(r.worktree, ['diff', '--cached', '--name-only'])).split('\n').filter(Boolean);
+        if (changed.length) await git(r.worktree, ['commit', '-q', '-m', `Podspace ${r.agentLabel}: ${r.prompt.split('\n')[0].slice(0, 60)}`, '-m', `Run ${r.id}`]);
+        return { changed, diffstat: changed.length ? (await git(r.worktree, ['diff', '--shortstat', `${r.base}..HEAD`])).trim() : 'no changes' };
+      }));
+    } catch (e) {
+      // Without this the run would stay "running" for everyone: report it as failed instead.
+      this._out(r, [{ kind: 'error', text: `Could not save the agent's work to its branch: ${e.message}` }]);
+      r.exitCode = code; r.pendingFollowups = [];
+      this._status(r, 'failed', { summary: `Could not save the work: ${e.message}`.slice(0, 500) });
+      return;
+    }
     r.changed = [...new Set([...(r.changed || []), ...changed])]; r.diffstat = diffstat; r.exitCode = code;
     const last = [...r.log].reverse().find((l) => l.kind === 'result' || l.kind === 'text');
     const status = r.stopped ? 'stopped' : code === 0 ? 'done' : 'failed';
@@ -659,7 +682,17 @@ class Engine extends EventEmitter {
   }
 
   stop(runId, by) {
-    const r = this.runs.get(runId); if (!r?.proc) return;
+    const r = this.runs.get(runId); if (!r) return;
+    if (!r.proc) {
+      // Still waiting for a teammate to approve the start: stop waiting.
+      const waiter = r.startApprovalId && this.approvalWaiters.get(r.startApprovalId);
+      if (waiter) {
+        this.approvalWaiters.delete(r.startApprovalId); r.startApprovalId = undefined;
+        this._out(r, [{ kind: 'meta', text: `Stopped by ${by || 'you'} before it started` }]);
+        r.stoppedBeforeStart = true; waiter(false);
+      }
+      return;
+    }
     this._out(r, [{ kind: 'meta', text: `Stopped by ${by || 'you'}` }]);
     r.status = 'stopping';
     try { process.kill(-r.proc.pid, 'SIGTERM'); } catch {}
@@ -682,6 +715,8 @@ class Engine extends EventEmitter {
   }
   async fileAt(runId, rel) {
     const r = this.runs.get(runId); const ws = this.getWorkspace();
+    if (!r) throw new Error('This run was started on another machine or before a restart');
+    if (!ws) throw new Error('Open a folder first');
     const show = async (ref) => { const o = await git(ws.root, ['show', `${ref}:${rel}`], { allowFail: true }); return typeof o === 'string' ? o : ''; };
     return { base: await show(r.base), head: await show(r.branch) };
   }

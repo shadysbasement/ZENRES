@@ -27,11 +27,16 @@ const { Workspace, Terminal } = require('./workspace');
 const { Engine } = require('./engine');
 const { listAgents } = require('./agents');
 const { Updater } = require('./updater');
+// Keep in step with src/renderer/themes.js.
+const THEME_IDS = ['dark', 'light', 'system', 'abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost'];
 
 // Separate profiles let two teammates run side by side on one machine (used by the e2e test).
 if (process.env.TEAMIDE_USERDATA) app.setPath('userData', process.env.TEAMIDE_USERDATA);
+// Renamed to Podspace in 1.2: keep the old profile folder so theme, accent, layout and window state carry over.
+else app.setPath('userData', path.join(app.getPath('appData'), 'ZENRES Development Hub'));
 // One window per profile: opening the app again (or `zenres-dev-hub <folder>`) focuses it instead.
-if (!process.env.TEAMIDE_USERDATA && !app.requestSingleInstanceLock()) { app.quit(); }
+const PRIMARY = !!process.env.TEAMIDE_USERDATA || app.requestSingleInstanceLock();
+if (!PRIMARY) app.quit();
 // A transparent window lets the desktop compositor blur what is behind the app (true glass).
 // It is read once at start, so changing it needs a restart.
 const START_CFG = config.load();
@@ -81,8 +86,8 @@ function windowBounds() {
 }
 function createWindow() {
   win = new BrowserWindow({
-    ...windowBounds(), minWidth: 900, minHeight: 600, frame: false, title: 'ZENRES Development Hub', icon: path.join(__dirname, 'icon.png'),
-    ...(SEE_THROUGH ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#07080c' }),
+    ...windowBounds(), minWidth: 900, minHeight: 600, frame: false, title: 'Podspace', icon: path.join(__dirname, 'icon.png'),
+    ...(SEE_THROUGH ? { transparent: true, backgroundColor: '#00000000' } : { backgroundColor: '#0a0a0a' }),
     show: false,
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true, nodeIntegration: false, sandbox: true },
   });
@@ -99,12 +104,14 @@ function createWindow() {
   const sendState = () => toUI('win:state', { maximized: win.isMaximized(), fullscreen: win.isFullScreen(), focused: win.isFocused() });
   for (const ev of ['maximize', 'unmaximize', 'enter-full-screen', 'leave-full-screen', 'focus', 'blur']) win.on(ev, sendState);
   let saveTimer;
-  const remember = () => { clearTimeout(saveTimer); saveTimer = setTimeout(() => {
+  const saveBounds = () => {
     if (!win || win.isDestroyed()) return;
     const b = win.getNormalBounds();
     config.save({ window: { x: b.x, y: b.y, width: b.width, height: b.height, maximized: win.isMaximized() } });
-  }, 500); };
+  };
+  const remember = () => { clearTimeout(saveTimer); saveTimer = setTimeout(saveBounds, 500); };
   for (const ev of ['resize', 'move', 'maximize', 'unmaximize']) win.on(ev, remember);
+  win.on('close', () => { clearTimeout(saveTimer); saveBounds(); }); // a resize right before closing still counts
 
   // If the page crashes, log it and bring the window back instead of leaving a blank screen.
   let crashes = 0;
@@ -142,7 +149,8 @@ const handlers = {
     ...(p.autoUpdate != null && { autoUpdate: !!p.autoUpdate }),
     ...(['glass', 'solid'].includes(p.surface) && { surface: p.surface }),
     ...(p.reduceMotion != null && { reduceMotion: !!p.reduceMotion }),
-    ...(['dark', 'light', 'system'].includes(p.theme) && { theme: p.theme }),
+    ...(THEME_IDS.includes(p.theme) && { theme: p.theme }),
+    ...(p.animatedBg != null && { animatedBg: !!p.animatedBg }),
     ...(['ice', 'violet', 'mint', 'rose'].includes(p.accent) && { accent: p.accent }),
     ...(Number.isFinite(p.uiScale) && { uiScale: Math.min(1.5, Math.max(0.8, p.uiScale)) }),
     ...(Number.isFinite(p.editorFontSize) && { editorFontSize: Math.min(24, Math.max(10, Math.round(p.editorFontSize))) }),
@@ -287,11 +295,34 @@ app.on('second-instance', (_e, argv) => {
   if (arg) openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {});
 });
 
+// Older installs wrote an application-menu entry named "ZENRES Development Hub" with the old icon, and
+// updates only replace the AppImage. Bring an existing entry up to date; never create one.
+function refreshMenuEntry() {
+  if (process.platform !== 'linux' || !process.env.APPIMAGE) return;
+  const os = require('node:os');
+  const share = process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  try {
+    const file = path.join(share, 'applications', 'zenres-dev-hub.desktop');
+    if (fs.existsSync(file)) {
+      const text = fs.readFileSync(file, 'utf8');
+      const next = text.replace(/^Name=.*$/m, 'Name=Podspace').replace(/^Comment=.*$/m, 'Comment=Code with your team and its AI agents');
+      if (next !== text) fs.writeFileSync(file, next);
+    }
+  } catch {}
+  try {
+    const icon = path.join(share, 'icons', 'hicolor', '512x512', 'apps', 'zenres-dev-hub.png');
+    const ours = fs.readFileSync(path.join(__dirname, 'icon.png'));
+    if (fs.existsSync(icon) && !fs.readFileSync(icon).equals(ours)) fs.writeFileSync(icon, ours);
+  } catch {}
+}
+
 app.whenReady().then(() => {
+  if (!PRIMARY) return; // the running copy was focused instead; don't flash a second window
   createWindow();
   updater.start();
+  setTimeout(refreshMenuEntry, 3000);
   // CLI: teamide /path/to/repo
-  const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-') && fs.existsSync(a));
+  const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-') && fs.existsSync(a) && fs.statSync(a).isDirectory());
   if (arg) win.webContents.once('did-finish-load', () => openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {}));
 });
 app.on('before-quit', () => engine.stopAll());

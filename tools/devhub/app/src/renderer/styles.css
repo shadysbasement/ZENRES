@@ -1,4 +1,6 @@
-/* ZENRES Development Hub 1.0 design system.
+/* Podspace (formerly ZENRES Development Hub) design system.
+   The monochrome layer at the end of this file sets the colours, type and shapes; the rules above are the
+   1.0 structure it builds on.
    Everything is built from tokens: themes (dark, light) swap the ink and surface tokens, accents swap
    the accent tokens, and the glass/solid and calm switches only touch surfaces and motion.
    Big panels are tinted glass over a pre-blurred aurora (no backdrop-filter: cheap to paint);
@@ -1003,3 +1005,186 @@ body.calm #ambient i { animation: none; }
 .rc-compose .att-tray { padding: 0 2px; }
 .rc-attach { align-self: stretch; flex: none; }
 .dropzone small { display: block; margin-top: 8px; font-family: var(--sans, inherit); letter-spacing: 0; font-size: 11px; color: var(--faint); text-align: center; }
+
+
+/* ================================================================================================
+   Podspace monochrome layer (1.3). Warm off-white on near-black; colour only for status
+   (green ok, red failed, orange warning) and for telling teammates apart. Geist for everything,
+   Geist Mono for labels and code. Hairline borders, small corners, no gradients, no glows, no yellow.
+   ================================================================================================ */
+:root {
+  --bg: #0a0a0a;
+  --text: #f4f3f1; --text-2: #c9c8c4; --dim: #a9a9b1; --faint: #8a8a92;
+  --acc: 244 243 241; --acc2: 169 169 177; --acc3: 138 138 146;
+  --acc-ink: #f4f3f1; --on-acc: #0a0a0a;
+  --ok: #5fd4a0; --ok-ink: #8fe2bd; --bad: #f2706f; --bad-ink: #f7a3a2; --warn: #ff9466; --warn-ink: #ffb894;
+  --surface: rgba(16, 16, 18, .9);
+  --surface-2: rgb(var(--ink) / .035);
+  --surface-3: rgb(var(--ink) / .06);
+  --elev: #121214;
+  --well: #050505;
+  --stroke: rgb(var(--ink) / .08); --stroke-2: rgb(var(--ink) / .14);
+  --hover: rgb(var(--ink) / .05); --press: rgb(var(--ink) / .09);
+  --hi: none;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .4);
+  --shadow-pop: 0 24px 64px rgba(0, 0, 0, .6), 0 2px 8px rgba(0, 0, 0, .3);
+  --scrim: rgba(5, 5, 5, .7);
+  --r: 12px; --r-sm: 8px; --r-xs: 6px;
+  --ui: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --display: 'Geist Variable', ui-sans-serif, system-ui, sans-serif;
+  --mono: 'Geist Mono Variable', ui-monospace, Menlo, monospace;
+  --grad: rgb(var(--acc));
+}
+body.accent-violet, body.accent-mint, body.accent-rose { --acc: 244 243 241; --acc2: 169 169 177; --acc3: 138 138 146; --acc-ink: #f4f3f1; }
+body.light, body.light.accent-violet, body.light.accent-mint, body.light.accent-rose {
+  --bg: #f4f3f1;
+  --text: #0a0a0a; --text-2: #2c2c31; --dim: #45454c; --faint: #66666e;
+  --acc: 10 10 10; --acc2: 69 69 76; --acc3: 102 102 110; --acc-ink: #0a0a0a; --on-acc: #f4f3f1;
+  --ok: #1f8a5c; --ok-ink: #1f8a5c; --bad: #c63a3a; --bad-ink: #a92f2f; --warn: #b8501f; --warn-ink: #9a421a;
+  --surface: rgba(255, 255, 255, .92); --elev: #ffffff; --well: #ebeae7;
+  --shadow: 0 1px 2px rgba(10, 10, 10, .06);
+  --shadow-pop: 0 24px 64px rgba(10, 10, 10, .16), 0 2px 8px rgba(10, 10, 10, .06);
+  --scrim: rgba(235, 234, 231, .7);
+}
+body.solid { --surface: #101012; --elev: #141416; }
+body.light.solid { --surface: #ffffff; --elev: #ffffff; }
+body.see-through { --surface: rgba(10, 10, 10, .72); }
+html, body { font-feature-settings: normal; }
+::selection { background: rgb(var(--ink) / .22); }
+:focus-visible { outline: none; box-shadow: 0 0 0 2px var(--bg), 0 0 0 3px rgb(var(--acc) / .85); }
+svg.i { stroke-width: 1.6; }
+a { color: var(--text); text-underline-offset: 2px; }
+
+/* background: plain, nothing moves */
+#ambient { background: var(--bg); }
+#ambient i { display: none; }
+body.glass:not(.solid) #activity, body.glass:not(.solid) #sidebar, body.glass:not(.solid) #center, body.glass:not(.solid) #team { background-image: none; }
+
+/* boot: the mark fades in, the wordmark follows, a thin line tracks progress */
+#boot { background: #0a0a0a; }
+body.light #boot { background: #f4f3f1; }
+#boot.out { filter: none; transform: none; }
+.boot-glow, .boot-scan, .boot-shine, .boot-grid { display: none; }
+.boot-art { gap: 16px; }
+.boot-pod { width: 64px; height: 64px; animation: bootIn .9s var(--ease) both; }
+.boot-pod path { fill: var(--text); }
+@keyframes bootIn { from { opacity: 0; transform: scale(.92); } }
+.boot-word { width: auto; height: auto; text-align: center; font: 600 30px/1 var(--display); letter-spacing: -.045em; color: var(--text); animation: rise .7s .35s var(--ease) both; }
+.boot-sub { font: 500 10.5px var(--mono); letter-spacing: .18em; padding-left: .18em; color: var(--faint); animation: rise .7s .6s var(--ease) both; }
+.boot-ver { background: none; color: var(--faint); border: 1px solid var(--stroke-2); border-radius: 6px; padding: 1px 6px; letter-spacing: .04em; }
+.boot-bar { width: 180px; height: 2px; padding: 0; gap: 0; border-radius: 2px; overflow: hidden; background: rgb(var(--ink) / .1); box-shadow: none; }
+.boot-bar i { background: transparent; transition: none; }
+.boot-bar i.on, .boot-bar i.on:nth-child(3n) { background: var(--text); box-shadow: none; }
+.boot-status { font: 500 10.5px var(--mono); letter-spacing: .14em; color: var(--faint); }
+.boot-status::after { display: none; }
+#boot.still .boot-pod, #boot.still .boot-word, #boot.still .boot-sub { animation: none; }
+
+/* the mark: single ink, nucleus cut out */
+.brand { gap: 7px; }
+.brand .mark { width: 18px; height: 18px; filter: none; }
+.brand .mark path { fill: var(--text); }
+.brand .word { font: 600 15px/1 var(--display); letter-spacing: -.04em; }
+.brand .tag { display: none; }
+.brand.big .mark { width: 36px; height: 36px; } .brand.big .word { font-size: 28px; }
+.pixmark { overflow: visible; shape-rendering: auto; filter: none !important; }
+.pixmark path { fill: var(--text); }
+.bigmark svg { filter: none; animation: none; }
+
+/* type: Geist 500, tight */
+h1, h2, h3, .si-hero h1, .home-hello h1, .wn-hero h2, .upd-hero .upd-ver, #modal h3 { font-family: var(--display); font-weight: 500; letter-spacing: -.035em; }
+.si-hero h1 { font-size: 36px; line-height: 1.04; letter-spacing: -.045em; }
+.si-hero h1 em { background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--dim); font-style: normal; }
+.home-hello h1 { font-size: 30px; }
+.wn-hero h2 { font-size: 24px; }
+.upd-hero .upd-ver { font-size: 22px; }
+#emptyEditor { background: none; }
+#emptyEditor h2 { font: 500 22px/1.1 var(--display); letter-spacing: -.035em; background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text); }
+.home-h, .view header, #team header { font-family: var(--mono); font-weight: 500; letter-spacing: .12em; }
+.si-hero .pixmark { width: 44px; height: 44px; }
+.wn-hero svg { width: 44px; height: 44px; shape-rendering: auto; }
+
+/* surfaces: flat, hairline-bordered; selection is a neutral tint, never a colour */
+.si { border-radius: 20px; border-color: var(--stroke-2); background: var(--elev); }
+.si-hero { background: rgb(var(--ink) / .02); border-right: 1px solid var(--stroke); }
+.wn-hero, .upd-hero { background: rgb(var(--ink) / .03); }
+.upd-hero.is-ready { background: rgb(95 212 160 / .08); border-color: rgb(95 212 160 / .35); }
+.ha.primary-card { background: rgb(var(--ink) / .06); border-color: var(--stroke-2); }
+.ha:hover { border-color: var(--stroke-2); transform: none; }
+.ha .hic, .si-feat .fic, .wn-item .fic { background: rgb(var(--ink) / .05); color: var(--text); border: 1px solid var(--stroke); border-radius: 8px; }
+.trow.active, .rv-file.sel, .qo.sel, .qo:hover { background: rgb(var(--ink) / .08); box-shadow: none; color: var(--text); }
+.rv-head, #liveNowSection { background: rgb(var(--ink) / .02); }
+#activity button.active { background: rgb(var(--ink) / .08); box-shadow: none; color: var(--text); }
+#activity button.active::before { background: var(--text); }
+.st-nav button.on { background: rgb(var(--ink) / .08); box-shadow: none; }
+.card.warn { background: rgb(255 148 102 / .06); border-color: rgb(255 148 102 / .28); }
+.card.bad, .card.conflict, .deploy-card.is-failed { background: rgb(242 112 111 / .06); border-color: rgb(242 112 111 / .3); }
+.st-line.run { background: var(--text); }
+.rc-bubble.is-user { background: rgb(var(--ink) / .08); border-color: var(--stroke-2); }
+.tp.dark { background: #0a0a0a; } .tp.dark i { background: #1a1a1c; } .tp.light { background: #f4f3f1; } .tp.light i { background: #fff; }
+.tp.system { background: linear-gradient(135deg, #0a0a0a 50%, #f4f3f1 50%); }
+.split:hover::after, .split.drag::after { background: rgb(var(--ink) / .3); }
+.mapdot { box-shadow: none; } .deploy-card.is-running { box-shadow: none; border-color: var(--stroke-2); }
+#teamTabs b, #activity button b, .deploy-card.is-running .deploy-badge { background: var(--text); color: var(--bg); }
+.tab.active::after { background: var(--text); }
+input:focus, select:focus, textarea:focus { border-color: var(--stroke-2); box-shadow: 0 0 0 3px rgb(var(--ink) / .06); }
+input[type="checkbox"]:checked { background: var(--text); }
+
+/* controls: off-white primary, 8px corners */
+button { border-radius: 8px; box-shadow: none; }
+button.primary { background: var(--text); color: var(--bg); border-color: transparent; border-radius: 8px; box-shadow: none; font-weight: 550; background-size: auto; }
+button.primary:hover { filter: none; background: rgb(var(--acc) / .88); }
+
+/* Team Map: plain night */
+#teamMap, body.light #teamMap { background: #0a0a0a; background-image: none; }
+
+@media (prefers-reduced-motion: reduce) { .boot-pod, .boot-word, .boot-sub { animation: none !important; } }
+
+/* ================================================================================================
+   Themes (1.4). Podspace and Paper stay plain. Every other theme sets its colours on <body> (see
+   themes.js) and paints a living scene on the canvas behind the app (see backgrounds.js). Over a scene
+   the big panels turn to frosted glass so it shows through; "Solid" keeps them opaque and light on the GPU.
+   ================================================================================================ */
+#ambient .bg-scene { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+#ambient .bg-scene[hidden] { display: none; }
+body.themed #ambient { background: var(--bg); }
+/* the body's own background is painted above the scene layer (z-index -1): let the scene through */
+body.has-scene { background: transparent; }
+body.has-scene.glass:not(.solid) #activity, body.has-scene.glass:not(.solid) #sidebar,
+body.has-scene.glass:not(.solid) #center, body.has-scene.glass:not(.solid) #team {
+  backdrop-filter: blur(9px) saturate(140%); background-image: linear-gradient(180deg, rgb(var(--ink) / .04), transparent 45%);
+  border-color: rgb(var(--ink) / .1);
+}
+body.has-scene.glass:not(.solid) #center { background-color: var(--surface-center, var(--surface)); }
+body.has-scene.glass:not(.solid) #titlebar, body.has-scene.glass:not(.solid) #statusbar, body.has-scene.glass:not(.solid) #repostrip { background: transparent; }
+body.has-scene #screen { background: var(--scrim); backdrop-filter: blur(10px) saturate(140%); }
+body.themed #boot { background: var(--bg); }
+body.themed #teamMap { background: var(--map-bg, #0a0a0a); }
+
+/* accents: themed looks get coloured primary buttons, selections and markers */
+body.themed button.primary { background: rgb(var(--acc)); color: var(--on-acc); }
+body.themed button.primary:hover { background: rgb(var(--acc) / .86); }
+body.themed .tab.active::after, body.themed #activity button.active::before, body.themed .st-line.run { background: rgb(var(--acc)); }
+body.themed #teamTabs b, body.themed #activity button b { background: rgb(var(--acc)); color: var(--on-acc); }
+body.themed input[type="checkbox"]:checked { background: rgb(var(--acc)); }
+body.themed ::selection { background: rgb(var(--acc) / .32); }
+body.themed .trow.active, body.themed .rv-file.sel, body.themed .qo.sel { background: rgb(var(--acc) / .14); }
+body.themed #activity button.active { color: var(--acc-ink); background: rgb(var(--acc) / .12); }
+body.themed .brand .mark path, body.themed .pixmark path, body.themed .boot-pod path { fill: var(--acc-ink); }
+body.themed input:focus, body.themed select:focus, body.themed textarea:focus { border-color: rgb(var(--acc) / .55); box-shadow: 0 0 0 3px rgb(var(--acc) / .14); }
+body.themed .split:hover::after, body.themed .split.drag::after { background: rgb(var(--acc) / .6); }
+body.themed .boot-bar i.on, body.themed .boot-bar i.on:nth-child(3n) { background: var(--acc-ink); }
+body.theme-phosphor { text-shadow: 0 0 6px rgb(74 222 128 / .18); }
+body.theme-phosphor #editorHost, body.theme-phosphor #diffHost { text-shadow: none; }
+
+/* the theme picker */
+.theme-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 14px; }
+.theme-card { display: flex; flex-direction: column; align-items: stretch; gap: 3px; padding: 6px 6px 9px; border-radius: 12px; border: 1px solid var(--stroke); background: var(--surface-2); text-align: left; cursor: pointer; height: auto; transition: border-color var(--t) var(--ease), transform var(--t) var(--ease); }
+.theme-card:hover { border-color: var(--stroke-2); transform: translateY(-1px); }
+.theme-card.on { border-color: rgb(var(--acc)); box-shadow: 0 0 0 2px rgb(var(--acc) / .28); }
+.theme-prev { position: relative; display: block; aspect-ratio: 240 / 132; border-radius: 8px; overflow: hidden; border: 1px solid rgb(var(--ink) / .1); margin-bottom: 5px; }
+.theme-prev canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.theme-chips { position: absolute; left: 7px; bottom: 7px; display: flex; gap: 4px; }
+.theme-chips i { width: 10px; height: 10px; border-radius: 50%; box-shadow: 0 0 0 1.5px rgba(0, 0, 0, .35); }
+.theme-live { position: absolute; right: 6px; top: 6px; font: 500 9px/1 var(--mono); letter-spacing: .12em; text-transform: uppercase; padding: 3px 5px; border-radius: 4px; background: rgba(0, 0, 0, .45); color: #f4f3f1; }
+.theme-name { font-weight: 600; font-size: 12.5px; padding: 0 3px; color: var(--text); }
+.theme-blurb { font-size: 11px; line-height: 1.35; padding: 0 3px; color: var(--dim); }

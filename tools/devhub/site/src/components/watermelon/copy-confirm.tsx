@@ -1,5 +1,5 @@
 // Watermelon UI "Copy Confirm" (https://ui.watermelon.sh), adapted: inline layout,
-// dark theme, monospace command preview, clipboard fallback.
+// Podspace monochrome theme, monospace command preview, clipboard fallback.
 import { CheckIcon, CopyIcon, TerminalSquare } from 'lucide-react';
 import { AnimatePresence, motion } from 'framer-motion';
 import { type ReactNode, useState } from 'react';
@@ -36,19 +36,19 @@ export default function CopyConfirm({
 
   return (
     <div className={`flex min-w-0 items-center gap-2 ${className}`}>
-      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-full border border-white/10 bg-white/[0.04] py-2.5 pl-4 pr-3 backdrop-blur">
-        <span className="shrink-0 text-zinc-500">{icon}</span>
-        <code className="truncate font-mono text-[13px] text-zinc-300" title={valueToCopy}>
+      <div className="flex min-w-0 flex-1 items-center gap-2 rounded-[8px] border border-line bg-raised py-2.5 pl-3.5 pr-3">
+        <span className="shrink-0 text-ink/50">{icon}</span>
+        <code className="truncate font-mono text-[13px] text-ink/85" title={valueToCopy}>
           {title ?? valueToCopy}
         </code>
       </div>
       <motion.button
         whileHover={{ scale: 1.03 }}
         whileTap={{ scale: 0.96 }}
-        animate={{ backgroundColor: copied ? '#15803d' : '#27272a' }}
+        animate={{ backgroundColor: copied ? '#5fd4a0' : '#f4f3f1', color: '#0a0a0a' }}
         onClick={handleCopy}
         aria-label={copied ? 'Copied' : `Copy: ${valueToCopy}`}
-        className="relative flex shrink-0 items-center justify-center gap-2 overflow-hidden rounded-full px-4 py-2.5 text-white"
+        className="relative flex shrink-0 items-center justify-center gap-2 overflow-hidden rounded-[8px] px-4 py-2.5"
       >
         <AnimatePresence mode="popLayout" initial={false}>
           <motion.div

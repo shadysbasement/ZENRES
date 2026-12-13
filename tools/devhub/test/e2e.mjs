@@ -1,4 +1,4 @@
-// End-to-end: a real hub, two ZENRES Development Hub apps (two teammates, two clones), driven over Chrome DevTools.
+// End-to-end: a real hub, two Podspace apps (two teammates, two clones), driven over Chrome DevTools.
 // Usage: node test/e2e.mjs [workdir]   (runs Electron headless)
 import fs from 'node:fs';
 import crypto from 'node:crypto';
@@ -139,6 +139,10 @@ try {
   sh('git', ['checkout', '--', 'README.md'], repo.a);
   sh('git', ['checkout', '--', 'README.md'], repo.b);
 
+  // Self-approval is the default; this part checks a session that requires a teammate.
+  check(await A.ev(`return __tide.S.sessions.find((s) => s.id === '${sid}').policy.allowSelfApprove === true`), 'people may approve their own runs by default');
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { allowSelfApprove: false } }); return true`);
+  await until(() => A.ev(`return __tide.S.sessions.find((s) => s.id === '${sid}').policy.allowSelfApprove === false`), 'session switched to teammate-only approval');
   // merge needs bo's approval
   await A.ev(`window.__merge = window.tide.call('run:merge', '${runId}'); return true`);
   await until(() => B.ev('return __tide.S.approvals.length === 1'), 'bo gets the merge approval request');
@@ -147,6 +151,7 @@ try {
   await B.ev(`await window.tide.call('hub:request', { type: 'approval.resolve', approvalId: __tide.S.approvals[0].id, approved: true })`);
   const merged = await A.ev('return await window.__merge');
   check(merged === true, 'merge completed after bo approved');
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { allowSelfApprove: true } }); return true`);
   check(sh('git', ['show', 'dev:src/app.js'], origin).includes('agent line 3'), 'approved change reached origin/dev');
   await until(() => fs.readFileSync(path.join(repo.b, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'bo auto-pulled origin/dev', 5000);
   await until(() => fs.readFileSync(path.join(repo.a, 'src', 'app.js'), 'utf8').includes('agent line 3'), 'ana auto-pulled origin/dev', 5000);
@@ -231,6 +236,18 @@ try {
   try { await B.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'wrong owner' })`); } catch { teammateDenied = true; }
   check(teammateDenied, 'follow-up on teammate run rejected');
 
+  // attachments: a pasted file goes into the worktree (never committed) and the prompt lists it
+  check(await A.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'MOCK_FOLLOWUP with a file', attachments: [{ name: 'brief.txt', data: new TextEncoder().encode('attached brief') }] })`), 'follow-up with an attachment accepted');
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${askRun}')?.turns === 3 && __tide.S.localRuns.find((r) => r.id === '${askRun}')?.status === 'done'`), 'attachment turn finished', 30000);
+  const attDir = path.join(askInfo.worktree, '.teamide', 'attachments');
+  const attFile = fs.existsSync(attDir) ? fs.readdirSync(attDir, { recursive: true }).find((f) => String(f).endsWith('brief.txt')) : null;
+  check(attFile && fs.readFileSync(path.join(attDir, attFile), 'utf8') === 'attached brief', 'attachment copied into the run worktree');
+  check(!sh('git', ['ls-tree', '-r', '--name-only', askInfo.branch], askInfo.worktree).includes('.teamide/attachments'), 'attachment was not committed');
+  check(await A.ev(`return (__tide.S.events[__tide.S.sid] || []).some((e) => e.type === 'run.followup' && e.runId === '${askRun}' && e.text.includes('[Attached: brief.txt]'))`), 'teammates see the attachment name in the feed');
+  let folderRejected = false;
+  try { await A.ev(`return await window.tide.call('run:followup', { runId: '${askRun}', text: 'MOCK_FOLLOWUP folder', attachments: [{ path: '${askInfo.worktree}' }] })`); } catch { folderRejected = true; }
+  check(folderRejected, 'a folder cannot be attached');
+
   const parentRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'MOCK_SPAWN:MOCK_CHILD_SPAWN' })`);
   const helper = await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.parent === '${parentRun}')`), 'codex helper appears in ana app', 30000);
   check(helper?.agent === 'codex', 'spawned helper is codex type');
@@ -293,6 +310,28 @@ try {
   let followupDenied = false;
   try { await A.ev(`return await window.tide.call('run:followup', { runId: '${deniedRun}', text: 'must not bypass approval' })`); } catch { followupDenied = true; }
   check(followupDenied && !noStart.base && noStart.canFollowUp === false && !fs.existsSync(noStart.worktree), 'denied run cannot bypass start approval via follow-up');
+
+  // One click: with self-approval allowed (the default), shipping your own run needs nobody else.
+  await A.ev(`await window.tide.call('hub:request', { type: 'session.policy', sid: '${sid}', policy: { approveStart: false, approveMerge: true, allowSelfApprove: true } }); return true`);
+  await until(() => A.ev(`const p = __tide.S.sessions.find((s) => s.id === '${sid}').policy; return !p.approveStart && p.allowSelfApprove`), 'session allows self-approval');
+  const soloRun = await A.ev(`return await window.tide.call('run:start', { sid: '${sid}', agentId: 'mock', prompt: 'Solo change to src/app.js' })`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')?.status === 'done'`), 'solo run finished', 30000);
+  const soloChanges = await A.ev(`return await window.tide.call('run:changes', '${soloRun}')`);
+  check(soloChanges.some((f) => f.path === 'src/app.js' && f.add === 3 && f.del === 0), 'review lists each changed file with line counts');
+  const devBefore = sh('git', ['show', 'dev:src/app.js'], origin);
+  const soloMerged = await A.ev(`return await window.tide.call('run:merge', '${soloRun}')`);
+  const soloApproval = await A.ev(`return (__tide.S.events[__tide.S.sid] || []).find((e) => e.type === 'approval.resolved' && e.runId === '${soloRun}')`);
+  check(soloMerged === true && soloApproval?.user === NAME_A && soloApproval?.status === 'approved', 'one click ships your own run, recorded as approved by you');
+  const shipped = await A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')`);
+  check(shipped.status === 'merged' && /^[0-9a-f]{40}$/.test(shipped.mergedSha || ''), 'shipped run records its merge commit');
+
+  // Revert: a new commit on dev undoes the shipped change; history is kept.
+  await A.ev(`return await window.tide.call('run:revert', '${soloRun}')`);
+  await until(() => A.ev(`return __tide.S.localRuns.find((r) => r.id === '${soloRun}')?.status === 'reverted'`), 'run marked reverted', 30000);
+  check(sh('git', ['show', 'dev:src/app.js'], origin) === devBefore, 'revert restores the file on origin/dev');
+  check(/^Revert/.test(sh('git', ['log', '-1', '--format=%s', 'dev'], origin)) && sh('git', ['cat-file', '-t', shipped.mergedSha], origin).trim() === 'commit', 'revert is a new commit, shipped commit kept');
+  await A.ev(`await __tide.openReview('${soloRun}'); return true`);
+  check(await A.ev(`return document.querySelectorAll('#reviewHost .rv-file').length === 1 && !!document.querySelector('#reviewHost .ship-track')`), 'review tab shows files and the ship tracker');
 
   await A.ev(`document.querySelector('#teamTabs [data-tab=runs]').click()`);
   await B.ev(`__tide.activate('w:${runId}:src/app.js')`);

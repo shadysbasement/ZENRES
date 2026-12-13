@@ -1,5 +1,5 @@
 // How to launch each agent CLI headless, and how to read its streaming output.
-// Each person signs in to these CLIs on their own laptop with their own plan; ZENRES Development Hub never sees those credentials.
+// Each person signs in to these CLIs on their own laptop with their own plan; Podspace never sees those credentials.
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');

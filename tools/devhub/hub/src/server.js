@@ -11,11 +11,12 @@ import { openDb, one, all, run, newId, userForToken, redeemInvite, createInvite,
 const DEFAULT_POLICY = {
   approveStart: false,      // a teammate must approve before an agent starts
   approveMerge: true,       // a teammate must approve before an agent's branch is merged
-  allowSelfApprove: false,  // may the requester approve their own request?
+  allowSelfApprove: true,   // may the requester approve their own request? (teammates always can)
   sandbox: true,            // run agents in a bubblewrap filesystem sandbox
   allowCommands: true,      // may agents run shell commands (passed to each agent's own permission flags)
 };
 const MAX_MSG = 4 * 1024 * 1024;
+const PROJECT_SLUG = /^[a-z0-9._-]{1,64}$/;
 const json = (s, d) => { try { return JSON.parse(s); } catch { return d; } };
 const webUrl = (value) => {
   if (value == null || value === '') return '';
@@ -24,8 +25,23 @@ const webUrl = (value) => {
   catch { return null; }
 };
 
+function parseProjectAccess(value) {
+  const access = json(value, null);
+  if (!access || typeof access !== 'object' || Array.isArray(access)) throw new Error('Invalid TEAMIDE_PROJECT_ACCESS');
+  const projects = new Map();
+  for (const [project, userIds] of Object.entries(access)) {
+    if (!PROJECT_SLUG.test(project) || !Array.isArray(userIds) || userIds.some((id) => typeof id !== 'string' || !id)) {
+      throw new Error('Invalid TEAMIDE_PROJECT_ACCESS entry');
+    }
+    projects.set(project, new Set(userIds));
+  }
+  return projects;
+}
+
 export function createHub({ dbFile = 'teamide.db', log = console.log, downloads = process.env.TEAMIDE_DOWNLOADS,
-  downloadSecret = process.env.TEAMIDE_DOWNLOAD_SECRET, deploySecret = process.env.TEAMIDE_DEPLOY_SECRET } = {}) {
+  downloadSecret = process.env.TEAMIDE_DOWNLOAD_SECRET, deploySecret = process.env.TEAMIDE_DEPLOY_SECRET,
+  projectAccess = process.env.TEAMIDE_PROJECT_ACCESS ?? '{}' } = {}) {
+  const restrictedProjects = parseProjectAccess(projectAccess);
   const db = openDb(dbFile);
   const conns = new Set(); // {ws, user, project, machine, file, line, subs:Set<room>, watch:Set<runId>}
   const rooms = new Map(); // room -> {doc: Y.Doc, subs:Set<conn>}
@@ -47,6 +63,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
   const runRow = (r) => r && { ...r, touched: json(r.touched, []), canFollowUp: false };
   const activeRuns = (project) => all(db, `SELECT * FROM runs WHERE project = ? AND status IN ('pending','running') ORDER BY started`, project).map(runRow);
   const recentRuns = (project) => all(db, 'SELECT * FROM runs WHERE project = ? ORDER BY started DESC LIMIT 50', project).map(runRow);
+  const projectRun = (c, id) => one(db, 'SELECT * FROM runs WHERE id = ? AND project = ?', id, c.project);
   const noteRow = (n) => ({ ...n, files: json(n.files, {}) });
   const openNotes = (project) => all(db, 'SELECT * FROM notes WHERE project = ? AND resolved = 0 ORDER BY created DESC', project).map(noteRow);
   const latestRepo = (project) => {
@@ -191,7 +208,9 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       toProject(c.project, { type: 'sessions', sessions: sessionsFor(c.project) });
     },
     'session.archive': (c, m) => {
-      run(db, 'UPDATE sessions SET archived = 1 WHERE id = ? AND project = ?', m.sid, c.project);
+      const s = session(m.sid); if (!s || s.project !== c.project) throw new Error('Unknown session');
+      if (c.user.role !== 'admin' && s.created_by !== c.user.name) throw new Error('Only the session owner or an admin can archive it');
+      run(db, 'UPDATE sessions SET archived = 1 WHERE id = ? AND project = ?', s.id, c.project);
       toProject(c.project, { type: 'sessions', sessions: sessionsFor(c.project) });
     },
     'session.history': (c, m) => {
@@ -201,13 +220,14 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       return { type: 'session.history', sid: s.id, events };
     },
     chat: (c, m) => {
+      const s = session(m.sid); if (!s || s.project !== c.project) throw new Error('Unknown session');
       const text = String(m.text || '');
       const mention = text.match(/^@([\w.-]+(?:\/[\w.-]+)?)\s+([\s\S]+)$/);
       if (mention) {
         const target = mention[1], isRun = !!one(db, 'SELECT id FROM runs WHERE id = ? AND project = ?', target, c.project);
         if (target.includes('/') || isRun) return agentMessage(c, { sid: m.sid, to: target.includes('/') ? `@${target}` : target, text: mention[2] });
       }
-      return emit(m.sid, 'chat', c.user.name, { text: text.slice(0, 8000) });
+      return emit(s.id, 'chat', c.user.name, { text: text.slice(0, 8000) });
     },
     'agent.msg': agentMessage,
     presence: (c, m) => {
@@ -235,7 +255,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       return { type: 'run.started', runId: id };
     },
     'run.status': (c, m) => {
-      const r = runRow(one(db, 'SELECT * FROM runs WHERE id = ?', m.runId));
+      const r = runRow(projectRun(c, m.runId));
       if (!r || r.user !== c.user.name) throw new Error('Not your run');
       const ended = ['done', 'failed', 'stopped', 'merged', 'discarded', 'conflict'].includes(m.status) ? Date.now() : r.ended;
       run(db, 'UPDATE runs SET status = ?, ended = ?, summary = COALESCE(?, summary), branch = COALESCE(?, branch), turns = COALESCE(?, turns) WHERE id = ?',
@@ -244,7 +264,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       toProject(c.project, { type: 'runs', runs: recentRuns(c.project) });
     },
     'run.followup': (c, m) => {
-      const r = one(db, 'SELECT * FROM runs WHERE id = ? AND project = ?', m.runId, c.project);
+      const r = projectRun(c, m.runId);
       if (!r || r.user !== c.user.name) throw new Error('Not your run');
       if (!['running', 'done', 'stopped', 'failed'].includes(r.status)) throw new Error('Run cannot accept a follow-up');
       if (typeof m.text !== 'string' || !m.text.trim() || m.text.length > 8000) throw new Error('Message must be 1–8000 characters');
@@ -252,14 +272,14 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       return { type: 'run.followup.accepted', runId: r.id };
     },
     'run.output': (c, m) => {
-      const r = one(db, 'SELECT * FROM runs WHERE id = ?', m.runId);
+      const r = projectRun(c, m.runId);
       if (!r || r.user !== c.user.name) return;
       const lines = (Array.isArray(m.lines) ? m.lines : [m]).slice(0, 200)
         .map((l) => ({ kind: String(l.kind || 'text').slice(0, 20), text: String(l.text || '').slice(0, 8000) }));
       for (const l of lines) emit(r.session_id, 'run.output', c.user.name, { runId: r.id, agent: r.agent, ...l });
     },
     'run.touch': (c, m) => {
-      const r = runRow(one(db, 'SELECT * FROM runs WHERE id = ?', m.runId));
+      const r = runRow(projectRun(c, m.runId));
       if (!r || r.user !== c.user.name) return;
       const fresh = (m.files || []).map(String).filter((f) => !r.touched.includes(f));
       if (!fresh.length) return;
@@ -274,13 +294,17 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     },
     // Live view of an agent's file edits (its worktree), for teammates who "watch" the run.
     'run.file': (c, m) => {
-      const r = one(db, 'SELECT * FROM runs WHERE id = ?', m.runId);
+      const r = projectRun(c, m.runId);
       if (!r || r.user !== c.user.name || String(m.content).length > 512 * 1024) return;
-      for (const o of conns) if (o.watch.has(r.id)) send(o, { type: 'run.file', runId: r.id, path: m.path, content: m.content, base: m.base });
+      for (const o of conns) if (o.project === c.project && o.watch.has(r.id)) send(o, { type: 'run.file', runId: r.id, path: m.path, content: m.content, base: m.base });
     },
-    'run.watch': (c, m) => { m.on ? c.watch.add(m.runId) : c.watch.delete(m.runId); toUser(c.project, one(db, 'SELECT user FROM runs WHERE id = ?', m.runId)?.user, { type: 'run.watchers', runId: m.runId, add: m.on ? c.user.name : null }); },
+    'run.watch': (c, m) => {
+      const r = projectRun(c, m.runId); if (!r) throw new Error('Unknown run');
+      m.on ? c.watch.add(r.id) : c.watch.delete(r.id);
+      toUser(c.project, r.user, { type: 'run.watchers', runId: r.id, add: m.on ? c.user.name : null });
+    },
     'run.stop': (c, m) => { // anyone may ask; the owner's engine does the stopping
-      const r = one(db, 'SELECT * FROM runs WHERE id = ?', m.runId); if (!r) return;
+      const r = projectRun(c, m.runId); if (!r) return;
       toUser(c.project, r.user, { type: 'run.stop', runId: r.id, by: c.user.name });
       emit(r.session_id, 'run.stop.requested', c.user.name, { runId: r.id, agent: r.agent });
     },
@@ -299,7 +323,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       const a = one(db, 'SELECT * FROM approvals WHERE id = ?', m.approvalId);
       if (!a || a.status !== 'pending') throw new Error('Approval is not pending');
       const s = session(a.session_id);
-      if (s.project !== c.project) throw new Error('Unknown approval');
+      if (!s || s.project !== c.project) throw new Error('Unknown approval');
       // Denying your own request is always fine; approving it needs the policy (or a one-person team).
       const teamSize = one(db, 'SELECT COUNT(*) AS n FROM users WHERE disabled = 0').n;
       if (a.requested_by === c.user.name && m.approved && !s.policy.allowSelfApprove && teamSize > 1) {
@@ -314,6 +338,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
 
     // Memory notes (pinned to files by content hash) and handoffs (notes addressed to a person).
     'note.create': (c, m) => {
+      if (m.sid && session(m.sid)?.project !== c.project) throw new Error('Unknown session');
       const id = newId(4);
       const files = typeof m.files === 'object' && m.files ? m.files : {};
       run(db, 'INSERT INTO notes (id,project,author,title,body,files,to_user,kind,created) VALUES (?,?,?,?,?,?,?,?,?)',
@@ -442,6 +467,30 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       if (req.method === 'HEAD') return res.end();
       return fs.createReadStream(file).pipe(res);
     }
+    // The desktop app asks which version is published, then downloads it through a short signed link.
+    // deploy.sh --appimage writes ZENRES-Development-Hub.json ({version, sha256, size}) next to the file.
+    if (req.method === 'GET' && u.pathname === '/api/app/latest') {
+      const user = userForToken(db, (req.headers.authorization || '').replace(/^Bearer /, ''));
+      if (!user) return reply(401, { error: 'sign in first' });
+      if (!downloads || !downloadSecret) return reply(503, { error: 'App updates are not set up on this hub' });
+      // Channels: stable (ZENRES-Development-Hub.*) and beta (ZENRES-Development-Hub-beta.*). Beta
+      // testers get whichever of the two is newer, so they are never left behind a stable release.
+      const read = (base) => {
+        const m = json(fs.existsSync(path.join(downloads, `${base}.json`)) ? fs.readFileSync(path.join(downloads, `${base}.json`), 'utf8') : '', null);
+        return m?.version && fs.existsSync(path.join(downloads, `${base}.AppImage`)) ? { ...m, base } : null;
+      };
+      const newer = (a, b) => { const p = (v) => String(v).split(/[.-]/).map((x) => (/^\d+$/.test(x) ? +x : x)); const x = p(a), y = p(b);
+        for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return x[i] > y[i]; return String(a).length < String(b).length; };
+      const stable = read('ZENRES-Development-Hub');
+      const beta = u.searchParams.get('channel') === 'beta' ? read('ZENRES-Development-Hub-beta') : null;
+      const manifest = beta && (!stable || newer(beta.version, stable.version)) ? beta : stable;
+      if (!manifest) return reply(404, { error: 'No app has been published yet' });
+      const file = `${manifest.base}.AppImage`;
+      const exp = Math.floor(Date.now() / 1000) + 3600;
+      const sig = crypto.createHmac('sha256', downloadSecret).update(`${file}:${exp}`).digest('hex');
+      return reply(200, { version: String(manifest.version), channel: manifest.base.endsWith('-beta') ? 'beta' : 'stable', sha256: manifest.sha256 || null, size: manifest.size || fs.statSync(path.join(downloads, file)).size,
+        notes: String(manifest.notes || '').slice(0, 4000), published: manifest.published || null, url: `/download/${file}?exp=${exp}&sig=${sig}` });
+    }
     if (req.method === 'POST' && req.url === '/api/join') {
       let body = '';
       req.on('data', (d) => { body += d; if (body.length > 10000) req.destroy(); });
@@ -460,9 +509,14 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
     const token = (req.headers.authorization || '').replace(/^Bearer /, '') || u.searchParams.get('token');
     const user = userForToken(db, token);
     const project = (u.searchParams.get('project') || '').toLowerCase();
-    if (u.pathname !== '/ws' || !user || !/^[a-z0-9._-]{1,64}$/.test(project)) {
+    if (u.pathname !== '/ws' || !user || !PROJECT_SLUG.test(project)) {
       console.log(`ws refused: ${u.pathname !== '/ws' ? 'bad path' : !user ? 'unknown or revoked token' : `bad project "${project.slice(0, 80)}"`} from ${req.headers['x-forwarded-for'] || socket.remoteAddress}`);
       socket.write('HTTP/1.1 401 Unauthorized\r\n\r\n'); return socket.destroy();
+    }
+    const allowedUsers = restrictedProjects.get(project);
+    if (allowedUsers && !allowedUsers.has(user.id)) {
+      socket.end('HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n');
+      return;
     }
     wss.handleUpgrade(req, socket, head, (ws) => {
       const c = { ws, id: newId(3), user, project, machine: (u.searchParams.get('machine') || '').slice(0, 40), file: null, line: null, subs: new Set(), watch: new Set() };

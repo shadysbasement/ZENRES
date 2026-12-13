@@ -1,4 +1,4 @@
-// Runs the REAL agent CLIs (uses your own Claude / Codex / Antigravity plans) through the ZENRES Development Hub engine:
+// Runs the REAL agent CLIs (uses your own Claude / Codex / Antigravity plans) through the Podspace engine:
 // local hub, throwaway repo, sandbox on, tiny prompt. Usage: node test/real-agents.mjs [workdir] [agents...]
 import fs from 'node:fs';
 import path from 'node:path';

@@ -2,6 +2,7 @@
 // collapsed tool chips, live streaming indicator, and follow-up / agent.msg composer.
 
 import { agentLogoHtml } from './agent-icons.js';
+import { createAttachTray } from './attach-ui.js';
 import { agentDisplayName, esc, parseTime } from './live-helpers.mjs';
 
 const BOILERPLATE_META = /^(model\s+\S+|Antigravity session\b|.+?\s+on branch\s+)/i;
@@ -155,7 +156,7 @@ export function computeChatInputState({ run, isMine, isLocal, localRun, conn, up
         mode: 'followup',
         updateNeeded: true,
         placeholder: `Message ${agentName}…`,
-        reason: 'Update needed — update or restart ZENRES Development Hub to send follow-ups.',
+        reason: 'Update needed — update or restart Podspace to send follow-ups.',
         hint: '',
       };
     }
@@ -227,7 +228,9 @@ export function createRunChatView(host, {
       <div class="rc-thread scroll" role="log" aria-live="polite"></div>
       <div class="rc-compose">
         <div class="rc-notice" hidden></div>
+        <div class="att-tray" hidden></div>
         <form class="rc-form">
+          <button type="button" class="icon-btn rc-attach" title="Attach files (documents, PDFs, images, audio, video)"></button>
           <textarea class="rc-input" rows="2" maxlength="8000"></textarea>
           <button type="submit" class="primary rc-send">Send</button>
         </form>
@@ -243,6 +246,12 @@ export function createRunChatView(host, {
   const inputEl = host.querySelector('.rc-input');
   const sendBtn = host.querySelector('.rc-send');
   const hintEl = host.querySelector('.rc-hint');
+  // Attachments go with follow-ups to your own agent; messages to a teammate's agent are text only.
+  const attach = createAttachTray({
+    tray: host.querySelector('.att-tray'), button: host.querySelector('.rc-attach'), dropTarget: host.querySelector('.rc-compose'), input: inputEl,
+    onError: (m) => { transientError = m; if (lastCtx) renderCompose(lastCtx); },
+    enabled: () => currentMode === 'followup' && !inputEl.disabled,
+  });
 
   function renderHeader(ctx) {
     if (!headerEl || !ctx?.run) return;
@@ -346,8 +355,10 @@ export function createRunChatView(host, {
       inputEl.value = '';
       transientError = '';
       currentRunId = ctx.run?.id || null;
+      attach.clear();
     }
     currentMode = state.mode;
+    attach.setVisible(state.mode === 'followup' && !state.disabled);
     inputEl.placeholder = state.placeholder;
     const isBlocked = state.disabled || sending;
     inputEl.disabled = state.disabled;
@@ -385,9 +396,10 @@ export function createRunChatView(host, {
     transientError = '';
     renderCompose(lastCtx);
     try {
-      const res = await onSend?.({ run: lastCtx.run, text, mode: currentMode });
+      const res = await onSend?.({ run: lastCtx.run, text, mode: currentMode, attachments: currentMode === 'followup' ? attach.items : [] });
       if (res?.ok !== false) {
         inputEl.value = '';
+        attach.clear();
         if (threadEl) threadEl.scrollTop = threadEl.scrollHeight;
       } else if (res?.error && !res?.updateNeeded) {
         transientError = res.error;

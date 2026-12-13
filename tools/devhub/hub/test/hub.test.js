@@ -28,7 +28,10 @@ function client(port, token, project = 'zenres') {
       if (w) { c.waiters.splice(c.waiters.indexOf(w), 1); w.res(m); } else c.msgs.push(m);
     });
     ws.on('open', () => resolve(c));
-    ws.on('unexpected-response', () => reject(new Error('rejected')));
+    ws.on('unexpected-response', (_request, response) => {
+      response.resume();
+      reject(new Error(`Hub returned ${response.statusCode}`));
+    });
   });
 }
 
@@ -67,15 +70,28 @@ test('hub end to end', async () => {
   const ctx = await b.next((m) => m.type === 'context');
   assert.equal(ctx.active[0].id, runId);
 
-  // approvals: requester cannot self-approve; teammate can
+  // approvals: by default the requester may approve their own request
+  assert.equal(sa.sessions[0].policy.allowSelfApprove, true);
+  a.send({ type: 'approval.request', sid, runId, kind: 'merge', detail: 'merge branch', reqId: 20 });
+  const { approvalId: own } = await a.next((m) => m.type === 'approval.created' && m.reqId === 20);
+  a.send({ type: 'approval.resolve', approvalId: own, approved: true, reqId: 21 });
+  const ownResult = await a.next((m) => m.type === 'approval.result' && m.approvalId === own);
+  assert.equal(ownResult.status, 'approved');
+  assert.equal(ownResult.by, 'ana');
+
+  // a session can still require a teammate: then the requester cannot self-approve; a teammate can
+  a.send({ type: 'session.policy', sid, policy: { allowSelfApprove: false }, reqId: 22 });
+  await a.next((m) => m.type === 'sessions');
   a.send({ type: 'approval.request', sid, runId, kind: 'merge', detail: 'merge branch', reqId: 2 });
-  const { approvalId } = await a.next((m) => m.type === 'approval.created');
+  const { approvalId } = await a.next((m) => m.type === 'approval.created' && m.reqId === 2);
   a.send({ type: 'approval.resolve', approvalId, approved: true, reqId: 3 });
   const err = await a.next((m) => m.type === 'error' && m.reqId === 3);
   assert.match(err.message, /teammate/);
   b.send({ type: 'approval.resolve', approvalId, approved: true });
-  const result = await a.next((m) => m.type === 'approval.result');
+  const result = await a.next((m) => m.type === 'approval.result' && m.approvalId === approvalId);
   assert.equal(result.status, 'approved');
+  a.send({ type: 'session.policy', sid, policy: { allowSelfApprove: true }, reqId: 23 });
+  await a.next((m) => m.type === 'sessions');
 
   // notes + handoff
   a.send({ type: 'note.create', title: 'Auth uses JWT', body: 'see auth.js', files: { 'auth.js': 'abc' }, to: 'bo', sid });
@@ -107,6 +123,49 @@ test('hub end to end', async () => {
 
   for (const c of [a, b, other]) c.ws.close();
   server.close();
+});
+
+test('a private project allows only its listed accounts and keeps live files in the project', async (t) => {
+  const { server, db } = createHub({ dbFile: ':memory:', projectAccess: '{"vertex":["owner","teammate"]}' });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  const port = server.address().port;
+  const account = db.prepare('INSERT INTO users (id, name, role, created) VALUES (?, ?, ?, 0)');
+  account.run('owner', 'ana', 'admin');
+  account.run('teammate', 'bo', 'member');
+  account.run('outsider', 'cy', 'admin');
+  const ownerToken = issueToken(db, 'owner');
+  const outsiderToken = issueToken(db, 'outsider');
+  await assert.rejects(client(port, outsiderToken, 'VERTEX'), /403/);
+
+  const owner = await client(port, ownerToken, 'vertex');
+  const teammate = await client(port, issueToken(db, 'teammate'), 'vertex');
+  const outsider = await client(port, outsiderToken, 'zenres');
+  t.after(() => { for (const c of [owner, teammate, outsider]) c.ws.close(); });
+  const { sessions: [session] } = await owner.next((m) => m.type === 'state');
+  const state = await teammate.next((m) => m.type === 'state');
+  assert.deepEqual(state.users.map((user) => user.name), ['ana', 'bo']);
+  assert.equal((await outsider.next((m) => m.type === 'state')).project, 'zenres');
+
+  owner.send({ type: 'run.start', sid: session.id, agent: 'mock', prompt: 'Edit README' });
+  const { runId } = await owner.next((m) => m.type === 'run.started');
+  outsider.send({ type: 'run.watch', runId, on: true, reqId: 1 });
+  assert.equal((await outsider.next((m) => m.reqId === 1)).type, 'error');
+  outsider.send({ type: 'chat', sid: session.id, text: 'Outside project', reqId: 2 });
+  assert.equal((await outsider.next((m) => m.reqId === 2)).type, 'error');
+
+  teammate.send({ type: 'run.watch', runId, on: true, reqId: 3 });
+  assert.equal((await teammate.next((m) => m.reqId === 3)).type, 'ok');
+  owner.send({ type: 'run.file', runId, path: 'README.md', content: 'Vertex' });
+  assert.equal((await teammate.next((m) => m.type === 'run.file')).content, 'Vertex');
+
+  owner.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await owner.next((m) => m.type === 'y.state')).seed, true);
+  teammate.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await teammate.next((m) => m.type === 'y.state')).seed, false);
+  outsider.send({ type: 'y.sub', path: 'README.md' });
+  assert.equal((await outsider.next((m) => m.type === 'y.state')).seed, true);
+  assert.equal(outsider.msgs.some((m) => m.type === 'run.file'), false);
 });
 
 test('signed deploy webhook rejects bad signatures and persists status', async () => {

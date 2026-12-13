@@ -1,7 +1,7 @@
 // The only bridge between the UI and the system: a fixed list of calls and events.
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webUtils } = require('electron');
 
-const EVENTS = ['hub:msg', 'hub:status', 'fs:changed', 'term:data', 'runs:changed', 'run:file', 'ws:opened', 'repo.local', 'repo.pulled', 'repo.canPull'];
+const EVENTS = ['hub:msg', 'hub:status', 'fs:changed', 'term:data', 'runs:changed', 'run:file', 'ws:opened', 'repo.local', 'repo.pulled', 'repo.canPull', 'update:state', 'win:state', 'app:recovered'];
 
 contextBridge.exposeInMainWorld('tide', {
   call: async (channel, arg) => {
@@ -15,4 +15,6 @@ contextBridge.exposeInMainWorld('tide', {
     ipcRenderer.on(event, fn);
     return () => ipcRenderer.removeListener(event, fn);
   },
+  // For dropping a folder onto the window: the real path of a dropped file.
+  pathForFile: (file) => { try { return webUtils.getPathForFile(file); } catch { return ''; } },
 });

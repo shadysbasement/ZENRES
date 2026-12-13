@@ -208,7 +208,9 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       toProject(c.project, { type: 'sessions', sessions: sessionsFor(c.project) });
     },
     'session.archive': (c, m) => {
-      run(db, 'UPDATE sessions SET archived = 1 WHERE id = ? AND project = ?', m.sid, c.project);
+      const s = session(m.sid); if (!s || s.project !== c.project) throw new Error('Unknown session');
+      if (c.user.role !== 'admin' && s.created_by !== c.user.name) throw new Error('Only the session owner or an admin can archive it');
+      run(db, 'UPDATE sessions SET archived = 1 WHERE id = ? AND project = ?', s.id, c.project);
       toProject(c.project, { type: 'sessions', sessions: sessionsFor(c.project) });
     },
     'session.history': (c, m) => {
@@ -321,7 +323,7 @@ export function createHub({ dbFile = 'teamide.db', log = console.log, downloads 
       const a = one(db, 'SELECT * FROM approvals WHERE id = ?', m.approvalId);
       if (!a || a.status !== 'pending') throw new Error('Approval is not pending');
       const s = session(a.session_id);
-      if (s.project !== c.project) throw new Error('Unknown approval');
+      if (!s || s.project !== c.project) throw new Error('Unknown approval');
       // Denying your own request is always fine; approving it needs the policy (or a one-person team).
       const teamSize = one(db, 'SELECT COUNT(*) AS n FROM users WHERE disabled = 0').n;
       if (a.requested_by === c.user.name && m.approved && !s.policy.allowSelfApprove && teamSize > 1) {

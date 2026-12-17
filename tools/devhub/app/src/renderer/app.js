@@ -15,6 +15,7 @@ import {
 import { agentLogoHtml } from './agent-icons.js';
 import { createRunChatView } from './run-chat.js';
 import { createAttachTray, handledDrops } from './attach-ui.js';
+import { createOverview } from './overview.js';
 import { createTeamMap } from './team-map.js';
 import { THEMES, themeById, monacoTheme } from './themes.js';
 import { createBackground, snapshot } from './backgrounds.js';
@@ -184,6 +185,22 @@ const activeTheme = (cfg = S.cfg) => {
 };
 const isLight = (cfg = S.cfg) => !!activeTheme(cfg).light;
 const background = createBackground($('ambient'));
+// Share one still across all banners. The animated canvas stays behind the app.
+let bannerScene;
+function setBanner(scene) {
+  if (bannerScene === scene) return;
+  bannerScene = scene;
+  const style = document.body.style;
+  if (!scene || scene === 'ember') {
+    style.removeProperty('--banner-art');
+    return;
+  }
+  const frame = document.createElement('canvas');
+  frame.width = 1350;
+  frame.height = 450;
+  snapshot(scene, frame);
+  style.setProperty('--banner-art', `url("${frame.toDataURL('image/webp', 0.92)}")`);
+}
 let themeVarKeys = [];
 const motionOff = (cfg = S.cfg) => !!cfg?.reduceMotion || matchMedia('(prefers-reduced-motion: reduce)').matches;
 function applyAppearance(cfg) {
@@ -202,6 +219,7 @@ function applyAppearance(cfg) {
   for (const x of THEMES) b.toggle(`theme-${x.id}`, x.id === t.id);
   b.toggle('themed', !!t.vars);
   b.toggle('has-scene', !!t.scene);
+  setBanner(t.scene);
   background.set(S.appInfo?.seeThrough ? null : t.scene, { animated: cfg?.animatedBg !== false && !motionOff(cfg) });
   localStorage.setItem('reduceMotion', cfg?.reduceMotion ? '1' : '0');
   localStorage.setItem('theme', cfg?.theme || 'dark');
@@ -220,7 +238,7 @@ addEventListener('blur', setIdle); addEventListener('focus', setIdle); document.
 // Screen changes run synchronously (callers wire up the new DOM right after), then fade the result in.
 const transition = (fn) => {
   const r = fn();
-  if (!document.body.classList.contains('calm')) {
+  if (!motionOff()) {
     const target = !$('screen').hidden ? $('screen') : $('body');
     target.animate([{ opacity: 0, transform: 'scale(.988)' }, { opacity: 1, transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' });
   }
@@ -246,21 +264,23 @@ async function boot() {
   else {
     showHome();
     // Reopen the last project straight away; Home stays one click away for switching.
-    const last = S.cfg.recent?.[0];
-    if (last && localStorage.getItem('autoOpenLast') !== '0') {
+    const requested = sessionStorage.getItem('openFolder') || await call('ws:initial');
+    sessionStorage.removeItem('openFolder');
+    const last = requested || (localStorage.getItem('autoOpenLast') !== '0' && S.cfg.recent?.[0]);
+    if (last) {
       bootStep('Opening ' + last.split('/').pop(), 96);
-      await call('ws:open', last).then(opened).catch(() => {});
+      await call('ws:open', last).then(opened).catch(fail);
     }
   }
   window.__bootDone?.();
-  setTimeout(afterBoot, 2600);
+  setTimeout(afterBoot, 1550);
 }
 // First start on 1.0: a short tour. After an update: what changed.
 function afterBoot() {
   const v = S.appInfo?.version || '';
   const seen = localStorage.getItem('lastVersion');
   localStorage.setItem('lastVersion', v);
-  if (!S.info) return;
+  if (!S.info || !$('modal').hidden || !$('screen').hidden) return;
   if (!localStorage.getItem('tour.v1')) startTour();
   else if (seen && seen !== v) showWhatsNew();
 }
@@ -278,18 +298,14 @@ function showSignInV1(err = '') {
     s.innerHTML = `<div class="si">
       <section class="si-hero">
         ${pixelMark('pixmark')}
-        <h1>Build together,<br><em>with every agent in the room.</em></h1>
-        <p>Podspace is a shared editor where teammates and their AI agents work side by side, and finished work ships to production in one click.</p>
-        <div class="si-feats">
-          <div class="si-feat"><span class="fic">${ic('users')}</span><div><b>Live together</b><span>Edit the same file at once and see everyone's cursor.</span></div></div>
-          <div class="si-feat"><span class="fic">${ic('bot')}</span><div><b>Agents on their own branches</b><span>Claude Code, Codex and Antigravity work safely, side by side.</span></div></div>
-          <div class="si-feat"><span class="fic">${ic('rocket')}</span><div><b>Review, then ship in one click</b><span>See every change, then watch it go live.</span></div></div>
-        </div>
+        <h1>One workspace.<br><em>Your whole team.</em></h1>
+        <p>Write code together, give your agents a task, and review their changes before you ship.</p>
+        <div class="si-scene" aria-hidden="true"></div>
         <div class="si-foot">${ic('shield')} Your AI tools stay signed in on this laptop with your own plan. The hub never sees those logins.</div>
       </section>
       <section class="si-form">
         <h2>Sign in to your team</h2>
-        <p>You need your hub's address and an invite code from an admin.</p>
+        <p>Enter your hub address and an invite code or access token.</p>
         <div class="field"><label for="siHub">Hub address <span id="siProbe"></span></label>
           <div class="inp">${ic('server')}<input id="siHub" placeholder="hub.yourteam.com" value="${esc(S.cfg?.hubUrl || '')}" spellcheck="false" autocomplete="off"></div></div>
         <div class="seg" role="tablist"><button id="siModeInv" class="${mode === 'inv' ? 'active' : ''}" role="tab">Invite code</button><button id="siModeTok" class="${mode === 'tok' ? 'active' : ''}" role="tab">Access token</button></div>
@@ -302,7 +318,7 @@ function showSignInV1(err = '') {
         </div>
         <div class="si-err" id="siErr">${esc(err)}</div>
         <button class="primary lg" id="siGo">Connect</button>
-        <div class="si-note">${ic('info')}<span>Connecting saves the hub address and your access on this laptop only (in ~/.config/teamide, readable by you alone).</span></div>
+        <div class="si-note">${ic('info')}<span>Your hub address and access token are saved locally on this laptop.</span></div>
       </section></div>`;
   });
   const q = (id) => s.querySelector('#' + id);
@@ -331,7 +347,13 @@ function showSignInV1(err = '') {
         ? await call('auth:join', { hubUrl: q('siHub').value, code: q('siCode').value, name: q('siName').value })
         : await call('auth:token', { hubUrl: q('siHub').value, token: q('siToken').value });
       toast(`Signed in${S.cfg.name ? ` as ${S.cfg.name}` : ''}`, 'ok', 3000);
-      S.info ? transition(() => setScreen(false)) : showHome();
+      if (S.info) { overview.load(); transition(() => setScreen(false)); }
+      else {
+        showHome();
+        const dir = sessionStorage.getItem('openFolder') || await call('ws:initial');
+        sessionStorage.removeItem('openFolder');
+        if (dir) await openRecent(dir);
+      }
     } catch (e) { q('siErr').textContent = e.message; btn.classList.remove('busy'); }
   };
   q('siGo').onclick = go;
@@ -351,15 +373,15 @@ function showHome() {
   transition(() => {
     setScreen(true);
     s.innerHTML = `<div class="home">
-      <div class="home-main">
-        <div class="home-hello">${avatarHtml(name || '?', colorOf(name || '?'), 54)}
-          <div><h1>${greeting()}${name ? `, ${esc(name)}` : ''}</h1>
-          <p>${ic('server')} ${esc(host || 'No hub')} <span class="dim">·</span> ${S.info ? `working in <b>${esc(S.info.name)}</b>` : 'pick a project to start'}</p></div></div>
+      <div class="home-hello scenery">
+        <span class="overline">${ic('server')} ${esc(host || 'No hub')}</span>
+        <h1>${greeting()}${name ? `, ${esc(name)}` : ''}</h1>
         <div class="home-actions">
-          <button class="ha primary-card" id="hOpen"><span class="hic">${ic('folderOpen')}</span><b>Open a project</b><span>Your local clone of a team repository</span></button>
-          ${S.info ? `<button class="ha" id="hBack"><span class="hic">${ic('chev')}</span><b>Back to ${esc(S.info.name)}</b><span>Return to where you were</span></button>` : `<button class="ha" id="hLast" ${recent[0] ? '' : 'disabled'}><span class="hic">${ic('refresh')}</span><b>Reopen last</b><span>${esc(recent[0] ? recent[0].split('/').pop() : 'Nothing yet')}</span></button>`}
-          <button class="ha" id="hTour"><span class="hic">${ic('sparkle')}</span><b>What's new in ${esc(S.appInfo?.version || '1.0')}</b><span>The tour and the changes</span></button>
+          <button class="primary" id="hOpen">${ic('folderOpen')}Open project</button>
+          ${S.info ? `<button id="hBack">${ic('undo')}Back to ${esc(S.info.name)}</button>` : recent.length ? `<button id="hLast">${ic('refresh')}Reopen ${esc(recent[0].split('/').pop())}</button>` : ''}
         </div>
+      </div>
+      <div class="home-main">
         <div class="home-h">Recent projects</div>
         <div class="projects">${recent.length ? recent.map((r, i) => {
           const nm = r.split('/').pop();
@@ -368,19 +390,14 @@ function showHome() {
         }).join('') : emptyState('note', 'No projects yet', 'Open your local clone of the team repository, or drop its folder onto this window.')}</div>
       </div>
       <aside class="home-side">
-        <div class="side-card"><h3>${ic('sparkle')} New in 1.4</h3><ul>
-          <li>Nine new themes with living backgrounds: Abyss, Petri, Nebula, Halftone, Aurora, Horizon, Phosphor, Ember and Frost</li>
-          <li>Each theme brings its own editor colours; try them in Settings → Appearance or Ctrl K → "Theme"</li>
-          <li>More dependable: steadier hub connection, exact file names in Source Control, safer updates</li>
-          <li>Stop a run that is still waiting for approval</li>
-        </ul></div>
+        <button class="home-update" id="hTour">${ic('stars')} What's new in ${esc(S.appInfo?.version || '1.5')} ${ic('chev')}</button>
         <div class="side-card"><h3>${ic('keyboard')} Handy keys</h3><div class="kbd-grid">
           <span><kbd>Ctrl K</kbd> Search everything</span><span><kbd>Ctrl P</kbd> Go to file</span><span><kbd>Ctrl /</kbd> All shortcuts</span><span><kbd>Ctrl Alt F</kbd> Focus mode</span></div></div>
         <div class="side-card"><h3>${ic('download')} Version ${esc(S.appInfo?.version || '')}</h3><span class="dim small">${esc(updateLine())}</span></div>
       </aside></div>`;
   });
   const q = (id) => s.querySelector('#' + id);
-  q('hOpen').onclick = () => call('ws:pick').then((info) => info && opened(info)).catch(fail);
+  q('hOpen').onclick = () => pickFolder();
   q('hBack') && (q('hBack').onclick = () => transition(() => setScreen(false)));
   q('hLast') && (q('hLast').onclick = () => openRecent(recent[0]));
   q('hTour').onclick = () => showWhatsNew();
@@ -390,14 +407,42 @@ function showHome() {
     openRecent(recent[+b.dataset.i]);
   }; });
 }
-const openRecent = (dir) => call('ws:open', dir).then(opened).catch((e) => toast(`Couldn't open ${dir}: ${e.message}`, 'bad', 7000));
+// Switch projects with fresh renderer state so tabs, collaborative documents and
+// pending editor callbacks can never write to a different checkout.
+const pickFolder = () => call('ws:pick').then(dir => dir && openRecent(dir)).catch(fail);
+async function openRecent(dir) {
+  try {
+    const root = await call('ws:resolve', dir);
+    if (!S.cfg?.signedIn) { sessionStorage.setItem('openFolder', root); return; }
+    if (root === S.info?.root) return setScreen(false);
+    if (!S.info) return opened(await call('ws:open', root));
+    const dirty = S.tabs.find(t => t.dirty);
+    if (dirty) {
+      setScreen(false); activate(dirty.id);
+      return toast('Save or close your edited files before switching projects.', 'warn');
+    }
+    if (S.localRuns.some(r => ['pending', 'running', 'stopping', 'awaiting-merge'].includes(r.status))) {
+      return toast('Finish or stop local runs before leaving this project so they stay connected to their team.', 'warn');
+    }
+    if (outbox.length || chatSending || $('runBtn').disabled) return toast('Wait for pending messages or requests before switching projects.', 'warn');
+    if (hasDrafts() && !await confirmDialog('Switch project?', 'This clears unsent drafts and attachments in this window.', { ok: 'Switch and clear drafts' })) return;
+    if (S.tabs.some(t => t.dirty)) return toast('Save your edits first.', 'warn');
+    await call('ws:switch', root);
+  } catch (e) { fail(e); }
+}
 function updateLine() {
   const u = S.update || {};
   return { available: `Version ${u.latest?.version} is available.`, ready: `Version ${u.latest?.version} is ready: restart to use it.`, current: "You're up to date.", downloading: 'Downloading an update…', error: 'Update check failed.' }[u.status] || 'Updates install themselves automatically.';
 }
 
 async function opened(info) {
-  S.info = info; transition(() => setScreen(false));
+  S.info = info;
+  S.localRuns = (await call('run:list')).filter(r => r.root === info.root);
+  renderRuns();
+  S.cfg.recent = [info.root, ...(S.cfg.recent || []).filter(r => r !== info.root)].slice(0, 10);
+  overview.load();
+  activate('__overview');
+  transition(() => setScreen(false));
   const meta = recentMeta(); meta[info.root] = Date.now(); localStorage.setItem('recentMeta', JSON.stringify(meta));
   $('tbProject').hidden = false;
   $('tbProject').innerHTML = `${fileIcon('', true)}<span>${esc(info.name)}</span>${ic('chevDown', 'i caret')}`;
@@ -413,7 +458,7 @@ async function opened(info) {
   $('sbLeft').textContent = info.root.replace(/^\/home\/[^/]+/, '~');
   renderStatusBar();
 }
-api.on('ws:opened', opened);
+api.on('ws:request', openRecent);
 
 // ---------------------------------------------------------------- hub connection and messages
 api.on('hub:status', (s) => {
@@ -432,7 +477,7 @@ api.on('hub:status', (s) => {
 api.on('hub:msg', onHub);
 const announcedRecovered = new Set();
 api.on('runs:changed', (runs) => {
-  const fresh = runs.filter((r) => r.recovered && !announcedRecovered.has(r.id));
+  const fresh = runs.filter((r) => r.root === S.info?.root && r.recovered && !announcedRecovered.has(r.id));
   fresh.forEach((r) => announcedRecovered.add(r.id));
   const shippable = fresh.filter((r) => r.changed?.length && ['done', 'stopped', 'conflict'].includes(r.status));
   if (shippable.length) {
@@ -440,7 +485,7 @@ api.on('runs:changed', (runs) => {
     setPanel('team', true); selectTeamTab('runs');
   }
 });
-api.on('runs:changed', (runs) => { S.localRuns = runs; renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); teamMap.refreshDrawer(); renderStatusBar(); });
+api.on('runs:changed', (runs) => { S.localRuns = runs.filter(r => r.root === S.info?.root); renderRuns(); renderLiveNow(); renderRepoStrip(); refreshMap(); teamMap.refreshDrawer(); renderStatusBar(); });
 api.on('run:file', onRunFile);
 onOptional('repo.local', onRepoLocal);
 onOptional('repo:local', onRepoLocal);
@@ -1108,6 +1153,7 @@ async function renderTree() {
   const gitMap = new Map((S.gitStatus?.files || []).map((f) => [f.path, f.index === '?' ? 'U' : (f.work !== ' ' ? f.work : f.index)]));
   const walk = async (rel, depth) => {
     let items; try { items = await call('fs:list', rel); } catch { return; }
+    if (!rel) overview.setFiles(items);
     for (const it of items) {
       const open = it.dir && S.expanded.has(it.path);
       const g = !it.dir && gitMap.get(it.path);
@@ -1170,7 +1216,7 @@ $('newDir').onclick = async () => { const p = await ask('New folder path', paren
 $('refreshTree').onclick = renderTree;
 let treeTimer;
 api.on('fs:changed', (rel) => {
-  clearTimeout(treeTimer); treeTimer = setTimeout(() => { renderTree(); if (S.view === 'git') refreshGit(); }, 400);
+  clearTimeout(treeTimer); treeTimer = setTimeout(() => { renderTree(); if (S.view === 'git' || S.active === '__overview') refreshGit(); }, 400);
   const t = S.tabs.find((x) => x.kind === 'file' && x.path === rel);
   if (t && !t.yd && !t.dirty) call('fs:read', rel).then((txt) => { if (txt !== t.model.getValue()) { t.model.setValue(txt); t.saved = txt; } }).catch(() => {});
 });
@@ -1186,15 +1232,16 @@ function showView(view) {
 }
 document.querySelectorAll('#activity button[data-view]').forEach((b) => b.onclick = () => {
   // Clicking the open view again folds the sidebar away, like most editors.
-  if (S.view === b.dataset.view && !document.body.classList.contains('no-sidebar')) return setPanel('sidebar', false);
+  if (S.view === b.dataset.view && getComputedStyle($('sidebar')).visibility !== 'hidden') return setPanel('sidebar', false);
   showView(b.dataset.view);
 });
 // Sidebar and team panel can be hidden for more editor room; the choice is remembered.
 function setPanel(which, show) {
+  if (show) document.body.classList.toggle('prefer-files', which === 'sidebar');
   document.body.classList.toggle(`no-${which}`, !show);
   localStorage.setItem(`panel.${which}`, show ? '1' : '0');
 }
-const togglePanel = (which) => setPanel(which, document.body.classList.contains(`no-${which}`));
+const togglePanel = (which) => setPanel(which, getComputedStyle($(which)).visibility === 'hidden');
 if (localStorage.getItem('panel.sidebar') === '0') document.body.classList.add('no-sidebar');
 if (localStorage.getItem('panel.team') === '0') document.body.classList.add('no-team');
 $('actSidebar').onclick = () => togglePanel('sidebar');
@@ -1229,6 +1276,7 @@ async function refreshGit() {
   try {
     const st = await call('git:status');
     S.gitStatus = st;
+    overview.render();
     renderRepoStrip();
     if (!st.repo) { $('gitFiles').innerHTML = '<div class="pad dim">Not a git repository</div>'; $('tbBranch').textContent = ''; return; }
     $('tbBranch').textContent = `${st.branch}${st.ahead ? ` ↑${st.ahead}` : ''}${st.behind ? ` ↓${st.behind}` : ''}`;
@@ -1342,7 +1390,11 @@ function applyEditorPrefs() {
   reviewDiff?.updateOptions({ fontSize });
 }
 let reviewDiff = null;
-editor.onDidChangeCursorPosition(() => renderCursorStatus());
+const overview = createOverview({ S, editor, openFile, ask, toast, commands: {
+  find: quickOpen, new: () => $('newFile').click(),
+  explore: () => showView('files'), git: () => showView('git'), agent: () => compose(),
+} });
+editor.onDidChangeCursorPosition(() => { renderCursorStatus(); overview.markStatus(); });
 document.fonts?.ready.then(() => monaco.editor.remeasureFonts());
 const tabById = (id) => S.tabs.find((t) => t.id === id);
 
@@ -1359,7 +1411,12 @@ async function openFile(path, line, { follow = false } = {}) {
     coeditStart(t);
   }
   activate(t.id);
-  if (line) { editor.revealLineInCenter(line); editor.setPosition({ lineNumber: line, column: 1 }); if (!follow) editor.focus(); }
+  if (line) {
+    line = Math.min(t.model.getLineCount(), Math.max(1, line));
+    editor.revealLineInCenter(line); editor.setPosition({ lineNumber: line, column: 1 });
+    overview.rememberLine(t);
+    if (!follow) editor.focus();
+  }
 }
 async function openImage(path) {
   const id = 'i:' + path;
@@ -1397,11 +1454,13 @@ function openDiff({ title, path, original, modified, id, live, agent = '', user 
 }
 function activate(id) {
   const prev = tabById(S.active);
-  if (prev?.kind === 'file') prev.viewState = editor.saveViewState();
+  if (prev?.kind === 'file') { overview.rememberLine(prev); prev.viewState = editor.saveViewState(); }
   S.active = id;
   const t = tabById(id);
-  $('emptyEditor').hidden = true;
-  const showMap = !t; $('teamMap').hidden = !showMap; showMap ? teamMap.show() : teamMap.hide();
+  const dashboard = id === '__overview';
+  $('overview').hidden = !dashboard;
+  if (dashboard) { overview.render(); if (prev) refreshGit(); }
+  const showMap = !t && !dashboard; $('teamMap').hidden = !showMap; showMap ? teamMap.show() : teamMap.hide();
   $('editorHost').hidden = t?.kind !== 'file';
   $('diffHost').hidden = t?.kind !== 'diff';
   $('reviewHost').hidden = t?.kind !== 'review';
@@ -1410,12 +1469,14 @@ function activate(id) {
   if (t?.kind === 'diff') diffEditor.setModel({ original: t.original, modified: t.modified });
   if (t?.kind === 'review') renderReview(t);
   if (t?.kind === 'image') renderImage(t);
+  overview.visit(t);
   renderBanner(); renderTabs(); renderCrumbs(); renderCursorStatus(); sendPresence();
   $('tabs').querySelector('.tab.active')?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   for (const row of $('tree').children) row.classList.toggle('active', t?.path === row.dataset.path && t?.kind === 'file');
 }
 function renderTabs() {
-  $('tabs').innerHTML = `<div class="tab maptab ${!tabById(S.active) ? 'active' : ''}" data-id="__map" role="tab" title="Live map of your team (Ctrl+M)"><span class="mapdot"></span>Team Map</div>` + S.tabs.map((t) => {
+  $('tabs').innerHTML = `<button class="tab ${S.active === '__overview' ? 'active' : ''}" data-id="__overview" role="tab" title="Project overview (Ctrl+Alt+O)">${ic('overview')}Overview</button>
+    <button class="tab ${S.active === null ? 'active' : ''}" data-id="__map" role="tab" title="Live map of your team (Ctrl+M)">${ic('map')}Team Map</button>` + S.tabs.map((t) => {
     const prefix = t.kind === 'diff' || t.kind === 'review'
       ? (t.agent ? agentLogoHtml(t.agent, { label: agentDisplayName(t.agent, S.agents), user: t.user, userColor: t.user ? colorOf(t.user) : '', size: 14, ringBg: '#121215' }) : ic('diff'))
       : fileIcon(t.title);
@@ -1425,9 +1486,10 @@ function renderTabs() {
   }).join('');
 }
 $('tabs').oncontextmenu = (e) => {
-  const tab = e.target.closest('.tab'); if (!tab || tab.dataset.id === '__map') return; e.preventDefault();
+  const tab = e.target.closest('.tab'); if (!tab || !tabById(tab.dataset.id)) return; e.preventDefault();
   const t = tabById(tab.dataset.id);
   menu(e.clientX, e.clientY, [
+    { label: 'Save tab set…', icon: 'layers', run: overview.saveSet },
     { label: 'Close', icon: 'x', kbd: 'Ctrl W', run: () => closeTab(t.id) },
     { label: 'Close others', run: async () => { for (const o of [...S.tabs]) if (o.id !== t.id) await closeTab(o.id); } },
     { label: 'Close all', run: async () => { for (const o of [...S.tabs]) await closeTab(o.id); } },
@@ -1443,6 +1505,7 @@ function revealInTree(p) {
 // Breadcrumbs: the path of the open file, who else is in it, and team notes pinned to it.
 function renderCrumbs() {
   const t = tabById(S.active); const c = $('crumbs');
+  $('refBtn').hidden = t?.kind !== 'file';
   if (!t || !['file', 'image'].includes(t.kind)) { c.hidden = true; return; }
   c.hidden = false;
   const segs = t.path.split('/');
@@ -1450,6 +1513,13 @@ function renderCrumbs() {
   const notes = S.notes.filter((n) => Object.keys(n.files || {}).includes(t.path));
   c.innerHTML = segs.map((sg, i) => `<span class="c ${i === segs.length - 1 ? 'last' : ''}" data-seg="${esc(segs.slice(0, i + 1).join('/'))}">${esc(sg)}</span>`).join(`<span class="sep">${ic('chev')}</span>`)
     + `<span class="crumb-right">${notes.length ? `<span class="crumb-chip notes" data-notes="1" title="Team notes pinned to this file">${ic('note')} ${notes.length} note${notes.length > 1 ? 's' : ''}</span>` : ''}${here.map((u) => `<span class="crumb-chip" data-follow="${esc(u.name)}" title="${esc(u.name)} is here${u.line ? ' (line ' + u.line + ')' : ''}. Click to follow.">${avatarHtml(u.name, colorOf(u.name), 14)}${esc(u.name)}</span>`).join('')}</span>`;
+  if (t.kind === 'file') {
+    c.insertAdjacentHTML('beforeend', `<button class="icon" id="markLine">${ic('bookmark')}</button>
+      <button class="icon" id="askCode" title="Add file and line reference to agent prompt (Ctrl+Alt+I)">${ic('stars')}</button>`);
+    overview.markStatus();
+    $('markLine').onclick = overview.toggleMark;
+    $('askCode').onclick = addReference;
+  }
 }
 $('crumbs').onclick = (e) => {
   const f = e.target.closest('[data-follow]'); if (f) return setFollow(f.dataset.follow);
@@ -1461,19 +1531,22 @@ $('tabs').onauxclick = (e) => { const tab = e.target.closest('.tab'); if (tab &&
 async function closeTab(id) {
   const t = tabById(id); if (!t) return;
   if (t.kind === 'file' && t.dirty && !S.cfg?.autosave && !(await confirmDialog(`Close ${t.title} without saving?`, 'Your unsaved changes to this file will be lost.', { ok: 'Close without saving', danger: true }))) return;
-  if (t.kind === 'file') { if (t.dirty && S.cfg?.autosave) await save(t); coeditStop(t); t.model.dispose(); }
+  if (t.kind === 'file' && t.dirty && S.cfg?.autosave) { await save(t); if (t.dirty) return; }
+  if (!S.tabs.includes(t)) return;
+  overview.rememberClosed(t);
+  if (t.kind === 'file') { coeditStop(t); t.model.dispose(); }
   if (t.kind === 'diff') { if (S.active === id) diffEditor.setModel(null); t.original.dispose(); t.modified.dispose(); }
   if (t.kind === 'review') { if (S.active === id) { reviewDiff?.setModel(null); } for (const m of t.models || []) m.dispose(); t.models = []; }
   const i = S.tabs.indexOf(t); S.tabs.splice(i, 1);
-  if (S.active === id) { S.active = null; const n = S.tabs[i] || S.tabs[i - 1]; n ? activate(n.id) : activate(null); }
-  renderTabs();
+  if (S.active === id) { S.active = null; const n = S.tabs[i] || S.tabs[i - 1]; n ? activate(n.id) : activate('__overview'); }
+  renderTabs(); overview.render();
 }
 async function save(t) {
   if (t.kind !== 'file') return;
   const v = t.model.getValue();
   try {
     await call('fs:write', { path: t.path, content: v });
-    t.saved = v; t.dirty = false; renderTabs();
+    t.saved = v; t.dirty = !t.model.isDisposed() && t.model.getValue() !== v; renderTabs();
     if (S.repoLocal?.blocked === 'open-edits') { renderRepoStrip(); refreshRepoStatus(); }
   } catch (e) { fail(e); }
 }
@@ -1638,9 +1711,6 @@ function refreshMap() {
     teamMap.update({ me: S.me?.name, people: S.users.map((u) => ({ name: u.name, machine: u.machine, file: u.file, online: true })), runs, messages: S.messages });
   });
 }
-// The map is the home view: show it whenever no file is open.
-$('emptyEditor').hidden = true; $('teamMap').hidden = false; teamMap.show(); renderTabs();
-
 function onAgentMessage(m) {
   const msg = { ...m, at: parseTime(m.at) ?? Date.now() };
   if (S.messages.some((x) => x.id === msg.id)) return;
@@ -1665,11 +1735,16 @@ window.addEventListener('keydown', (e) => {
     if (S.following) { setFollow(null); return; }
     if (document.body.classList.contains('focus') && !document.activeElement?.closest('.monaco-editor')) { setFocusMode(false); return; }
   }
-  if (mod && !e.shiftKey && k === 's') { e.preventDefault(); const t = tabById(S.active); if (t) save(t).then(() => toast('Saved', 'ok', 1200, { remember: false })); }
+  if (mod && S.info && $('screen').hidden && $('modal').hidden) {
+    const actions = { o: () => activate('__overview'), l: overview.toggleMark, i: addReference };
+    const fn = e.altKey && !e.shiftKey ? actions[k] : e.shiftKey && !e.altKey && k === 't' ? overview.reopen : null;
+    if (fn) { e.preventDefault(); fn(); return; }
+  }
+  if (mod && !e.shiftKey && k === 's') { e.preventDefault(); const t = tabById(S.active); if (t?.kind === 'file') save(t).then(() => !t.dirty && toast('Saved', 'ok', 1200, { remember: false })); }
   else if (mod && !e.shiftKey && !e.altKey && k === 'p') { e.preventDefault(); commandPalette(''); }
   else if (mod && !e.shiftKey && !e.altKey && k === 'k') { e.preventDefault(); commandPalette(''); }
   else if (mod && e.shiftKey && k === 'p') { e.preventDefault(); commandPalette('>'); }
-  else if (mod && !e.shiftKey && k === 'm') { e.preventDefault(); if (tabById(S.active)) { S.lastTab = S.active; activate(null); } else if (tabById(S.lastTab)) activate(S.lastTab); }
+  else if (mod && !e.shiftKey && k === 'm') { e.preventDefault(); if (S.active !== null) { S.lastTab = S.active; activate(null); } else activate(tabById(S.lastTab)?.id || '__overview'); }
   else if (mod && !e.shiftKey && (k === '`' || k === 'j')) { e.preventDefault(); toggleTerminal(); }
   else if (mod && k === ',') { e.preventDefault(); openSettings(); }
   else if (mod && (k === '/' || k === '?')) { e.preventDefault(); showShortcuts(); }
@@ -1688,16 +1763,19 @@ window.addEventListener('keydown', (e) => {
   else if (e.key === 'F2' && S.view === 'files' && tabById(S.active)?.path) { e.preventDefault(); const p = tabById(S.active).path; ask('New path', p).then((to) => to && to !== p && call('fs:rename', { from: p, to }).then(renderTree).catch(fail)); }
 });
 function cycleTab(d) {
-  const ids = [null, ...S.tabs.map((t) => t.id)];
-  const i = ids.indexOf(tabById(S.active) ? S.active : null);
+  const ids = ['__overview', null, ...S.tabs.map((t) => t.id)];
+  const i = ids.indexOf(S.active);
   activate(ids[(i + d + ids.length) % ids.length]);
 }
 function toggleTerminal(show) {
   const b = $('bottom'); const min = show === undefined ? !b.classList.contains('min') : !show;
   b.classList.toggle('min', min); localStorage.setItem('termMin', min ? '1' : '0');
+  $('termToggle').title = (min ? 'Show' : 'Hide') + ' terminal (Ctrl+J)';
   if (!min) $('termCmd').focus();
 }
-if (localStorage.getItem('termMin') === '1') $('bottom').classList.add('min');
+if (localStorage.getItem('termMin') !== '0') $('bottom').classList.add('min');
+$('termLabel').innerHTML = ic('terminal') + ' Terminal <kbd>Ctrl J</kbd>';
+$('termLabel').onclick = () => toggleTerminal();
 async function setUiScale(z) {
   z = Math.round(Math.min(1.5, Math.max(0.8, z)) * 100) / 100;
   await call('app:zoom', z); S.cfg = await call('config:set', { uiScale: z });
@@ -1906,6 +1984,7 @@ $('sessionPolicy').onclick = () => {
 };
 function openSession(sid) {
   if (!sid) return;
+  switchDraft(sid);
   S.sid = sid; localStorage.setItem('sid', sid); renderSessions();
   call('hub:send', { type: 'session.history', sid }).catch(() => {});
   renderFeed();
@@ -2068,19 +2147,80 @@ document.addEventListener('click', (e) => {
 
 // ---- composer
 const composerAttach = createAttachTray({ tray: $('attachTray'), button: $('attachBtn'), dropTarget: $('composer'), input: $('prompt'), onError: (m) => toast(m, 'bad', 6000) });
+// Unsent work stays in memory, keyed by session. Never persist pasted images or prompts.
+const drafts = new Map();
+let draftSid;
+function switchDraft(sid) {
+  if (draftSid === sid) return;
+  if (draftSid) {
+    const attachments = composerAttach.take();
+    const prompt = $('prompt').value, chat = $('chatIn').value;
+    if (attachments.length || prompt || chat) drafts.set(draftSid, { prompt, chat, attachments });
+    const next = drafts.get(sid);
+    $('prompt').value = next?.prompt || '';
+    $('chatIn').value = next?.chat || '';
+    composerAttach.restore(next?.attachments || []);
+    drafts.delete(sid);
+  }
+  draftSid = sid;
+}
+const hasDrafts = () => $('prompt').value || $('chatIn').value || composerAttach.count ||
+  [...drafts.values()].some(d => d.prompt || d.chat || d.attachments.length);
+
+function compose(text = '') {
+  if (document.body.classList.contains('focus')) setFocusMode(false);
+  setPanel('team', true); selectTeamTab('session');
+  const input = $('prompt');
+  if (text) input.value += (input.value ? '\n' : '') + text;
+  input.focus(); input.setSelectionRange(input.value.length, input.value.length);
+  input.scrollTop = input.scrollHeight;
+}
+function addReference() {
+  const t = tabById(S.active);
+  if (t?.kind !== 'file') return toast('Open a text file first.');
+  const sel = editor.getSelection();
+  const start = sel.startLineNumber, end = Math.max(start, sel.endLineNumber - (sel.endColumn === 1 ? 1 : 0));
+  compose(`${t.path}:${start}${end > start ? '-' + end : ''} `);
+}
+const recipes = [
+  ['map', 'Map the codebase', 'Explain the project structure, main entry points and how data moves through the app. Cite file paths. Do not edit files.'],
+  ['diff', 'Review the latest commit', 'Review the latest commit for regressions and missing tests. Rank findings by impact and cite files and lines. Do not edit files.'],
+  ['shield', 'Find test gaps', 'Find three important behaviors that lack test coverage. Suggest a minimal test for each and where it belongs. Do not edit files.'],
+  ['layers', 'Plan a change', 'Outline an implementation plan, affected files, risks and verification steps. Wait for feedback before editing. The change is: '],
+];
+$('recipeBtn').innerHTML = ic('stars');
+$('refBtn').innerHTML = ic('code');
+$('refBtn').onclick = addReference;
+$('recipeBtn').onclick = e => {
+  const r = e.currentTarget.getBoundingClientRect();
+  menu(r.left, r.top - 182, [{ header: 'Insert a prompt' }, ...recipes.map(([icon, label, text]) => ({ icon, label, run: () => compose(text) }))]);
+};
+$('starters').innerHTML = `<div class="starter-title">${ic('stars')} Prompt starters</div>
+  ${recipes.slice(0, 3).map(([icon, label, text], i) => `<button data-recipe="${i}" title="${esc(text)}">${ic(icon)}${label}${ic('chev')}</button>`).join('')}`;
+$('starters').onclick = e => {
+  const b = e.target.closest('[data-recipe]');
+  if (b) compose(recipes[+b.dataset.recipe][2]);
+};
 async function runAgent() {
-  const prompt = $('prompt').value.trim(); if (!prompt) return;
+  const prompt = $('prompt').value.trim(); if (!prompt || $('runBtn').disabled) return;
+  const sid = S.sid;
+  if (!sid) return toast('Choose a session first.', 'warn');
   if (S.conn !== 'connected') return toast('Not connected to the hub', 'bad');
   const agentId = $('agentSel').value;
   if (!agentId) return toast('No agent selected', 'warn');
   $('runBtn').disabled = true;
   const n = composerAttach.count;
   if (n) $('runHint').textContent = `Preparing ${n} attachment${n > 1 ? 's' : ''}…`;
-  try { await call('run:start', { sid: S.sid, agentId, prompt, attachments: composerAttach.items }); $('prompt').value = ''; composerAttach.clear(); }
-  catch (e) { fail(e); } finally { $('runBtn').disabled = false; if (n) $('runHint').textContent = ''; }
+  const submitted = $('prompt').value;
+  try {
+    await call('run:start', { sid, agentId, prompt, attachments: composerAttach.items });
+    if (sid === S.sid && $('prompt').value === submitted) { $('prompt').value = ''; composerAttach.clear(); }
+    else if (drafts.get(sid)?.prompt === submitted) Object.assign(drafts.get(sid), { prompt: '', attachments: [] });
+  } catch (e) { fail(e); }
+  finally { $('runBtn').disabled = false; renderSessions(); }
 }
 $('runBtn').onclick = runAgent;
-$('prompt').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) runAgent(); };
+$('prompt').onkeydown = (e) => { if (e.key === 'Enter' && e.ctrlKey) { e.preventDefault(); runAgent(); } };
 // Team chat waits for the hub to confirm, so a message is never silently lost: on failure the
 // text stays in the box and the reason is shown.
 // While offline, messages wait in an outbox and go out by themselves on reconnect.
@@ -2102,8 +2242,10 @@ const sendChat = async () => {
   if (!S.sid) return toast('No session yet: wait until the app is connected to the hub', 'bad');
   chatSending = true; $('chatBtn').disabled = true;
   try {
-    await call('hub:request', { type: 'chat', sid: S.sid, text: t });
-    box.value = '';
+    const sid = S.sid;
+    await call('hub:request', { type: 'chat', sid, text: t });
+    if (S.sid === sid && box.value.trim() === t) box.value = '';
+    else if (drafts.get(sid)?.chat.trim() === t) drafts.get(sid).chat = '';
   } catch (e) {
     toast(`Message not sent: ${e.message || e}`, 'bad', 8000);
   } finally { chatSending = false; $('chatBtn').disabled = false; box.focus(); }
@@ -2321,6 +2463,12 @@ function renderRuns() {
     if (isMine && ['done', 'stopped', 'failed', 'conflict'].includes(r.status)) acts.push(`<button class="danger ghost push-right" data-run="discard" data-id="${r.id}" title="Delete the branch and worktree">${ic('trash')}</button>`);
     const diffstat = local?.diffstat || r.diffstat || '';
     const prompt = String(r.prompt || '').trim();
+    // Say why a finished run has no Ship or approval button instead of leaving the card silent.
+    const finished = ['done', 'stopped'].includes(r.status);
+    const noChanges = finished && (isMine ? !local.changed?.length : (diffstat === 'no changes' || (!diffstat && !touched.length)));
+    const hint = noChanges ? 'No file changes, so there is nothing to review or ship. Chat with the agent to ask it to make the change.'
+      : finished && r.user !== S.me?.name ? `Only ${r.user} can ship this run: its branch is on their machine.`
+      : finished && r.user === S.me?.name && !local ? 'This run finished on another machine. Ship it from there.' : '';
     return `<div class="card run-card ${r.status === 'failed' ? 'bad' : r.status === 'conflict' ? 'conflict' : r.status === 'merged' ? 'shipped' : ''}">
       <div class="rc-top">${agentLogoHtml(r.agent, { label, user: r.user, userColor: colorOf(r.user), size: 20, ringBg: '#17171b' })}<span class="rc-who"><b>${esc(r.user)}</b>${esc(label)}</span>${statusBadge(r.status)}${local?.recovered ? '<span class="badge recovered" title="Brought back after the app restarted">recovered</span>' : ''}${turns > 1 ? `<span class="turns-pill">${turns} turns</span>` : ''}${r.parent ? renderHelperChip(r, '#17171b') : ''}<span class="rc-when" ${r.status === 'running' && r.started ? `data-elapsed="${parseTime(r.started) ?? ''}"` : ''} title="${r.started ? esc(new Date(parseTime(r.started) ?? r.started).toLocaleString()) : ''}">${r.status === 'running' && r.started ? esc(formatElapsed(parseTime(r.started))) : esc(ago(r.started))}</span></div>
       <div class="rc-prompt" title="${esc(prompt)}">${esc(prompt.slice(0, 400))}</div>
@@ -2328,6 +2476,7 @@ function renderRuns() {
       ${conflicts.length ? `<div class="conflict-files">Conflicted files: ${conflicts.map(esc).join(', ')}</div>` : ''}
       ${r.summary && !['merged', 'reverted'].includes(r.status) ? `<div class="rc-summary">${esc(r.summary.slice(0, 600))}</div>` : ''}
       ${['merged', 'reverted'].includes(r.status) ? shipTrackHtml(r) : ''}
+      ${hint ? `<div class="rc-hint">${esc(hint)}</div>` : ''}
       <div class="acts">${acts.join('')}</div></div>`;
   };
   const now = all.filter(isActive), rest = all.filter((r) => !isActive(r));
@@ -2349,6 +2498,11 @@ function shipSha(r) {
 const deployFor = (sha) => (sha ? S.deploys.find((d) => d.sha && (d.sha.startsWith(sha) || sha.startsWith(d.sha))) || null : null);
 function shipTrackHtml(r) {
   const sha = shipSha(r), d = deployFor(sha);
+  // No deploy has ever been reported for this project: it has no pipeline, so don't show checks as running.
+  if (!d && !S.deploys.length && r.status !== 'reverted') {
+    return `<div class="ship-track" title="${sha ? `Commit ${esc(shortSha(sha))} on dev` : ''}"><span class="st-step done"><span class="k">${ic('check')}</span>Pushed to dev</span></div>
+    <div class="ship-live" style="color:var(--dim)">This project has no deploy pipeline, so nothing goes to production automatically.</div>`;
+  }
   const steps = [['Pushed', 'done']];
   const labels = { checks: 'Checks', deploy: 'Deploy', promote: 'Live' };
   const idx = d ? DEPLOY_STAGES.indexOf(d.stage) : -1;
@@ -2582,7 +2736,7 @@ async function openSettings(section = 'general') {
             <span class="theme-name">${esc(t.name)}</span><span class="theme-blurb">${esc(t.blurb)}</span></button>`).join('')}</div>
           ${toggleRow('stAnimBg', 'Animated background', 'Let the background of themes like Abyss, Nebula and Aurora move. It pauses while Podspace is in the background.', S.cfg.animatedBg !== false)}
           <h4>Window</h4>
-          <div class="st-row"><div><b>Surfaces</b><span class="dim">Glass lets the slide show faintly through each panel. Solid is plainer and lightest on the graphics card.</span></div>
+          <div class="st-row"><div><b>Surfaces</b><span class="dim">Glass lets animated backgrounds show through panels. Solid is plainer and lightest on the graphics card.</span></div>
             <div class="seg" style="flex:none"><button data-surface="glass" class="${S.cfg.surface !== 'solid' ? 'on' : ''}">Glass</button><button data-surface="solid" class="${S.cfg.surface === 'solid' ? 'on' : ''}">Solid</button></div></div>
           ${toggleRow('stSee', 'See-through window', `Lets your desktop's own blur show behind the app (Hyprland, KDE, GNOME with blur). Takes effect after a restart.${S.appInfo?.seeThrough ? ' On now.' : ''}`, !!S.cfg.seeThrough)}
           <div class="st-row"><div><b>Interface size</b><span class="dim">Also Ctrl + and Ctrl −. Ctrl 0 resets.</span></div><div class="range"><input type="range" id="stScale" min="0.8" max="1.5" step="0.05" value="${Number(S.cfg.uiScale) || 1}"><span id="stScaleV">${Math.round((Number(S.cfg.uiScale) || 1) * 100)}%</span></div></div>
@@ -2712,14 +2866,22 @@ const recentCmds = () => { try { return JSON.parse(localStorage.getItem('recentC
 function paletteCommands() {
   const C = (label, icon, kbd, run, sub = '') => ({ group: 'Commands', label, icon, kbd, run, sub });
   return [
+    ...(S.info ? [
+      C('Project overview', 'overview', 'Ctrl Alt O', () => activate('__overview')),
+      C('Focus sprint', 'clock', '', overview.sprint.show),
+      C('Reopen closed file', 'undo', 'Ctrl ⇧ T', overview.reopen),
+      C('Save tab set…', 'layers', '', overview.saveSet),
+      C('Toggle line bookmark', 'bookmark', 'Ctrl Alt L', overview.toggleMark),
+      C('Reference code in agent prompt', 'code', 'Ctrl Alt I', addReference),
+    ] : []),
     C('Settings', 'gear', 'Ctrl ,', () => openSettings()),
-    C('Appearance: theme, accent, size', 'palette', '', () => openSettings('appearance')),
+    C('Appearance: theme and size', 'palette', '', () => openSettings('appearance')),
     C('Toggle light / dark theme', 'sun', '', () => $('sbTheme').click()),
     ...THEMES.map((t) => C(`Theme: ${t.name}`, 'palette', '', () => call('config:set', { theme: t.id }).then((c) => { S.cfg = c; applyAppearance(c); }), t.blurb)),
     C('Check for updates', 'download', '', () => openSettings('updates').then(() => call('update:check').catch(() => {}))),
     C('Team map', 'map', 'Ctrl M', () => activate(null)),
     C('Home: switch project', 'folderOpen', '', () => showHome()),
-    C('Open folder…', 'folder', '', () => call('ws:pick').then((info) => info && opened(info)).catch(fail)),
+    C('Open folder…', 'folder', '', () => pickFolder()),
     C('Toggle terminal', 'terminal', 'Ctrl J', () => toggleTerminal()),
     C('Toggle sidebar', 'sidebar', 'Ctrl B', () => togglePanel('sidebar')),
     C('Toggle team panel', 'panel', 'Ctrl Alt B', () => togglePanel('team')),
@@ -2770,6 +2932,7 @@ async function commandPalette(prefix = '') {
         add(cmds, p ? 40 : q ? 8 : 6);
       }
       if (!p && S.info) {
+        add(overview.palette(), 8);
         const fl = files.map((f) => ({ group: 'Files', label: f, icon: null, fileIcon: f.split('/').pop(), run: () => openFile(f) }));
         // Rank by file name first, then path.
         const scored = fl.map((it) => ({ it, m: fuzzy(it.label.split('/').pop(), q) || fuzzy(it.label, q) })).filter((x) => x.m).sort((a, b) => b.m.score - a.m.score).slice(0, q ? 30 : 8);
@@ -2856,21 +3019,14 @@ document.addEventListener('pointerdown', (e) => { if (notifPanel && !notifPanel.
 // ---------------------------------------------------------------- what's new, shortcuts, tour
 function showWhatsNew() {
   const items = [
-    ['palette', 'Nine living themes', 'Abyss, Petri, Nebula, Halftone, Aurora, Horizon, Phosphor, Ember and Frost: each with its own colours, editor colours and a moving background behind frosted panels. Settings → Appearance, or Ctrl K and type "theme".'],
-    ['sparkle', 'Steadier underneath', 'The hub connection recovers on its own after a hub restart, Source Control handles any file name, and updates never undo themselves.'],
-    ['paperclip', 'Attach files for agents', 'Give an agent documents, PDFs, images, audio or video with the paperclip, by dropping them on the prompt box, or by pasting. It gets readable text and video frames too.'],
-    ['diff', 'Review before you ship', "Every file an agent changed, side by side, with Ship one click away. Use ↑ and ↓ to move between files."],
-    ['rocket', 'Follow it to production', 'Each shipped run shows its checks, deploy and live link. Revert puts the old version back.'],
-    ['eye', 'Follow a teammate', 'Click someone in the title bar to jump wherever they go in the code.'],
-    ['search', 'One search box', 'Ctrl K finds files, commands, agent runs, people and sessions.'],
-    ['sun', 'Calm when you want it', 'Podspace and Paper stay plain, backgrounds pause when the app is in the background, and Reduce motion stills them.'],
-    ['layers', 'Your layout', 'Drag panel edges to resize them, try the layouts, or go full focus with Ctrl Alt F.'],
-    ['bell', 'Notifications', 'Approvals, deploys and messages for you, all under the bell.'],
-    ['undo', 'Safer updates', 'Pick stable or beta updates, and go back to the previous version in one click.'],
-    ['wifiOff', 'Works through hiccups', 'Chat messages queue while you are offline, and the window restores itself after a crash.'],
-    ['image', 'Image preview', 'PNG, JPG, SVG and other images open as pictures.'],
+    ['overview', 'Project overview', 'Open recent files, check the branch or start an agent. Ctrl Alt O brings you back here.'],
+    ['clock', 'Focus sprints', 'Pick a goal and a timer. When you finish, turn the files you visited into a tab set.'],
+    ['layers', 'Tab sets', 'Save open files with their line numbers. Pick a set from Overview or search by name with Ctrl K.'],
+    ['bookmark', 'Line bookmarks', 'Press Ctrl Alt L to mark a line in the explorer. Ctrl Shift T reopens a closed file.'],
+    ['stars', 'Prompt starters', 'Start with an editable prompt or use Ctrl Alt I to reference selected lines. Drafts stay with each session until you leave the project.'],
+    ['palette', 'Orbit', 'A new midnight workspace and editor. Prefer the previous palette? Choose Monochrome in Appearance.'],
   ];
-  modal(`<div class="wn-hero">${pixelMark('pixmark')}<div><h2>Podspace ${esc(S.appInfo?.version || '1.4')}</h2><p>Make it yours: nine new themes with living backgrounds, and a steadier app underneath.</p></div></div>
+  modal(`<div class="wn-hero scenery"><div><h2>Podspace ${esc(S.appInfo?.version || '1.5')}</h2><p>Welcome to Orbit</p></div></div>
     <div class="wn-list">${items.map(([i, t, d]) => `<div class="wn-item"><span class="fic">${ic(i)}</span><div><b>${esc(t)}</b><span>${esc(d)}</span></div></div>`).join('')}</div>
     <div class="wn-foot"><button id="wnTour">Take the tour</button><button class="primary" id="wnOk">Let's go</button></div>`, (box, close) => {
     box.querySelector('#wnOk').onclick = close;
@@ -2880,8 +3036,8 @@ function showWhatsNew() {
 function showShortcuts() {
   const groups = {
     General: [['Search everything', 'Ctrl K'], ['Commands', 'Ctrl ⇧ P'], ['Go to file', 'Ctrl P'], ['Settings', 'Ctrl ,'], ['Shortcuts', 'Ctrl /'], ['Full screen', 'F11'], ['Bigger / smaller', 'Ctrl + / −']],
-    Editor: [['Save', 'Ctrl S'], ['Close tab', 'Ctrl W'], ['Next tab', 'Ctrl Tab'], ['Go to line', 'Ctrl G'], ['Rename file', 'F2'], ['Zoom editor', 'Ctrl wheel']],
-    Layout: [['Sidebar', 'Ctrl B'], ['Team panel', 'Ctrl Alt B'], ['Terminal', 'Ctrl J'], ['Focus mode', 'Ctrl Alt F'], ['Team map', 'Ctrl M'], ['Explorer / Search / Git', 'Ctrl ⇧ E F G']],
+    Editor: [['Bookmark line', 'Ctrl Alt L'], ['Reopen file', 'Ctrl ⇧ T'], ['Ask about code', 'Ctrl Alt I'], ['Save', 'Ctrl S'], ['Close tab', 'Ctrl W'], ['Next tab', 'Ctrl Tab'], ['Go to line', 'Ctrl G'], ['Rename file', 'F2'], ['Zoom editor', 'Ctrl wheel']],
+    Layout: [['Overview', 'Ctrl Alt O'], ['Sidebar', 'Ctrl B'], ['Team panel', 'Ctrl Alt B'], ['Terminal', 'Ctrl J'], ['Focus mode', 'Ctrl Alt F'], ['Team map', 'Ctrl M'], ['Explorer / Search / Git', 'Ctrl ⇧ E F G']],
     Team: [['Session, Deploys, Agents, Approvals, Memory', 'Alt 1–5'], ['Run the agent', 'Ctrl ↵'], ['Stop following', 'Esc'], ['Next file in review', '↓ or J']],
   };
   modal(`<h3>Keyboard shortcuts</h3><div class="keys">${Object.entries(groups).map(([g, ks]) => `<h4>${g}</h4>${ks.map(([l, k]) => `<div><span>${esc(l)}</span><kbd>${esc(k)}</kbd></div>`).join('')}`).join('')}</div>`);
@@ -2896,7 +3052,7 @@ function startTour() {
     { el: '#composer', title: 'Hand work to an agent', text: 'Describe a task and press Ctrl+Enter. The agent works in its own branch, so your checkout stays untouched.', before: () => selectTeamTab('session') },
     { el: '#teamTabs [data-tab=runs]', title: 'Review, then ship', text: "When it's done, Review shows every change side by side. Ship to production is one click, and the card follows the deploy until it's live." },
     { el: '#tbUsers', title: 'Work together', text: 'Everyone online is up here. Click a teammate to follow them around the code.' },
-    { el: '#splitTeam', title: 'Make it yours', text: 'Drag any panel edge to resize it. Themes, accents and sizes are in Settings, under Appearance.' },
+    { el: '#splitTeam', title: 'Make it yours', text: 'Drag any panel edge to resize it. Themes and interface size are in Settings under Appearance.' },
   ]);
 }
 
@@ -2913,7 +3069,7 @@ $('tbProject').onclick = (e) => {
     { header: S.info?.root || '' },
     ...(S.cfg?.recent || []).filter((p) => p !== S.info?.root).slice(0, 6).map((p) => ({ label: p.split('/').pop(), icon: 'folder', run: () => openRecent(p) })),
     '-',
-    { label: 'Open folder…', icon: 'folderOpen', run: () => call('ws:pick').then((info) => info && opened(info)).catch(fail) },
+    { label: 'Open folder…', icon: 'folderOpen', run: () => pickFolder() },
     { label: 'Home', icon: 'layers', run: () => showHome() },
   ]);
 };
@@ -2966,7 +3122,7 @@ function renderCursorStatus() {
 }
 
 // Resizable panels.
-splitter($('splitSide'), { cssVar: '--side-w', min: 180, max: () => Math.min(520, innerWidth * 0.35), initial: () => 260, storeKey: 'size.side' });
+splitter($('splitSide'), { cssVar: '--side-w', min: 180, max: () => Math.min(520, innerWidth * 0.35), initial: () => Math.round(Math.max(180, Math.min(250, innerWidth * .165))), storeKey: 'size.side' });
 splitter($('splitTeam'), { cssVar: '--team-w', min: 300, max: () => Math.min(720, innerWidth * 0.5), initial: () => Math.round(Math.min(450, Math.max(340, innerWidth * 0.27))), invert: true, storeKey: 'size.team' });
 splitter($('termSplit'), { cssVar: '--term-h', min: 90, max: () => innerHeight * 0.7, initial: () => 210, invert: true, axis: 'y', storeKey: 'size.term' });
 
@@ -2980,7 +3136,7 @@ addEventListener('drop', (e) => {
   if (handledDrops.has(e)) return; // attached to a prompt
   const f = e.dataTransfer?.files?.[0]; if (!f) return;
   const p = api.pathForFile?.(f);
-  if (p) call('ws:open', p).then(opened).catch((err) => toast(/not a directory|ENOTDIR/i.test(err.message) ? 'Drop a folder, not a file' : err.message, 'bad'));
+  if (p) openRecent(p);
 });
 
 // Errors: never silent. Log them for debugging and tell the person if something they did failed.

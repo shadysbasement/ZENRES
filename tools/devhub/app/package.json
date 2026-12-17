@@ -1,7 +1,7 @@
 {
   "name": "teamide",
   "productName": "Podspace",
-  "version": "1.4.0",
+  "version": "1.5.2",
   "private": true,
   "type": "commonjs",
   "description": "Podspace: a multiplayer IDE for the team and its AI agents",

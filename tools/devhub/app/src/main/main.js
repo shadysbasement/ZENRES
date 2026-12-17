@@ -28,7 +28,7 @@ const { Engine } = require('./engine');
 const { listAgents } = require('./agents');
 const { Updater } = require('./updater');
 // Keep in step with src/renderer/themes.js.
-const THEME_IDS = ['dark', 'light', 'system', 'abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost'];
+const THEME_IDS = ['dark', 'mono', 'light', 'system', 'abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost'];
 
 // Separate profiles let two teammates run side by side on one machine (used by the e2e test).
 if (process.env.TEAMIDE_USERDATA) app.setPath('userData', process.env.TEAMIDE_USERDATA);
@@ -43,7 +43,7 @@ const START_CFG = config.load();
 const SEE_THROUGH = !!START_CFG.seeThrough && !process.env.TEAMIDE_USERDATA;
 if (SEE_THROUGH) app.commandLine.appendSwitch('enable-transparent-visuals');
 
-let win = null, ws = null, term = null;
+let win = null, ws = null, term = null, initialFolder = null;
 const hub = new HubClient();
 const pendingPulls = new Map();
 function askRendererCanPull({ files }) {
@@ -185,8 +185,20 @@ const handlers = {
 
   'ws:pick': async () => {
     const r = await dialog.showOpenDialog(win, { properties: ['openDirectory'] });
-    return r.canceled ? null : openFolder(r.filePaths[0]);
+    return r.canceled ? null : r.filePaths[0];
   },
+  'ws:resolve': (dir) => {
+    if (!fs.statSync(dir).isDirectory()) throw new Error('Choose a project folder');
+    return fs.realpathSync(dir);
+  },
+  // Navigation from web content is blocked. Reload only the existing app document.
+  'ws:switch': (dir) => {
+    if (!fs.statSync(dir).isDirectory()) throw new Error('Choose a project folder');
+    initialFolder = fs.realpathSync(dir);
+    setImmediate(() => win?.webContents.reload());
+    return true;
+  },
+  'ws:initial': () => { const dir = initialFolder; initialFolder = null; return dir; },
   'ws:open': (dir) => openFolder(dir),
   'ws:reconnect': async () => { const c = config.load(); if (ws && c.token) hub.connect({ hubUrl: c.hubUrl, token: c.token, project: await ws.project() }); },
 
@@ -292,7 +304,7 @@ app.on('second-instance', (_e, argv) => {
   if (win.isMinimized()) win.restore();
   win.show(); win.focus();
   const arg = argv.slice(1).find((a) => !a.startsWith('-') && fs.existsSync(a) && fs.statSync(a).isDirectory());
-  if (arg) openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {});
+  if (arg) toUI('ws:request', path.resolve(arg));
 });
 
 // Older installs wrote an application-menu entry named "ZENRES Development Hub" with the old icon, and
@@ -323,7 +335,7 @@ app.whenReady().then(() => {
   setTimeout(refreshMenuEntry, 3000);
   // CLI: teamide /path/to/repo
   const arg = process.argv.slice(app.isPackaged ? 1 : 2).find((a) => !a.startsWith('-') && fs.existsSync(a) && fs.statSync(a).isDirectory());
-  if (arg) win.webContents.once('did-finish-load', () => openFolder(path.resolve(arg)).then((info) => toUI('ws:opened', info)).catch(() => {}));
+  if (arg) initialFolder = path.resolve(arg);
 });
 app.on('before-quit', () => engine.stopAll());
 app.on('window-all-closed', () => app.quit());

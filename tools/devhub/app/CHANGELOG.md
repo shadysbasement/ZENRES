@@ -1,5 +1,21 @@
 # Changelog
 
+## 1.5.2
+
+- A run shipped to a project without a deploy pipeline now shows "Pushed to dev" instead of waiting on checks forever.
+- A finished run with no file changes says there is nothing to ship, instead of showing no buttons. A teammate's run says only they can ship it from their machine.
+
+## 1.5.0
+
+Orbit brings a new midnight palette, a pixel-art observatory and a faster startup to Podspace. The previous dark palette is available as Monochrome in Settings → Appearance.
+
+- Press Ctrl+Alt+O for the project overview. Jump back to recent files, check the branch, or save the open files as a named tab set. Ctrl+M still opens the team map.
+- Start a Focus sprint from the title bar. Give it a goal and a duration, then save the files you visited as a reusable tab set.
+- Bookmark a line with Ctrl+Alt+L and reopen a closed file with Ctrl+Shift+T. Ctrl+K searches saved tab sets and bookmarks too.
+- Select code and press Ctrl+Alt+I to insert a file and line reference into the agent prompt. Prompt starters are editable and wait for you to run them.
+- Session chat drafts, agent prompts and pending attachments stay with their session in the open window. Switching projects starts a fresh editor and warns about unsent drafts.
+- The terminal starts collapsed unless you already set a preference. Press Ctrl+J to open it.
+
 ## 1.4.0
 
 Make it yours: nine new themes with living backgrounds, and a steadier app underneath.

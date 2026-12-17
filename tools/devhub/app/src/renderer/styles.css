@@ -276,9 +276,11 @@ body.screen-on .tb-right > :not(.winctl) { display: none; }
 .repo-pull-btn:disabled { opacity: .45; color: var(--dim); border-color: var(--stroke); background: var(--surface-3); }
 
 /* ================================================================ main layout: floating panes with splitters */
-#body { flex: 1; min-height: 0; display: grid; padding: 0 8px; grid-template-columns: 52px 8px var(--side-w) 8px minmax(280px, 1fr) 8px var(--team-w); }
-body.no-sidebar #body { grid-template-columns: 52px 8px 0 0 minmax(280px, 1fr) 8px var(--team-w); }
-body.no-team #body { grid-template-columns: 52px 8px var(--side-w) 8px minmax(280px, 1fr) 0 0; }
+#body { flex: 1; min-height: 0; display: grid; padding: 0 8px; --left: min(var(--side-w), max(180px, calc(40vw - 180px)));
+  --right: min(var(--team-w), max(300px, calc(100vw - 375px - var(--left))));
+  grid-template-columns: 52px 8px var(--left) 8px minmax(0, 1fr) 8px var(--right); }
+body.no-sidebar #body { grid-template-columns: 52px 8px 0 0 minmax(0, 1fr) 8px min(var(--team-w), 50vw); }
+body.no-team #body { grid-template-columns: 52px 8px var(--side-w) 8px minmax(0, 1fr) 0 0; }
 body.no-team.no-sidebar #body { grid-template-columns: 52px 8px 0 0 minmax(280px, 1fr) 0 0; }
 body.no-sidebar #sidebar, body.no-sidebar #splitSide { visibility: hidden; border: 0; }
 body.no-team #team, body.no-team #splitTeam { visibility: hidden; border: 0; }
@@ -368,10 +370,6 @@ body.resizing iframe, body.resizing #editorArea { pointer-events: none; }
 #followbar button { padding: 1px 9px; font-size: 11px; border-radius: 99px; }
 #editorArea { flex: 1; position: relative; min-height: 0; }
 #editorHost, #diffHost, #reviewHost, #imageHost { position: absolute; inset: 0; }
-#emptyEditor { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; color: var(--text); background: radial-gradient(600px 380px at 50% 42%, rgb(var(--acc) / .08), transparent 70%); }
-#emptyEditor > div { display: flex; flex-direction: column; align-items: center; animation: rise .6s var(--ease) both; }
-#emptyEditor h2 { font-family: var(--display); font-size: 17px; letter-spacing: .12em; margin: 4px 0 2px; background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent; }
-#emptyEditor p { max-width: 430px; color: var(--dim); margin: 6px 0; }
 .kbd-grid { display: grid; grid-template-columns: repeat(3, auto); gap: 10px 22px; margin-top: 18px; font-size: 12px; color: var(--dim); text-align: left; }
 .kbd-grid span { display: flex; align-items: center; gap: 8px; } .kbd-grid kbd { min-width: 62px; text-align: center; }
 
@@ -539,6 +537,7 @@ body.light .badge.recovered { color: #0b7d6c; }
 .run-card .rc-meta { display: flex; flex-wrap: wrap; gap: 6px 10px; font-size: 11px; color: var(--dim); align-items: center; }
 .run-card .rc-meta code { color: var(--text-2); }
 .run-card .rc-summary { font-size: 12px; color: var(--text-2); margin-top: 6px; padding: 6px 9px; border-radius: 8px; background: var(--well); white-space: pre-wrap; max-height: 90px; overflow: auto; }
+.run-card .rc-hint { font-size: 12px; color: var(--dim); margin-top: 6px; }
 .run-card .acts .primary { margin-right: auto; }
 .run-card .acts .push-right { margin-left: auto; }
 .run-group { font-size: 10px; font-family: var(--display); letter-spacing: .14em; text-transform: uppercase; color: var(--faint); padding: 12px 14px 0; }
@@ -1097,8 +1096,6 @@ h1, h2, h3, .si-hero h1, .home-hello h1, .wn-hero h2, .upd-hero .upd-ver, #modal
 .home-hello h1 { font-size: 30px; }
 .wn-hero h2 { font-size: 24px; }
 .upd-hero .upd-ver { font-size: 22px; }
-#emptyEditor { background: none; }
-#emptyEditor h2 { font: 500 22px/1.1 var(--display); letter-spacing: -.035em; background: none; -webkit-background-clip: border-box; background-clip: border-box; color: var(--text); }
 .home-h, .view header, #team header { font-family: var(--mono); font-weight: 500; letter-spacing: .12em; }
 .si-hero .pixmark { width: 44px; height: 44px; }
 .wn-hero svg { width: 44px; height: 44px; shape-rendering: auto; }

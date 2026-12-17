@@ -68,6 +68,8 @@ export function createAttachTray({ tray, button, dropTarget, input, onError = ()
 
   return {
     get items() { return items.map(({ path, name, data }) => (data ? { name, data } : { path, name })); },
+    take() { const draft = items; items = []; render(); return draft; },
+    restore(draft) { items = draft; render(); },
     get count() { return items.length; },
     clear() { items = []; render(); },
     setVisible(v) { button.hidden = !v; if (!v) { items = []; render(); } },

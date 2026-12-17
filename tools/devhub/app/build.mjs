@@ -14,5 +14,5 @@ await esbuild.build({ ...common, format: 'iife', outdir: 'dist', entryPoints: {
   'editor.worker': `${w}/editor/editor.worker.js`, 'json.worker': `${w}/language/json/json.worker.js`,
   'css.worker': `${w}/language/css/css.worker.js`, 'html.worker': `${w}/language/html/html.worker.js`,
   'ts.worker': `${w}/language/typescript/ts.worker.js` } });
-for (const f of ['index.html', 'styles.css', 'boot.js']) fs.copyFileSync(`src/renderer/${f}`, `dist/${f}`);
+for (const f of ['index.html', 'styles.css', 'orbit.css', 'orbit.png', 'ember.png', 'boot.js']) fs.copyFileSync(`src/renderer/${f}`, `dist/${f}`);
 console.log('built dist/');

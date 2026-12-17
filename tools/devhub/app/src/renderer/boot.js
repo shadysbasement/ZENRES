@@ -40,8 +40,8 @@
   window.__bootDone = () => {
     if (root.classList.contains('out')) return;
     clearInterval(creep); set(100); status.textContent = 'Ready';
-    const wait = Math.max(0, (reduce ? 150 : 2200) - (performance.now() - started)); // let the logo finish drawing
-    setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 750); }, wait);
+    const wait = Math.max(0, (reduce ? 100 : 950) - (performance.now() - started)); // let the logo finish drawing
+    setTimeout(() => { root.classList.add('out'); setTimeout(() => root.remove(), 500); }, wait);
   };
   setTimeout(() => window.__bootDone(), 15000); // never trap anyone behind the splash
 })();

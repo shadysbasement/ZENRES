@@ -52,8 +52,9 @@ const mock = { id: 'mock', label: 'Mock agent', command: process.execPath, args:
 function launch(name, cfg, port, extra = []) {
   const home = path.join(E, name, 'home'); fs.mkdirSync(home, { recursive: true });
   fs.writeFileSync(path.join(home, 'config.json'), JSON.stringify({ customAgents: [mock], recent: [], ...cfg }));
-  const p = spawn(electron, [path.join(ROOT, 'app'), '--ozone-platform=headless', `--remote-debugging-port=${port}`, '--no-sandbox', '--force-device-scale-factor=1', ...extra], {
-    env: { ...process.env, TEAMIDE_HOME: home, TEAMIDE_DATA: path.join(E, name, 'data'), TEAMIDE_USERDATA: path.join(E, name, 'ud') }, stdio: ['ignore', 'ignore', 'pipe'] });
+  const binary = process.env.PODSPACE_APPIMAGE;
+  const p = spawn(binary || electron, [...(binary ? ['--appimage-extract-and-run'] : [path.join(ROOT, 'app')]), '--ozone-platform=headless', `--remote-debugging-port=${port}`, '--no-sandbox', '--force-device-scale-factor=1', ...extra], {
+    env: { ...process.env, XDG_DATA_HOME: path.join(E, name, 'xdg'), TEAMIDE_HOME: home, TEAMIDE_DATA: path.join(E, name, 'data'), TEAMIDE_USERDATA: path.join(E, name, 'ud') }, stdio: ['ignore', 'ignore', 'pipe'] });
   p.stderr.on('data', (d) => { const s = d.toString(); if (/Uncaught|TypeError|ReferenceError|SyntaxError/.test(s)) process.stderr.write(`[${name}] ${s}`); });
   procs.push(p);
 }
@@ -89,8 +90,8 @@ try {
   launch('out', { hubUrl: `http://127.0.0.1:${PORT}` }, 9401);
   const O = await cdp(9401);
   await until(() => O.ev(`return !!document.querySelector('#boot .boot-pod')`), 'boot screen');
-  await sleep(900); await O.shot('boot-mid');
-  await sleep(1000); await O.shot('boot');
+  await sleep(200); await O.shot('boot-mid');
+  await O.shot('boot');
   await until(() => O.ev(`return !!document.querySelector('.si') && !document.getElementById('boot')`), 'sign-in screen');
   await O.ev(`document.getElementById('siName').value = 'maya'; return true`);
   await sleep(700);
@@ -103,6 +104,55 @@ try {
   const style = await A.ev(`const s = getComputedStyle(document.body); return { color: s.color, font: s.fontFamily, bg: s.backgroundColor, light: document.body.className }`);
   console.log('body style', style);
   await A.ev(`localStorage.setItem('tour.v1', '1'); document.querySelector('#tour')?.remove(); __tide.S.cfg && 0; return true`);
+  await A.shot('overview');
+  const expect = async (expr, label) => {
+    if (!await A.ev(expr)) throw new Error(label);
+    console.log('  ✔ ' + label);
+  };
+  const size = (width, height) => A.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
+  await expect(`return !document.querySelector('#overview').hidden && !!document.querySelector('[data-file]')`, 'Overview starts with real project files');
+  await size(900, 600);
+  await A.shot('compact');
+  await expect(`return document.querySelector('#team').getBoundingClientRect().right <= innerWidth`, 'Team panel fits at minimum width');
+  await size(1440, 900);
+  await A.ev(`document.querySelector('[data-action=sprint]').click()`);
+  await A.shot('sprint');
+  await expect(`document.querySelector('#sprintGoal').value = 'Check quote rounding';
+    document.querySelector('[data-min="15"]').click();
+    document.querySelector('#sprintStart').click();
+    return document.querySelector('#tbSprint').textContent === '15:00'`, 'Focus sprint starts with selected duration');
+  await sleep(180);
+  await A.ev(`await __tide.openFile('src/app.js', 2); await __tide.openFile('src/lib/pricing.ts', 5)`);
+  await until(() => A.ev(`return !!__tide.tabById('f:src/lib/pricing.ts')?.yd?.bound`), 'editor live');
+  await expect(`__tide.editor.setSelection({ startLineNumber: 4, startColumn: 1, endLineNumber: 6, endColumn: 9 });
+    document.querySelector('#markLine').click();
+    document.querySelector('#askCode').click();
+    document.querySelector('[data-recipe="1"]').click();
+    const p = document.getElementById('prompt');
+    return p.value.startsWith('src/lib/pricing.ts:4-6') && p.value.includes('latest commit') && !__tide.S.localRuns.length`, 'Reference and starter append without launching an agent');
+  await A.ev(`document.getElementById('prompt').value = '';
+    document.querySelector('#tbSprint').click();
+    document.getElementById('sprintPause').click()`);
+  await A.shot('paused');
+  await expect(`const pause = document.getElementById('sprintPause');
+    if (pause.textContent !== 'Resume') return false;
+    pause.click(); document.getElementById('sprintEnd').click();
+    return document.querySelectorAll('[data-visit]').length === 2`, 'Pause, resume and finish with both files');
+  await A.ev(`document.getElementById('sprintSave').click(); document.getElementById('askOk').click()`);
+  await sleep(300);
+  await A.ev(`for (let i = 0; i < 2; i++) document.querySelector('#tabs .active [data-close]').click()`);
+  await until(() => A.ev(`return __tide.S.tabs.length === 0 && !!document.querySelector('[data-set]')`), 'saved tab set');
+  await expect(`document.querySelector('[data-set]').click(); return true`, 'Restore saved set');
+  await until(() => A.ev(`return __tide.S.tabs.length === 2 && __tide.S.active === 'f:src/lib/pricing.ts' && __tide.editor.getPosition().lineNumber === 6`), 'restored lines');
+  await A.ev(`__tide.activate('__overview'); document.getElementById('toasts').replaceChildren()`);
+  await sleep(300);
+  await A.shot('resume');
+  await expect(`document.querySelector('[data-mark]').click(); return __tide.editor.getPosition().lineNumber === 6`, 'Bookmark opens the right line');
+  await A.ev(`document.querySelector('#tabs .active [data-close]').click()`);
+  await sleep(200);
+  await A.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'T', code: 'KeyT', modifiers: 10, windowsVirtualKeyCode: 84 });
+  await until(() => A.ev(`return __tide.S.active === 'f:src/lib/pricing.ts' && __tide.editor.getPosition().lineNumber === 6`), 'Ctrl Shift T reopens at previous line');
+
   await A.ev(`await __tide.openFile('src/lib/pricing.ts'); return true`);
   await A.shot('workspace');
   await A.ev(`__tide.activate(null); return true`); await sleep(600);
@@ -130,7 +180,7 @@ try {
   await sleep(500);
   await A.shot('light');
   // Every themed look, with its living background, on the workspace.
-  for (const theme of ['abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost']) {
+  for (const theme of ['mono', 'abyss', 'petri', 'nebula', 'halftone', 'aurora', 'horizon', 'phosphor', 'ember', 'frost']) {
     await A.ev(`const c = await window.tide.call('config:set', { theme: '${theme}', accent: 'ice' }); __tide.S.cfg = c; __tide.applyAppearance(c); return true`);
     await sleep(700);
     await A.shot(`theme-${theme}`);
@@ -142,6 +192,35 @@ try {
   await A.shot('theme-picker');
   await A.ev(`document.getElementById('modal')._close?.(); return true`); await sleep(200);
   await A.ev(`const c = await window.tide.call('config:set', { theme: 'dark', accent: 'ice' }); __tide.applyAppearance(c); return true`);
+  // Make sure drafts don't follow the user between team sessions.
+  const oldSid = await A.ev(`document.querySelector('#prompt').value = 'first prompt';
+    document.querySelector('#chatIn').value = 'first chat';
+    await window.tide.call('hub:send', { type: 'session.create', name: 'second' });
+    return '${sid}'`);
+  await until(() => A.ev(`return __tide.S.sid !== '${oldSid}' && __tide.S.sessions.length === 2`), 'second session');
+  await expect(`const p = document.querySelector('#prompt'), c = document.querySelector('#chatIn');
+    if (p.value || c.value) return false;
+    p.value = 'second prompt';
+    const sel = document.getElementById('sessionSel'); sel.value = '${oldSid}'; sel.dispatchEvent(new Event('change'));
+    return p.value === 'first prompt' && c.value === 'first chat'`, 'Chat and prompt drafts stay with their session');
+
+  // Use another local project. Cancel once, then switch and return to the first checkout.
+  const other = path.join(E, 'second-project');
+  fs.mkdirSync(other);
+  sh('git', ['init', '-q', '-b', 'dev'], other);
+  await A.ev(`__tide.S.cfg.recent = [${JSON.stringify(other)}]; __tide.showHome(); document.querySelector('.proj').click()`);
+  await until(() => A.ev(`return !!document.querySelector('#cfNo')`), 'unsent drafts warning');
+  await expect(`document.querySelector('#cfNo').click(); return __tide.S.info.name === 'zenres' && document.querySelector('#prompt').value === 'first prompt'`, 'Cancelling a project switch retains drafts');
+  await sleep(220);
+  await A.ev(`document.querySelector('.proj').click()`);
+  await until(() => A.ev(`return !!document.querySelector('#cfOk')`), 'second switch');
+  await A.ev(`document.querySelector('#cfOk').click()`);
+  await until(() => A.ev(`return window.__tide?.S.info?.name === 'second-project' && !document.querySelector('#boot')`), 'second project opens');
+  await expect(`return !__tide.S.tabs.length && !document.querySelector('[data-mark], [data-set]') && !document.querySelector('#prompt').value && !__tide.S.localRuns.length`, 'New project starts with isolated tabs, bookmarks, runs and drafts');
+  await A.ev(`__tide.showHome(); document.querySelector('.proj[data-i="1"]').click()`);
+  await until(() => A.ev(`return window.__tide?.S.info?.name === 'zenres' && !document.querySelector('#boot')`), 'original project reopens');
+  await expect(`return !!document.querySelector('[data-mark]') && !!document.querySelector('[data-set]') && !__tide.S.tabs.length`, 'Tab sets and bookmarks survive project changes');
+
   if (A.errors.length || O.errors.length) { console.log('page errors:', [...A.errors, ...O.errors]); process.exitCode = 1; }
 
   // Compare or update baselines (pixel diff runs inside the page, no extra dependencies).

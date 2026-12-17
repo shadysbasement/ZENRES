@@ -1,4 +1,4 @@
-// Podspace themes. "dark" and "light" are the plain monochrome looks defined in styles.css; every other
+// Podspace themes. "mono" and "light" are the plain monochrome looks defined in styles.css; each custom
 // theme sets its own colours (as CSS variables on <body>), its own editor colours, and a living
 // background scene (see backgrounds.js). No theme uses yellow: the brand keeps hue 38–68° out.
 //
@@ -8,11 +8,18 @@
 const v = (o) => o;
 
 export const THEMES = [
-  { id: 'dark', name: 'Podspace', blurb: 'Warm off-white on black. Calm and plain.', light: false, scene: null,
+  { id: 'dark', name: 'Orbit', blurb: 'Midnight blue with periwinkle highlights and cool mint syntax.', light: false, scene: null,
+    preview: "url('orbit.png') right center / cover",
+    vars: v({ '--bg': '#0a0d15', '--ink': '217 228 255', '--text': '#edf1ff', '--text-2': '#c3cce2', '--dim': '#99a6c1', '--faint': '#808da9',
+      '--acc': '154 177 255', '--acc2': '183 157 255', '--acc3': '107 225 204', '--acc-ink': '#afc3ff', '--on-acc': '#0a1432',
+      '--surface': '#111621', '--surface-center': '#0e131e', '--surface-solid': '#111621', '--elev': '#171e2e', '--well': '#0c101a',
+      '--scrim': 'rgba(5, 8, 16, .76)', '--map-bg': 'radial-gradient(ellipse at 50% 45%, #1b2540, #0b101b 82%)' }),
+    syntax: { keyword: 'c3a6ff', string: '84e3c5', number: 'ffad92', type: '8fbeff', comment: '8391ab', identifier: 'd6dff5', delimiter: 'a8b3ce', tag: 'ff9fca', attr: '90baff' } },
+  { id: 'mono', name: 'Monochrome', blurb: 'Warm off-white on black. Calm and plain.', light: false, scene: null,
     preview: 'linear-gradient(160deg, #141416, #0a0a0a)', dots: ['#f4f3f1', '#a9a9b1', '#5f5f66'] },
   { id: 'light', name: 'Paper', blurb: 'Near-black on warm white, for bright rooms.', light: true, scene: null,
     preview: 'linear-gradient(160deg, #ffffff, #ebeae7)', dots: ['#0a0a0a', '#45454c', '#a9a9b1'] },
-  { id: 'system', name: 'Match system', blurb: 'Podspace or Paper, following your desktop.', light: null, scene: null,
+  { id: 'system', name: 'Match system', blurb: 'Orbit or Paper, following your desktop.', light: null, scene: null,
     preview: 'linear-gradient(135deg, #0a0a0a 50%, #f4f3f1 50%)', dots: ['#f4f3f1', '#0a0a0a', '#a9a9b1'] },
 
   { id: 'abyss', name: 'Abyss', blurb: 'The deep sea. Light shafts from above, glowing plankton rising.', light: false, scene: 'abyss',
@@ -82,7 +89,7 @@ export const THEMES = [
 export const THEME_IDS = THEMES.map((t) => t.id);
 export const themeById = (id) => THEMES.find((t) => t.id === id) || THEMES[0];
 
-// Monaco editor theme for a themed look (dark/light use the plain zen-dark / zen-light themes).
+// Monaco editor theme for a themed look (mono/light use the plain zen-dark / zen-light themes).
 export function monacoTheme(t) {
   const s = t.syntax, V = t.vars, hex = (rgb, a = '') => '#' + rgb.split(' ').map((n) => (+n).toString(16).padStart(2, '0')).join('') + a;
   const acc = hex(V['--acc']), ink = V['--ink'];
@@ -101,7 +108,8 @@ export function monacoTheme(t) {
       'editorOverviewRuler.background': '#00000000', 'editorOverviewRuler.border': '#00000000', 'scrollbar.shadow': '#00000000',
       'editor.lineHighlightBackground': inkA('0a'), 'editor.lineHighlightBorder': '#00000000',
       'editor.selectionBackground': acc + '40', 'editor.inactiveSelectionBackground': acc + '20', 'editor.findMatchHighlightBackground': acc + '30',
-      'editorLineNumber.foreground': inkA('40'), 'editorLineNumber.activeForeground': inkA('b0'),
+      'editorBracketHighlight.foreground1': '#' + s.type, 'editorBracketHighlight.foreground2': '#' + s.keyword, 'editorBracketHighlight.foreground3': '#' + s.string,
+      'editorLineNumber.foreground': inkA('75'), 'editorLineNumber.activeForeground': inkA('b0'),
       'editorCursor.foreground': acc, 'editorIndentGuide.background1': inkA('12'), 'editorIndentGuide.activeBackground1': inkA('30'),
       'editorWidget.background': V['--surface-solid'] + 'f7', 'editorWidget.border': inkA('20'), 'editorSuggestWidget.background': V['--surface-solid'] + 'f7',
       'editorSuggestWidget.selectedBackground': acc + '30', 'editorHoverWidget.background': V['--surface-solid'] + 'f7', 'editorHoverWidget.border': inkA('20'),

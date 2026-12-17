@@ -81,6 +81,11 @@ Later updates: bump `version` in `app/package.json`, rebuild, and run `deploy.sh
 
 ## Using it
 
+- **Overview** (Ctrl+Alt+O) shows recent files, the current branch and saved tab sets. Use **Save set** here or in a tab's context menu. Restoring a set reopens its files alongside your current tabs. The Team Map is still available with Ctrl+M.
+- **Focus sprint** in the title bar starts a 15, 25, 45 or 60 minute timer. Pause, resume or finish early from the countdown. Save the files you visited as a tab set from the recap. A sprint lasts for the current window.
+- **Bookmarks** live in Explorer. Ctrl+Alt+L toggles the current line. Ctrl+K searches bookmarks and tab sets by name. Ctrl+Shift+T reopens a closed file in this window. Recent paths, bookmarks and tab sets are local to the checkout. They store line numbers, so edits or moves can change what a bookmark points to.
+- **Agent prompts** can start with a template from the sparkle button. Ctrl+Alt+I inserts the current file path and line range without copying the code. The agent works on a separate checkout, so local edits may differ. Review the draft before running it. Session chat and agent drafts, including pending attachments, stay in memory when you change sessions. Closing or reloading the window clears them.
+
 - **Stay in sync:** Check the top repository strip (`dev @ <sha> · updated ...`) for the latest shared commit and your local checkout state (`Up to date`, `Auto-pulled just now`, `Behind N, local changes`, or `On <branch>, not dev`). Clean `dev` checkouts auto-pull; click **Pull now** to sync manually.
 - **Run an agent:** Session tab → pick Claude Code, Codex or Antigravity → write the prompt → Run. Every run starts from freshly fetched `origin/dev`.
   When it finishes: Agents tab → **Review** → **Ship to production** (or **Request approval to ship** when the session requires a teammate). Every approved run pushes directly to `origin/dev`, runs CI checks, deploys to production (`www.zenres.in`, `app.zenres.in`), and updates the live branch. Use **Discard** to drop a run, or **Retry ship…** after resolving conflicts.

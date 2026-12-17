@@ -3,11 +3,18 @@ name: dev-deploy
 # agent's work) is checked, deployed to production on Vercel, and then promoted to the live branch.
 # Each stage reports to the hub so every teammate sees it live.
 #
+# Speed layout (everything that can run side by side does):
+#  - checks: web (type-check, unit tests, build), two end-to-end suites, Go, Python worker and the hub, all
+#    in parallel. Playwright's Chromium is cached; system packages are installed only if the runner lacks them.
+#  - deploy: the three Vercel projects build in parallel without taking the production domains
+#    (--skip-domain). go-live then switches the domains over in order (auth, website, app), which takes
+#    seconds, so a failed build never leaves production half-updated.
+#
 # Safety layout:
 #  - preflight: no dependencies installed; refuses anything but `dev` and refuses to deploy when the live
 #    branch has commits that `dev` lacks (so production and the live branch can never diverge).
 #  - checks: read-only token, no persisted git credentials, no secrets. Same gate as ci.yml plus the hub.
-#  - deploy: secrets only here; the Vercel CLI is pinned and installed in a step without secrets.
+#  - deploy, go-live: secrets only here; the Vercel CLI is pinned and installed in a step without secrets.
 #  - promote: the only job that can push, and it installs nothing.
 
 on:
@@ -62,11 +69,44 @@ jobs:
       - run: npm run check
       - run: npm test
       - run: npm run build
-      - run: npx playwright install --with-deps chromium
-      - run: npx playwright test --project=desktop-1440
-        working-directory: apps/web-public
-      - run: npx playwright test
-        working-directory: apps/web-app
+
+  e2e:
+    needs: preflight
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - app: web-public
+            args: --project=desktop-1440
+          - app: web-app
+            args: ""
+    name: e2e (${{ matrix.app }})
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - name: Playwright version
+        id: pw
+        run: echo "version=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}-chromium
+      - name: Install Chromium (cached; system packages only when missing)
+        # `--with-deps` always ran apt, and a slow Ubuntu mirror once stalled a ship for 12 minutes.
+        # The runner image already has Chromium's libraries, so apt runs only if one is missing.
+        run: |
+          npx playwright install chromium
+          shell=$(find ~/.cache/ms-playwright -type f -name chrome-headless-shell -perm -u+x | head -1)
+          if [ -z "$shell" ] || ldd "$shell" | grep -q 'not found'; then
+            echo "::notice::The runner is missing Chromium libraries; installing them with apt"
+            npx playwright install-deps chromium
+          fi
+      - run: npx playwright test ${{ matrix.args }}
+        working-directory: apps/${{ matrix.app }}
 
   go:
     needs: preflight
@@ -117,7 +157,7 @@ jobs:
         working-directory: tools/devhub/app
 
   report-checks:
-    needs: [preflight, web, go, worker, devhub]
+    needs: [preflight, web, e2e, go, worker, devhub]
     if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -125,17 +165,33 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: .github/scripts }
       - env:
           DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
-          RESULTS: "web=${{ needs.web.result }} go=${{ needs.go.result }} worker=${{ needs.worker.result }} devhub=${{ needs.devhub.result }}"
+          RESULTS: "web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} go=${{ needs.go.result }} worker=${{ needs.worker.result }} devhub=${{ needs.devhub.result }}"
         run: |
-          if [ "$RESULTS" = "web=success go=success worker=success devhub=success" ]; then
+          if [ "$RESULTS" = "web=success e2e=success go=success worker=success devhub=success" ]; then
             bash .github/scripts/devhub-report.sh checks passed "All checks passed"
+            bash .github/scripts/devhub-report.sh deploy running "Building auth service, website and app"
           else
             bash .github/scripts/devhub-report.sh checks failed "Checks failed ($RESULTS). Nothing was deployed."
           fi
 
+  # Builds each project as a production deployment without moving its domains; go-live does that.
   deploy:
-    needs: [web, go, worker, devhub]
+    needs: [web, e2e, go, worker, devhub]
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: auth
+            project_id: prj_swSqYxaoFsdFcVIhuShLckCOLiDQ
+            dir: services
+          - name: website
+            project_id: prj_DUoGzgKh61JcoTiWHyG2JA0SpglC
+            dir: .
+          - name: app
+            project_id: prj_8bBJAUFr06p93jBk576dsKXbQ63G
+            dir: .
+    name: deploy (${{ matrix.name }})
     steps:
       - uses: actions/checkout@v4
         with: { persist-credentials: false }
@@ -143,33 +199,65 @@ jobs:
         with: { node-version: 24 }
       - name: Install the pinned Vercel CLI (no secrets in this step)
         run: npm install --global --ignore-scripts "$VERCEL_CLI" && vercel --version
-      - name: Deploy auth service, website and app
+      - name: Build ${{ matrix.name }} on Vercel
+        working-directory: ${{ matrix.dir }}
+        env:
+          VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
+          VERCEL_PROJECT_ID: ${{ matrix.project_id }}
+        run: |
+          if [ -z "$VERCEL_TOKEN" ]; then echo "::error::Add the VERCEL_TOKEN repository secret"; exit 1; fi
+          rm -rf .vercel
+          url=$(vercel deploy --prod --skip-domain --yes --token="$VERCEL_TOKEN" \
+            --meta githubCommitSha="$GITHUB_SHA" --meta githubCommitRef="$GITHUB_REF_NAME")
+          url=$(printf '%s\n' "$url" | grep -Eo 'https://[^ ]+' | tail -1)
+          if [ -z "$url" ]; then echo "::error::Vercel did not return a deployment URL"; exit 1; fi
+          echo "Built $url"
+          mkdir -p "$RUNNER_TEMP/deployment" && printf '%s' "$url" > "$RUNNER_TEMP/deployment/${{ matrix.name }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: deployment-${{ matrix.name }}
+          path: ${{ runner.temp }}/deployment/${{ matrix.name }}
+          retention-days: 1
+
+  # Points the production domains at the new builds, auth first so the website and app never call an old API.
+  go-live:
+    needs: deploy
+    if: always() && needs.deploy.result != 'skipped' && needs.deploy.result != 'cancelled'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { persist-credentials: false, sparse-checkout: .github/scripts }
+      - name: Stop if a build failed
+        if: needs.deploy.result != 'success'
+        env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
+        run: |
+          bash .github/scripts/devhub-report.sh deploy failed "A Vercel build failed, so production was not changed; see the Actions log"
+          exit 1
+      - uses: actions/download-artifact@v4
+        with: { pattern: deployment-*, path: deployments, merge-multiple: true }
+      - name: Install the pinned Vercel CLI (no secrets in this step)
+        run: npm install --global --ignore-scripts "$VERCEL_CLI" && vercel --version
+      - name: Switch production to the new builds
         env:
           VERCEL_TOKEN: ${{ secrets.VERCEL_TOKEN }}
           DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
         run: |
-          if [ -z "$VERCEL_TOKEN" ]; then
-            bash .github/scripts/devhub-report.sh deploy failed "VERCEL_TOKEN secret is missing"
-            echo "::error::Add the VERCEL_TOKEN repository secret"; exit 1
-          fi
-          bash .github/scripts/devhub-report.sh deploy running "Deploying auth service, website and app"
-          deploy() { # project-id dir
-            rm -rf .vercel services/.vercel
-            (cd "$2" && VERCEL_PROJECT_ID="$1" vercel deploy --prod --yes --token="$VERCEL_TOKEN" \
-              --meta githubCommitSha="$GITHUB_SHA" --meta githubCommitRef="$GITHUB_REF_NAME")
+          bash .github/scripts/devhub-report.sh deploy running "Switching production to the new builds"
+          live() { # name project-id
+            VERCEL_PROJECT_ID="$2" vercel promote "$(cat "deployments/$1")" --yes --token="$VERCEL_TOKEN"
           }
-          deploy prj_swSqYxaoFsdFcVIhuShLckCOLiDQ services
-          deploy prj_DUoGzgKh61JcoTiWHyG2JA0SpglC .
-          deploy prj_8bBJAUFr06p93jBk576dsKXbQ63G .
+          live auth prj_swSqYxaoFsdFcVIhuShLckCOLiDQ
+          live website prj_DUoGzgKh61JcoTiWHyG2JA0SpglC
+          live app prj_8bBJAUFr06p93jBk576dsKXbQ63G
           bash .github/scripts/devhub-report.sh deploy passed "Live" \
             '{"public":"https://www.zenres.in","app":"https://app.zenres.in","auth":"https://zenres-auth.vercel.app"}'
-      - name: Report deploy failure
-        if: failure()
+      - name: Report go-live failure
+        if: failure() && needs.deploy.result == 'success'
         env: { DEVHUB_DEPLOY_SECRET: "${{ secrets.DEVHUB_DEPLOY_SECRET }}" }
-        run: bash .github/scripts/devhub-report.sh deploy failed "Vercel deploy failed; see the Actions log"
+        run: bash .github/scripts/devhub-report.sh deploy failed "Switching production failed part-way; see the Actions log"
 
   promote:
-    needs: deploy
+    needs: go-live
     runs-on: ubuntu-latest
     permissions:
       contents: write

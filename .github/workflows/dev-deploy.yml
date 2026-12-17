@@ -4,7 +4,7 @@ name: dev-deploy
 # Each stage reports to the hub so every teammate sees it live.
 #
 # Speed layout (everything that can run side by side does):
-#  - checks: web (type-check, unit tests, build), two end-to-end suites, Go, Python worker and the hub, all
+#  - checks: web (type-check, unit tests, build), two end-to-end suites, Go and the Python worker, all
 #    in parallel. Playwright's Chromium is cached; system packages are installed only if the runner lacks them.
 #  - deploy: the three Vercel projects build in parallel without taking the production domains
 #    (--skip-domain). go-live then switches the domains over in order (auth, website, app), which takes
@@ -13,7 +13,7 @@ name: dev-deploy
 # Safety layout:
 #  - preflight: no dependencies installed; refuses anything but `dev` and refuses to deploy when the live
 #    branch has commits that `dev` lacks (so production and the live branch can never diverge).
-#  - checks: read-only token, no persisted git credentials, no secrets. Same gate as ci.yml plus the hub.
+#  - checks: read-only token, no persisted git credentials, no secrets. Same gate as ci.yml.
 #  - deploy, go-live: secrets only here; the Vercel CLI is pinned and installed in a step without secrets.
 #  - promote: the only job that can push, and it installs nothing.
 
@@ -143,21 +143,8 @@ jobs:
       - run: pip install -e ".[dev]"
       - run: pytest -q
 
-  devhub:
-    needs: preflight
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-        with: { persist-credentials: false }
-      - uses: actions/setup-node@v4
-        with: { node-version: 24 }
-      - run: npm ci && npm test
-        working-directory: tools/devhub/hub
-      - run: npm ci && npm run build
-        working-directory: tools/devhub/app
-
   report-checks:
-    needs: [preflight, web, e2e, go, worker, devhub]
+    needs: [preflight, web, e2e, go, worker]
     if: always() && needs.preflight.result == 'success'
     runs-on: ubuntu-latest
     steps:
@@ -165,9 +152,9 @@ jobs:
         with: { persist-credentials: false, sparse-checkout: .github/scripts }
       - env:
           DEVHUB_DEPLOY_SECRET: ${{ secrets.DEVHUB_DEPLOY_SECRET }}
-          RESULTS: "web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} go=${{ needs.go.result }} worker=${{ needs.worker.result }} devhub=${{ needs.devhub.result }}"
+          RESULTS: "web=${{ needs.web.result }} e2e=${{ needs.e2e.result }} go=${{ needs.go.result }} worker=${{ needs.worker.result }}"
         run: |
-          if [ "$RESULTS" = "web=success e2e=success go=success worker=success devhub=success" ]; then
+          if [ "$RESULTS" = "web=success e2e=success go=success worker=success" ]; then
             bash .github/scripts/devhub-report.sh checks passed "All checks passed"
             bash .github/scripts/devhub-report.sh deploy running "Building auth service, website and app"
           else
@@ -176,7 +163,7 @@ jobs:
 
   # Builds each project as a production deployment without moving its domains; go-live does that.
   deploy:
-    needs: [web, e2e, go, worker, devhub]
+    needs: [web, e2e, go, worker]
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false

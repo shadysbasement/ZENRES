@@ -1,0 +1,33 @@
+<!doctype html>
+<!-- Source for apps/web-public/static/og-zenres.png (1200×630). Everything sits inside the central
+     630px square so Google's square thumbnail crop keeps the mark, wordmark and headline. -->
+<html><head><meta charset="utf-8"><style>
+@font-face { font-family: Urbanist; src: url(../../node_modules/@fontsource-variable/urbanist/files/urbanist-latin-wght-normal.woff2) format('woff2'); font-weight: 100 900; }
+@font-face { font-family: Michroma; src: url(../../node_modules/@fontsource/michroma/files/michroma-latin-400-normal.woff2) format('woff2'); }
+* { margin: 0; box-sizing: border-box; }
+html, body { width: 1200px; height: 630px; overflow: hidden; }
+body {
+  background:
+    radial-gradient(ellipse 520px 380px at 50% 46%, rgba(138,143,152,.16), transparent 70%),
+    linear-gradient(rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 60px 60px,
+    linear-gradient(90deg, rgba(255,255,255,.035) 1px, transparent 1px) 0 0 / 60px 60px,
+    #0d0d0e;
+  color: #f5f5f6; font-family: Urbanist, sans-serif;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+}
+.mark { width: 104px; height: 104px; }
+.word { margin-top: 30px; font-family: Michroma; font-size: 58px; letter-spacing: .14em; margin-right: -.14em; line-height: 1; }
+.rule { width: 56px; height: 2px; background: #8a8f98; margin: 34px 0 30px; border-radius: 2px; }
+h1 { font-size: 40px; font-weight: 600; line-height: 1.18; letter-spacing: -.01em; }
+h1 span { color: #8a8f98; }
+.foot { position: absolute; bottom: 44px; font-size: 17px; font-weight: 600; letter-spacing: .16em; color: #8a8f98; }
+.tags { left: 60px; }
+.site { right: 60px; color: #f5f5f6; font-weight: 700; }
+</style></head><body>
+<svg class="mark" viewBox="-2 -2 104 104"><g stroke-width="5" stroke-linejoin="round"><polygon points="2.5,2.5 76,2.5 2.5,76" fill="#f5f5f6" stroke="#f5f5f6"/><polygon points="97.5,24 97.5,97.5 24,97.5" fill="#8a8f98" stroke="#8a8f98"/></g></svg>
+<div class="word">ZENRES</div>
+<div class="rule"></div>
+<h1>Export &amp; manufacturing OS<br><span>for Indian factories.</span></h1>
+<div class="foot tags">EXPORT · GST · 3D TWIN · FREIGHTLINK</div>
+<div class="foot site">ZENRES.IN</div>
+</body></html>

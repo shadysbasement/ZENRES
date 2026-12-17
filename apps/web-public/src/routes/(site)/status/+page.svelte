@@ -1,27 +1,25 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import { reveal } from '$design/motion';
 	let { data } = $props();
 	const authLabel = $derived(data.auth === 'operational' ? 'Responding' : data.auth === 'unavailable' ? 'Not responding' : 'Not configured');
 </script>
 
-<svelte:head>
-	<title>Service status · ZENRES</title>
-	<meta name="description" content="Current reachability check for the ZENRES public site and authentication service." />
-</svelte:head>
+<Seo title="ZENRES Status — Basic Service Reachability" description="Basic service reachability checks for the ZENRES public website and sign-in API only. Does not monitor core APIs, worker jobs, backups or customer workflows." path="/status" />
 
 <div class="container-wide status-page">
 	<header use:reveal>
-		<span class="eyebrow">Service status</span>
-		<h1>Current <span>reachability</span></h1>
-		<p>These checks show whether this website and the authentication API respond right now. They do not measure every login flow, data service or customer workflow.</p>
+		<span class="eyebrow">Basic service reachability</span>
+		<h1>Basic service <span>reachability</span></h1>
+		<p>These checks test basic reachability for this website and the sign-in API only. They do not measure every login flow, data service or customer workflow.</p>
 	</header>
 	<div class="checks">
 		<section class="card check" use:reveal={{ delay: 80 }}>
-			<div><span class="eyebrow">Public website</span><h2>zenres.vercel.app</h2></div>
+			<div><span class="eyebrow">Public website</span><h2>ZENRES website</h2></div>
 			<span class="state good"><span class="dot"></span>Responding</span>
 		</section>
 		<section class="card check" use:reveal={{ delay: 160 }}>
-			<div><span class="eyebrow">Authentication API</span><h2>Account and PGP sign-in service</h2></div>
+			<div><span class="eyebrow">Sign-in API</span><h2>Account and PGP sign-in service</h2></div>
 			<span class:good={data.auth === 'operational'} class:bad={data.auth === 'unavailable'} class="state"><span class="dot"></span>{authLabel}</span>
 		</section>
 	</div>
@@ -34,7 +32,7 @@
 	.status-page { padding-top: clamp(128px, 15vw, 190px); padding-bottom: 40px; }
 	header { max-width: 800px; }
 	h1 { margin-top: 20px; font-size: var(--fs-display); line-height: .98; letter-spacing: var(--tracking-display); color: var(--ink-primary); }
-	h1 span { color: var(--brand-emerald); }
+	h1 span { color: var(--zr-steel); }
 	header p { max-width: 64ch; margin-top: 24px; font-size: clamp(1rem, 2vw, 1.22rem); line-height: 1.55; }
 	.checks { display: grid; grid-template-columns: 1fr 1fr; gap: var(--gap); margin-top: 60px; }
 	.check { min-height: 175px; padding: 24px; display: flex; flex-direction: column; justify-content: space-between; gap: 24px; }

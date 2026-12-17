@@ -6,6 +6,13 @@ declare global {
 		}
 		interface Locals {
 			opsAdmin: { handle: string; fingerprint: string } | null;
+			user: {
+				id: string;
+				email: string;
+				fullName: string;
+				onboarded: boolean;
+				org?: { id: string; name: string; tier: string; type: string };
+			} | null;
 		}
 	}
 }

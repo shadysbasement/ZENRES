@@ -1,17 +1,17 @@
 <script lang="ts">
 	/**
-	 * The six automated export stages from the film, as a sticky-scroll chapter: the index on the left
+	 * The six planned export stages from the film, as a sticky-scroll chapter: the index on the left
 	 * follows whichever stage is in view, and each stage's mock plays when it becomes active.
 	 */
 	import { onMount } from 'svelte';
 
 	const STAGES = [
-		{ n: '01', name: 'Costing', title: 'Price it right,', accent: 'first time.', body: 'BOM, wastage, powder coating, antique finish, packing and inland freight roll up into an FOB quote — with RoDTEP and drawback already counted and FX cover booked.', points: ['BOM & wastage costing', 'Incentives in the margin', 'Forward cover on the quote'] },
-		{ n: '02', name: 'Production', title: 'Approved once.', accent: 'Tracked to the day.', body: 'Prototypes are checked against the buyer’s CAD, every finish is logged, and the Time & Action plan flags a slipping milestone while there is still buffer to absorb it.', points: ['Prototype vs CAD sign-off', 'Finish & job-worker log', 'T&A with delay alerts'] },
-		{ n: '03', name: 'Quality', title: 'Three inspections.', accent: 'Zero surprises.', body: 'Inline, midline and final inspections — plus accredited drop tests — are scheduled from the T&A, stamped when they pass and attached to the order for the buyer.', points: ['Inline · midline · final', 'AQL sampling records', 'Lab & drop-test reports'] },
-		{ n: '04', name: 'Compliance', title: 'Audit-ready.', accent: 'Always.', body: 'Sedex, environmental clearance, IEC, RCMC, AD code, LUT, ISPM-15 and ECGC live in one vault. Renewals are drafted weeks before anything lapses.', points: ['One certificate vault', 'Renewals drafted early', 'Buyer audit packs'] },
-		{ n: '05', name: 'Shipping', title: 'Paperwork that', accent: 'files itself.', body: 'One purchase order generates the invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — tracked from factory gate to LEO to on board.', points: ['Docs drafted from the PO', 'ICEGATE shipping bill & LEO', 'Checkpoint tracking to vessel'] },
-		{ n: '06', name: 'Payment', title: 'Get paid.', accent: 'Close the loop.', body: 'The original B/L stays with you until funds land. Then e-BRC, RoDTEP and drawback are filed, GST is reconciled and the cycle closes on its own.', points: ['B/L held until paid', 'e-BRC, RoDTEP, drawback', 'Realisation tracking'] }
+		{ n: '01', name: 'Costing', title: 'Price it right,', accent: 'first time.', body: 'Planned costing workflow rolling BOM, wastage, powder coating, antique finish, packing and inland freight into an FOB quote — with RoDTEP, drawback and FX cover in view.', points: ['BOM & wastage costing', 'Incentives in the margin', 'Planned FX quote tracking'] },
+		{ n: '02', name: 'Production', title: 'Approved once.', accent: 'Tracked to the day.', body: 'Designed so prototypes check against the buyer’s CAD, finishes are logged, and planned Time & Action milestones flag delays while there is still buffer to absorb them.', points: ['Prototype vs CAD sign-off', 'Finish & job-worker log', 'Planned T&A delay alerts'] },
+		{ n: '03', name: 'Quality', title: 'Three inspections.', accent: 'Zero surprises.', body: 'Planned scheduling for inline, midline and final inspections — plus accredited drop tests — tied to the T&A and structured to attach pass records to each order.', points: ['Inline · midline · final', 'AQL sampling records', 'Lab & drop-test reports'] },
+		{ n: '04', name: 'Compliance', title: 'Audit-ready.', accent: 'Always.', body: 'A planned single vault for Sedex, environmental clearance, IEC, RCMC, AD code, LUT, ISPM-15 and ECGC — built to surface upcoming renewals before certificates lapse.', points: ['Planned certificate vault', 'Early renewal reminders', 'Buyer audit pack workflow'] },
+		{ n: '05', name: 'Shipping', title: 'Export paperwork,', accent: 'from one order.', body: 'Designed so one purchase order drafts the invoice, packing list, e-invoice, e-way bill, shipping bill and certificate of origin — with milestones tracked from factory gate to vessel.', points: ['Docs drafted from the PO', 'ICEGATE workflow roadmap', 'Checkpoint tracking to vessel'] },
+		{ n: '06', name: 'Payment', title: 'Get paid.', accent: 'Close the loop.', body: 'Planned tracking for original B/L release against funds received, followed by e-BRC, RoDTEP, drawback and GST reconciliation.', points: ['B/L held until paid', 'e-BRC, RoDTEP, drawback', 'Realisation tracking'] }
 	];
 
 	let active = $state(0);
@@ -29,7 +29,7 @@
 	});
 </script>
 
-<section class="flow container-wide" aria-label="Six automated export stages">
+<section class="flow container-wide" aria-label="Six planned export stages">
 	<aside class="index">
 		<span class="eyebrow"><span class="idx">03</span> — Stage by stage</span>
 		<ol role="list" aria-hidden="true">
@@ -38,7 +38,7 @@
 			{/each}
 		</ol>
 		<div class="meter"><span style="transform:scaleY({(active + 1) / STAGES.length})"></span></div>
-		<a class="avail" href="/features">Rolling out in stages — see what’s live today →</a>
+		<a class="avail" href="/features">Product roadmap — see what’s interactive or live today →</a>
 	</aside>
 
 	<div class="panels">
@@ -350,6 +350,11 @@
 		font-size: clamp(44px, 5vw, 68px);
 		letter-spacing: -0.05em;
 		line-height: 1;
+	}
+	.mq-total small {
+		display: block;
+		margin-bottom: 8px;
+		line-height: 1.3;
 	}
 	.mq-total .r {
 		text-align: right;
@@ -807,6 +812,18 @@
 		.panel {
 			grid-template-columns: 1fr;
 			min-height: 0;
+		}
+	}
+	@media (max-width: 640px) {
+		.mq-total {
+			gap: 12px;
+			align-items: flex-end;
+		}
+		.mq-total strong {
+			font-size: 38px;
+		}
+		.mq-total em {
+			font-size: 22px;
 		}
 	}
 	@media (max-width: 640px) {

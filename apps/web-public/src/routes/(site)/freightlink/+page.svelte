@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Seo from '$lib/seo/Seo.svelte';
 	import SplitText from '$design/components/SplitText.svelte';
 	import CountUp from '$design/components/CountUp.svelte';
 	import { reveal, magnetic } from '$design/motion';
@@ -19,37 +20,35 @@
 	];
 </script>
 
-<svelte:head>
-	<title>FreightLink — The ZENRES logistics network · ZENRES</title>
-	<meta name="description" content="Once your consignment is delivered, FreightLink re-dispatches the freed container to the next shipper’s load in the ZENRES network — no empty runs back to base, with QR pickup and digital POD." />
-</svelte:head>
+<Seo title="ZENRES FreightLink | Backhaul concept preview" description="FreightLink is a concept preview: sample Indian backhaul corridors and matching rules. It is not an operating freight network and takes no bookings." />
 
 <section class="hero container-wide">
-	<span class="eyebrow" use:reveal>FreightLink — the ZENRES network</span>
+	<p class="concept" role="note"><strong>Concept preview.</strong> FreightLink is not an operating freight network. It takes no bookings, quotes or carrier sign-ups, and every figure on this page is illustrative.</p>
+	<span class="eyebrow" use:reveal>FreightLink — Concept preview</span>
 	<SplitText tag="h1" class="f-title" lines={[[{ text: 'Delivered is not' }], [{ text: 'the end of the road.' }], [{ text: 'No empty kilometres.', accent: true }]]} />
 	<div class="hero-row">
-		<p class="lede" use:reveal={{ delay: 200 }}>When your consignment is delivered, the container is free — but it doesn’t drive home empty. FreightLink releases that capacity to the ZENRES network, where the next shipper near the drop point books it for their own load, to wherever it’s going. Hard filters first, then ranked by pickup detour, availability, quote and reliability.</p>
+		<p class="lede" use:reveal={{ delay: 200 }}>A truck delivers your goods. Instead of heading home empty, it could pick up another shipper’s load nearby. Follow a sample journey to see the idea. We will only build the network once carrier supply, insurance, liability and the economics are proven.</p>
 		<div class="ctas" use:reveal={{ delay: 300 }}>
-			<span use:magnetic><a class="btn btn-primary btn-lg" href="/signup?role=transporter">Register as transporter — free</a></span>
-			<a class="btn btn-lg" href="/signup?plan=growth">Ship with FreightLink</a>
+			<span use:magnetic><a class="btn btn-primary btn-lg" href="#corridors">Try the sample journey ↓</a></span>
+			<a class="btn btn-lg" href="/features">See feature availability</a>
 		</div>
 	</div>
 	<dl class="stats">
-		<div use:reveal><dt class="eyebrow">Pilot lanes</dt><dd><CountUp value={2} /></dd></div>
+		<div use:reveal><dt class="eyebrow">Sample corridors</dt><dd><CountUp value={2} /></dd></div>
 		<div use:reveal={{ delay: 80 }}><dt class="eyebrow">Network stages</dt><dd><CountUp value={8} /></dd></div>
-		<div use:reveal={{ delay: 160 }}><dt class="eyebrow">Carrier registration</dt><dd class="num">$0</dd></div>
+		<div use:reveal={{ delay: 160 }}><dt class="eyebrow">Planned carrier fee</dt><dd class="num">$0</dd></div>
 		<div use:reveal={{ delay: 240 }}><dt class="eyebrow">Illustrative commission</dt><dd><CountUp value={2} suffix="%" /></dd></div>
 	</dl>
 </section>
 
-<section class="container-wide section" id="corridors">
+<section class="container-wide section" id="corridors" style="scroll-margin-top: 100px">
 	<FreightCorridor />
 </section>
 
 <section class="container-wide section split">
 	<div>
-		<span class="eyebrow" use:reveal>Transporter onboarding</span>
-		<h2 use:reveal={{ delay: 80 }}>Free to join. <span class="serif">Verified to win.</span></h2>
+		<span class="eyebrow" use:reveal>Concept: how transporters might join</span>
+		<h2 use:reveal={{ delay: 80 }}>Not open yet. <span class="serif">Verified without pay-to-rank.</span></h2>
 	</div>
 	<ol class="steps" role="list">
 		{#each onboarding as [t, b], i (t)}
@@ -72,6 +71,17 @@
 </section>
 
 <style>
+	.concept {
+		margin-bottom: 28px;
+		padding: 14px 18px;
+		border: 1px solid var(--border-strong);
+		border-radius: 12px;
+		background: var(--surface-subtle);
+		font-size: var(--fs-sm);
+		line-height: 1.5;
+		max-width: 80ch;
+		color: var(--ink-primary);
+	}
 	.hero {
 		padding-top: 150px;
 		padding-bottom: 40px;

@@ -3,6 +3,8 @@ package main
 
 import (
 	"context"
+	"crypto/rand"
+	"encoding/base64"
 	"log/slog"
 	"net/http"
 	"os"
@@ -30,19 +32,31 @@ func main() {
 
 	var users store.Users
 	var vaultStore store.Vault
+	var mfaStore store.MFA
+	var billingStore store.Billing
 	var supportDB *store.Postgres
+	var pilotRequests store.PilotRequests
 	mem := store.NewMemory()
-	var kv store.KV = mem // swap for Redis in multi-replica deployments
+	var kv store.KV = mem
 	if dsn := os.Getenv("DATABASE_URL"); dsn != "" && platform.Env("STORE", "postgres") == "postgres" {
 		pg, err := store.NewPostgres(ctx, dsn)
 		if err != nil {
 			slog.Error("postgres", "err", err)
 			os.Exit(1)
 		}
-		users, vaultStore, supportDB = pg, pg, pg
+		users, vaultStore, supportDB, mfaStore, billingStore = pg, pg, pg, pg, pg
+		if pilotRequests, err = store.NewPostgresPilotRequests(ctx, pg); err != nil {
+			slog.Error("pilot requests unavailable", "err", err)
+		}
+		// Serverless instances don't share memory, so OAuth and passkey state must live in Postgres.
+		if pkv, err := store.NewPostgresKV(ctx, pg); err == nil {
+			kv = pkv
+		} else {
+			slog.Error("auth kv unavailable, falling back to memory (OAuth and passkeys may fail across instances)", "err", err)
+		}
 	} else {
 		slog.Warn("STORE=memory — data is ephemeral (development only)")
-		users, vaultStore = mem, mem
+		users, vaultStore, mfaStore, billingStore = mem, mem, mem, mem
 		// Development convenience: preload one admin public key so the hidden vault can be tested locally.
 		if f := os.Getenv("ADMIN_DEV_KEY_FILE"); f != "" {
 			if raw, err := os.ReadFile(f); err == nil {
@@ -69,8 +83,40 @@ func main() {
 	}
 
 	var mailer auth.Mailer = auth.LogMailer{}
-	if addr := os.Getenv("SMTP_ADDR"); addr != "" {
-		mailer = auth.SMTPMailer{Addr: addr, From: platform.Env("SMTP_FROM", "no-reply@zenres.example"), User: os.Getenv("SMTP_USER"), Pass: os.Getenv("SMTP_PASS")}
+	if key := os.Getenv("RESEND_API_KEY"); key != "" {
+		mailer = auth.ResendMailer{APIKey: key, From: platform.Env("MAIL_FROM", "ZENRES <no-reply@zenres.in>")}
+	} else if addr := os.Getenv("SMTP_ADDR"); addr != "" {
+		mailer = auth.SMTPMailer{Addr: addr, From: platform.Env("SMTP_FROM", "no-reply@zenres.in"), User: os.Getenv("SMTP_USER"), Pass: os.Getenv("SMTP_PASS")}
+	} else {
+		slog.Warn("no RESEND_API_KEY or SMTP_ADDR — one-time codes are only written to the server log")
+	}
+
+	// Authenticator-app secrets are sealed with AES-256-GCM. Generate with: openssl rand -base64 32
+	var sealer *auth.Sealer
+	if raw := os.Getenv("MFA_ENCRYPTION_KEY"); raw != "" {
+		key, err := base64.StdEncoding.DecodeString(raw)
+		if err == nil {
+			sealer, err = auth.NewSealer(key)
+		}
+		if err != nil {
+			slog.Error("MFA_ENCRYPTION_KEY", "err", err)
+			os.Exit(1)
+		}
+	} else if supportDB == nil {
+		k := make([]byte, 32)
+		_, _ = rand.Read(k)
+		sealer, _ = auth.NewSealer(k)
+		slog.Warn("MFA_ENCRYPTION_KEY unset — using an ephemeral key (memory store only)")
+	} else {
+		slog.Warn("MFA_ENCRYPTION_KEY unset — authenticator-app 2FA disabled; emailed codes still work")
+	}
+
+	var pay auth.PaymentProvider
+	if id := os.Getenv("RAZORPAY_KEY_ID"); id != "" {
+		pay = &auth.Razorpay{KeyID: id, KeySecret: os.Getenv("RAZORPAY_KEY_SECRET"), WebhookSecret: os.Getenv("RAZORPAY_WEBHOOK_SECRET")}
+	} else if os.Getenv("BILLING_SANDBOX") == "true" && supportDB == nil {
+		pay = &auth.Sandbox{Secret: platform.RandomToken(32)}
+		slog.Warn("BILLING_SANDBOX — payments are simulated (memory store only)")
 	}
 
 	providers := map[string]auth.IdentityProvider{}
@@ -104,9 +150,11 @@ func main() {
 			LegalApproved:      os.Getenv("ZENRES_LEGAL_APPROVED") == "true",
 			TermsVersion:       os.Getenv("ZENRES_LEGAL_TERMS_VERSION"),
 			PrivacyVersion:     os.Getenv("ZENRES_LEGAL_PRIVACY_VERSION"),
-			SupportNotify:      os.Getenv("SUPPORT_EMAIL_NOTIFICATIONS") == "true" && os.Getenv("SMTP_ADDR") != "",
+			SupportNotify:      supportNotificationsEnabled(os.Getenv("SUPPORT_EMAIL_NOTIFICATIONS"), mailer),
 			SupportPlanEnforce: os.Getenv("SUPPORT_PLAN_ENTITLEMENTS_ENFORCED") == "true",
+			PilotNotifyEmail:   strings.TrimSpace(os.Getenv("PILOT_REQUEST_NOTIFY_EMAIL")),
 		},
+		MFA: mfaStore, Billing: billingStore, PilotRequests: pilotRequests, Sealer: sealer, Pay: pay,
 		Users: users, KV: kv, Vault: vault, Limiter: platform.NewMemLimiter(), Mail: mailer, Providers: providers, WebAuthn: wa, Now: time.Now,
 	}
 	if supportDB != nil {
@@ -129,4 +177,8 @@ func main() {
 	shut, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = httpSrv.Shutdown(shut)
+}
+
+func supportNotificationsEnabled(optIn string, mailer auth.Mailer) bool {
+	return optIn == "true" && auth.HasDelivery(mailer)
 }

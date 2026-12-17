@@ -1,24 +1,26 @@
 import { test, expect } from '@playwright/test';
 
-test('landing renders the export lifecycle, platform, pricing and disclaimers without console errors', async ({ page }) => {
+test('landing renders the cooling-OEM hero, audience paths and pilot CTA without console errors', async ({ page }) => {
 	const errors: string[] = [];
 	page.on('pageerror', (e) => errors.push(e.message));
 	await page.goto('/');
-	await expect(page.getByRole('heading', { level: 1 })).toContainText('From CAD');
-	await expect(page.getByText('Plus everything')).toBeAttached();
-	await expect(page.getByRole('heading', { name: /One shipment/ })).toBeAttached();
-	await expect(page.getByText('illustrative logistics estimates').first()).toBeAttached();
-	await expect(page.getByText('not legal, tax or accounting advice').first()).toBeAttached();
+	await expect(page.getByRole('heading', { level: 1, name: /From engineering release to tested unit/ })).toBeAttached();
+	await expect(page.getByText('sample workspace uses fictional data').first()).toBeAttached();
+	await expect(page.getByRole('heading', { name: /Engineering release to tested, serialised unit/ })).toBeAttached();
+	await expect(page.getByRole('heading', { name: /Orders that cross a border/ })).toBeAttached();
+	await expect(page.getByRole('link', { name: /Request a pilot conversation/ }).first()).toHaveAttribute('href', '/request-pilot?from=home-hero');
 	// The hero is a live 3D scene, so assert its structure rather than a pixel snapshot.
 	await expect(page.getByRole('tablist', { name: 'Explore the platform' })).toBeVisible();
 	await expect(page.locator('.stage canvas, .stage .fallback').first()).toBeAttached({ timeout: 15_000 });
-	await expect(page.getByRole('heading', { name: /From CAD sign-off/ })).toBeAttached();
 	expect(errors).toEqual([]);
 });
 
-test('pricing toggles: monthly/annual and USD/INR/EUR', async ({ page }) => {
-	await page.goto('/pricing');
+test('pricing: proposed plans are hidden until asked for, then toggle monthly/annual and USD/INR/EUR', async ({ page }) => {
+	await page.goto('/pricing', { waitUntil: 'networkidle' });
+	await expect(page.getByRole('heading', { level: 1, name: /Start with one pilot/ })).toBeAttached();
 	const growth = page.locator('#growth');
+	await expect(growth).toHaveCount(0);
+	await page.getByRole('button', { name: 'Show proposed plans' }).click();
 	await expect(growth).toContainText('$249');
 	await page.getByRole('button', { name: /Annual/ }).click();
 	await expect(growth).toContainText('$2,490');

@@ -1,37 +1,47 @@
-/** Full navigation catalogue. AppShell filters it by manifest.visible_modules before rendering. */
-export const NAV = [
-	{ group: 'Overview', items: [{ key: 'dashboard', label: 'Dashboard', icon: 'dashboard' }, { key: 'inbox', label: 'Inbox', icon: 'inbox' }] },
+export interface NavItem {
+	href: string;
+	label: string;
+	icon: string;
+	hint: string;
+}
+
+/** Navigation for the fictional sample plant. */
+export const NAV: { group: string; items: NavItem[] }[] = [
 	{
-		group: 'ZENRES Business',
+		group: 'Overview',
 		items: [
-			{ key: 'plants', label: 'Plants & Zones', icon: 'plant' },
-			{ key: 'products', label: 'Products & SKUs', icon: 'product' },
-			{ key: 'inventory', label: 'Inventory', icon: 'inventory' },
-			{ key: 'finance', label: 'Finance', icon: 'finance' },
-			{ key: 'integrations/tally', label: 'Tally.ERP 9 Hub', icon: 'tally' }
+			{ href: '/dashboard', label: 'Command Center', icon: 'gauge', hint: 'Sample plant KPIs, alerts and floor' },
+			{ href: '/twin', label: 'Digital Twin', icon: 'cube', hint: '3D sample model with simulated machine, sensor and WIP overlays' }
 		]
 	},
 	{
-		group: 'ZENRES Carbon',
+		group: 'Operations',
 		items: [
-			{ key: 'carbon/inputs', label: 'Activity Inputs', icon: 'inputs' },
-			{ key: 'carbon/cbam', label: 'CBAM Engine', icon: 'cbam' },
-			{ key: 'carbon/exports', label: 'Registry Exports', icon: 'exports' },
-			{ key: 'carbon/audit', label: 'Audit Locker', icon: 'audit' },
-			{ key: 'carbon/simulator', label: 'Capex Simulator', icon: 'simulator' }
+			{ href: '/production', label: 'Production', icon: 'clipboard', hint: 'Work orders from engineering to dispatch' },
+			{ href: '/quality', label: 'Quality Lab', icon: 'flask', hint: 'Coil leak, AMCA fan, CCU run and EN 1886 tests; Top-5 boards' },
+			{ href: '/machines', label: 'Machines', icon: 'wrench', hint: 'OEE, states, preventive maintenance and breakdowns' },
+			{ href: '/stores', label: 'Stores', icon: 'package', hint: 'RM Store and kanban racking, reorder and purchase requests' },
+			{ href: '/dispatch', label: 'Dispatch', icon: 'truck', hint: 'Shipments to site and FreightLink return loads' }
 		]
 	},
 	{
-		group: 'Trace & FreightLink',
+		group: 'Sustainability',
 		items: [
-			{ key: 'trace/qr', label: 'QR Studio', icon: 'qr' },
-			{ key: 'freight/marketplace', label: 'Backhaul Market', icon: 'route' },
-			{ key: 'freight/shipments', label: 'Shipments', icon: 'truck' },
-			{ key: 'freight/transporters', label: 'Transporters', icon: 'carrier' },
-			{ key: 'freight/enterprise', label: 'Enterprise Fleet', icon: 'fleet' }
+			{ href: '/energy', label: 'Energy & BMS', icon: 'zap', hint: 'Three-layer sensor network, BACnet/Modbus points, ISO 50001' },
+			{ href: '/carbon', label: 'Carbon & Passports', icon: 'leaf', hint: 'Product carbon footprints, plant scopes and unit QR passports' }
 		]
 	},
-	{ group: 'Connect', items: [{ key: 'connect', label: 'ZENRES Connect', icon: 'connect' }, { key: 'importer-hub', label: 'Importer Hub', icon: 'importer' }] },
-	{ group: 'Settings', items: [{ key: 'settings/billing', label: 'Billing & Usage', icon: 'billing' }, { key: 'settings/team', label: 'Team & Access', icon: 'team' }] }
+	{
+		group: 'People',
+		items: [{ href: '/ehs', label: 'EHS & Safety', icon: 'hardhat', hint: 'Zero-accident tracking, observations, permits, PPE and 5S' }]
+	},
+	{
+		group: 'Network',
+		items: [
+			{ href: '/sites', label: 'India Sites', icon: 'map', hint: 'Fictional Unit 1, Unit 2 and South Campus' },
+			{ href: '/settings', label: 'Settings', icon: 'settings', hint: 'Theme, integrations, team and demo data' }
+		]
+	}
 ];
 
+export const ALL_NAV = NAV.flatMap((g) => g.items);

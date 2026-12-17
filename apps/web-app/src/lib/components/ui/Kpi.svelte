@@ -1,36 +1,130 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 	import Icon from './Icon.svelte';
-	interface Props { label: string; value: string; delta?: string; tone?: 'up' | 'down' | 'flat'; href?: string; i?: number; children?: Snippet; icon?: string; spacious?: boolean; }
-	let { label, value, delta, tone = 'flat', href, i = 0, children, icon, spacious = false }: Props = $props();
+	import Spark from './Spark.svelte';
+	interface Props {
+		label: string;
+		value: string;
+		unit?: string;
+		icon?: string;
+		tone?: 'accent' | 'ok' | 'warn' | 'alert' | 'cyan' | 'violet';
+		delta?: string;
+		deltaTone?: 'ok' | 'warn' | 'alert' | 'muted';
+		spark?: number[];
+		href?: string;
+		i?: number;
+		children?: Snippet;
+	}
+	let { label, value, unit, icon, tone = 'accent', delta, deltaTone = 'muted', spark, href, i = 0, children }: Props = $props();
 </script>
 
-<svelte:element this={href ? 'a' : 'div'} {href} class="kpi card" class:spacious style="--i:{i}">
-	<div class="top">{#if icon}<span class="metric-icon"><Icon name={icon} size={16}/></span>{/if}<span class="metric-label">{label}</span>{#if href}<span class="go" aria-hidden="true">↗</span>{/if}</div>
-	<div class="metric-body"><div class="value-group"><div class="val num">{value}</div>{#if delta}<span class="delta {tone}">{delta}</span>{/if}</div>{#if children}<div class="extra">{@render children()}</div>{/if}</div>
+<svelte:element this={href ? 'a' : 'div'} {href} class="kpi panel rise {tone}" style="--i:{i}">
+	<div class="head">
+		<span class="lbl">{label}</span>
+		{#if icon}<span class="ic"><Icon name={icon} size={16} /></span>{/if}
+	</div>
+	<div class="val"><span class="num display">{value}</span>{#if unit}<small>{unit}</small>{/if}</div>
+	<div class="foot">
+		{#if delta}<span class="delta t-{deltaTone}">{delta}</span>{/if}
+		{@render children?.()}
+		{#if spark?.length}<span class="sp"><Spark values={spark} tone={tone === 'accent' ? 'ink' : tone} height={28} /></span>{/if}
+	</div>
 </svelte:element>
 
 <style>
-	.kpi { display: flex; flex-direction: column; gap: 21px; padding: 20px; min-width: 0; border-radius: 20px; transition: transform 450ms var(--ease-expo), box-shadow 400ms, background 300ms; animation: k-in 650ms var(--ease-expo) backwards; animation-delay: calc(var(--i) * 65ms); }
-	@keyframes k-in { from { opacity: 0; transform: translateY(15px) scale(.985); } }
-	a.kpi:hover { transform: translateY(-4px); background: #fff; box-shadow: 0 12px 28px -16px #6a80a640; }
-	a.kpi:active { transform: scale(.99); }
-	.top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
-	.metric-label { color: #4f5a67; font-size: 13px; font-weight: 500; flex: 1; }
-	.metric-icon { width: 31px; height: 31px; border-radius: 50%; display: grid; place-items: center; background: linear-gradient(120deg, #e3f1fb, #ede6f7); color: #7b8dad; }
-	.go { font-size: 17px; color: #9aa6b7; transition: transform 300ms var(--ease-out), color 300ms; }
-	a.kpi:hover .go { transform: translate(2px, -2px); color: #7184b7; }
-	.val { font-size: clamp(25px, 2.4vw, 37px); letter-spacing: -.055em; color: var(--ink-primary); line-height: 1.2; font-weight: 450; white-space: nowrap; }
-	.delta { display: block; font-size: 11px; line-height: 1.5; color: var(--ink-muted); margin-top: 5px; }
-	.delta.up { color: #528574; }
-	.delta.down { color: #a86d70; }
-	.extra { margin-top: 12px; min-width: 0; }
-	.spacious { padding: 22px 26px 25px; min-height: 190px; justify-content: space-between; }
-	.spacious .top { margin-bottom: 13px; }
-	.spacious .metric-label { text-align: center; padding-right: 10px; font-size: 15px; }
-	.spacious .metric-body { display: flex; align-items: flex-end; justify-content: space-between; gap: 22px; }
-	.spacious .extra { flex: 1; margin: 0 0 5px; max-width: 160px; }
-	.spacious .val { font-size: clamp(30px, 3.15vw, 46px); }
-	@media (max-width: 850px) { .spacious { padding: 20px; min-height: 185px; } .spacious .metric-body { gap: 12px; } .spacious .extra { max-width: 130px; } }
-	@media (max-width: 650px) { .kpi { padding: 17px; gap: 14px; } .metric-label { font-size: 12px; } .spacious { min-height: 173px; } .spacious .metric-label { font-size: 14px; } .spacious .val { font-size: 36px; } .spacious .extra { max-width: 160px; } }
+	.kpi {
+		position: relative;
+		display: flex;
+		flex-direction: column;
+		gap: 10px;
+		padding: 20px 22px;
+		transition:
+			transform 220ms var(--ease-out),
+			box-shadow 220ms;
+	}
+	a.kpi:hover {
+		transform: translateY(-3px);
+		box-shadow: var(--shadow-2);
+	}
+	.kpi::before {
+		content: '';
+		position: absolute;
+		left: 22px;
+		top: 0;
+		width: 34px;
+		height: 3px;
+		border-radius: 0 0 3px 3px;
+		background: var(--text);
+		opacity: 0.85;
+	}
+	.warn::before,
+	.alert::before {
+		background: var(--peach);
+	}
+	.ok::before,
+	.cyan::before {
+		background: var(--lemon);
+	}
+	.alert::before {
+		background: var(--alert);
+	}
+	.head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: 8px;
+	}
+	.lbl {
+		font-size: 14px;
+		font-weight: 500;
+		color: var(--text);
+	}
+	.ic {
+		width: 36px;
+		height: 36px;
+		border-radius: 50%;
+		display: grid;
+		place-items: center;
+		background: var(--surface-3);
+		color: var(--text);
+		flex: none;
+	}
+	.alert .ic {
+		background: var(--alert);
+		color: #fff;
+	}
+	.warn .ic {
+		background: var(--peach);
+		color: var(--ink);
+	}
+	.val {
+		display: flex;
+		align-items: baseline;
+		gap: 6px;
+	}
+	.val .num {
+		font-size: 44px;
+	}
+	.val small {
+		font-size: 14px;
+		color: var(--muted);
+	}
+	.foot {
+		display: flex;
+		align-items: center;
+		gap: 8px;
+		min-height: 22px;
+		font-size: 12px;
+		color: var(--muted);
+	}
+	.delta {
+		font-weight: 500;
+	}
+	.t-muted {
+		color: var(--muted);
+	}
+	.sp {
+		margin-left: auto;
+		width: 96px;
+	}
 </style>

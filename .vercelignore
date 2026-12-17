@@ -1,0 +1,18 @@
+# Never upload local secrets or session state with `vercel deploy`.
+.env
+.env.*
+!.env.example
+**/.env
+**/.env.*
+!**/.env.example
+services/orchestrator/auth_info/
+services/orchestrator/data/
+services/orchestrator/media/
+services/orchestrator/.env
+.claude/
+node_modules/
+**/node_modules/
+**/.svelte-kit/
+**/build/
+test-results/
+playwright-report/

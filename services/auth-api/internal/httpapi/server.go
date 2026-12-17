@@ -25,6 +25,7 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/shadysbasement/zevra/services/auth-api/internal/auth"
+	"github.com/shadysbasement/zevra/services/auth-api/internal/emails"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/pgp"
 	"github.com/shadysbasement/zevra/services/auth-api/internal/store"
 	"github.com/shadysbasement/zevra/services/internal/platform"
@@ -43,24 +44,36 @@ type Config struct {
 	PrivacyVersion     string
 	SupportNotify      bool
 	SupportPlanEnforce bool
+	PilotNotifyEmail   string
 }
 
 type Server struct {
-	Cfg       Config
-	Users     store.Users
-	KV        store.KV
-	Vault     *pgp.Vault
-	Limiter   platform.Limiter
-	Mail      auth.Mailer
-	Providers map[string]auth.IdentityProvider
-	WebAuthn  *webauthn.WebAuthn
-	SupportDB *pgxpool.Pool
-	Now       func() time.Time
+	Cfg           Config
+	Users         store.Users
+	KV            store.KV
+	Vault         *pgp.Vault
+	Limiter       platform.Limiter
+	Mail          auth.Mailer
+	Providers     map[string]auth.IdentityProvider
+	WebAuthn      *webauthn.WebAuthn
+	SupportDB     *pgxpool.Pool
+	PilotRequests store.PilotRequests
+	Now           func() time.Time
+
+	MFA     store.MFA
+	Billing store.Billing
+	Sealer  *auth.Sealer         // nil => authenticator-app 2FA unavailable (MFA_ENCRYPTION_KEY unset)
+	Pay     auth.PaymentProvider // nil => card/UPI checkout unavailable
 }
 
 const (
 	SessionCookie = "zv_session"
 	CSRFCookie    = "zv_csrf"
+)
+
+var (
+	errMailUnavailable = errors.New("mail delivery unavailable")
+	errMailSend        = errors.New("mail send failed")
 )
 
 var emailRe = regexp.MustCompile(`^[^@\s]{1,64}@[^@\s]+\.[^@\s]{2,}$`)
@@ -71,7 +84,7 @@ func (s *Server) Routes() http.Handler {
 	r.Get("/healthz", func(w http.ResponseWriter, _ *http.Request) { platform.JSON(w, 200, map[string]string{"status": "ok"}) })
 
 	r.Route("/api/v1/auth", func(r chi.Router) {
-		r.Use(s.csrf)
+		r.Use(s.csrf, clientLocation)
 		r.Post("/register", s.register)
 		r.Post("/verify-email", s.verifyEmail)
 		r.Post("/login", s.login)
@@ -92,8 +105,29 @@ func (s *Server) Routes() http.Handler {
 		r.Get("/oauth/{provider}/callback", s.oauthCallback)
 		r.Post("/oauth/{provider}/callback", s.oauthCallback) // Apple response_mode=form_post
 		r.Post("/link/confirm", s.linkConfirm)
+		r.Get("/providers", s.providersInfo)
+		r.Post("/verify-email/resend", s.mfaResendEmail)
+		r.Post("/mfa/verify", s.mfaVerify)
+		r.Post("/mfa/email", s.mfaResendEmail)
+		r.Get("/mfa", s.mfaStatus)
+		r.Post("/mfa/totp/setup", s.totpSetup)
+		r.Post("/mfa/totp/enable", s.totpEnable)
+		r.Post("/mfa/totp/disable", s.totpDisable)
+		r.Post("/mfa/backup-codes", s.backupRegenerate)
+	})
+	r.Route("/api/v1/billing", func(r chi.Router) {
+		r.Get("/plans", s.billingPlans)
+		r.Post("/webhook", s.billingWebhook) // signed by the provider; no cookie, no CSRF
+		r.Group(func(r chi.Router) {
+			r.Use(s.csrf)
+			r.Get("/summary", s.billingSummary)
+			r.Post("/checkout", s.billingCheckout)
+			r.Post("/confirm", s.billingConfirm)
+			r.Post("/sandbox/pay", s.billingSandboxPay)
+		})
 	})
 	r.With(s.csrf).Post("/api/v1/onboarding/complete", s.onboardingComplete)
+	r.Post("/api/v1/pilot-requests", s.createPilotRequest)
 	r.Route("/api/v1/support", func(r chi.Router) {
 		r.Get("/announcements", s.supportAnnouncements)
 		r.With(s.csrf).Get("/tickets", s.supportTickets)
@@ -238,6 +272,10 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "invalid_input")
 		return
 	}
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	if s.Cfg.LegalApproved && (!in.TermsAccepted || in.TermsVersion != s.Cfg.TermsVersion || in.PrivacyVersion != s.Cfg.PrivacyVersion || s.Cfg.TermsVersion == "" || s.Cfg.PrivacyVersion == "") {
 		platform.Error(w, 400, "legal_terms_required")
 		return
@@ -266,22 +304,56 @@ func (s *Server) register(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	if err := s.sendToken(r.Context(), u, "email_verify", 24*time.Hour, "Verify your ZENRES email", nil); err != nil {
-		s.fail(w, err)
+	out, err := s.startEmailVerification(r.Context(), u)
+	if err != nil {
+		s.mailError(w, err)
 		return
 	}
-	platform.JSON(w, 201, map[string]any{"status": "verification_sent"})
+	platform.JSON(w, 201, out)
+}
+
+// startEmailVerification emails a 6-digit code (and keeps the single-use link as a fallback for other devices).
+func (s *Server) startEmailVerification(ctx context.Context, u *store.User) (map[string]any, error) {
+	if !s.mfaReady() {
+		return map[string]any{"status": "verification_sent"}, s.sendToken(ctx, u, "email_verify", 24*time.Hour, "Verify your ZENRES email", nil)
+	}
+	tok, c, err := s.startChallenge(ctx, u, "verify_email")
+	if err != nil {
+		return nil, err
+	}
+	if err := s.sendEmailCode(ctx, u, c, tok); err != nil {
+		return nil, err
+	}
+	return map[string]any{"status": "verification_sent", "challenge": tok, "email_hint": maskEmail(u.Email)}, nil
 }
 
 func (s *Server) sendToken(ctx context.Context, u *store.User, purpose string, ttl time.Duration, subject string, key any) error {
+	if !auth.HasDelivery(s.Mail) {
+		return errMailUnavailable
+	}
 	tok := platform.RandomToken(32)
 	uid := u.ID
 	if err := s.Users.CreateToken(ctx, &store.AuthToken{UserID: &uid, Email: u.Email, TokenHash: platform.SHA256(tok), Purpose: purpose, ExpiresAt: s.Now().Add(ttl)}); err != nil {
 		return err
 	}
 	path := "/auth/verify-email?purpose=" + purpose + "&token=" + url.QueryEscape(tok)
-	body := fmt.Sprintf("Hello %s,\n\nUse this single-use link within %s:\n%s%s\n\nIf you did not request this, ignore this email.\n— ZENRES", u.FullName, ttl, s.Cfg.PublicURL, path)
-	return s.Mail.Send(ctx, u.Email, subject, body, nil)
+	link := s.Cfg.PublicURL + path
+	expiry := "24 hours"
+	title, action := "Verify your email", "Verify email"
+	if purpose == "password_reset" {
+		expiry, title, action = "1 hour", "Reset your password", "Reset password"
+	}
+	view := emails.View{
+		Preheader: "Your ZENRES link expires in " + expiry + ".", Title: title, Greeting: "Hi " + u.FullName + ",",
+		Lines:     []string{"Use this single-use link within " + expiry + "."},
+		ButtonURL: link, ButtonLabel: action,
+		AfterLines:   []string{"If the button does not work, copy and paste this URL into your browser:", link},
+		SecurityNote: "If you did not request this, you can ignore this email.",
+	}
+	if err := s.sendView(ctx, u.Email, subject, view, nil); err != nil {
+		return fmt.Errorf("%w: %v", errMailSend, err)
+	}
+	return nil
 }
 
 func (s *Server) verifyEmail(w http.ResponseWriter, r *http.Request) {
@@ -348,8 +420,22 @@ func (s *Server) login(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !u.EmailVerified {
-		_ = s.sendToken(r.Context(), u, "email_verify", 24*time.Hour, "Verify your ZENRES email", nil)
-		platform.Error(w, 403, "email_unverified")
+		out, err := s.startEmailVerification(r.Context(), u)
+		if err != nil {
+			s.mailError(w, err)
+			return
+		}
+		out["error"] = "email_unverified"
+		platform.JSON(w, 403, out)
+		return
+	}
+	if s.mfaReady() {
+		out, err := s.beginSecondFactor(r.Context(), u, false)
+		if err != nil {
+			s.mailError(w, err)
+			return
+		}
+		platform.JSON(w, 200, out)
 		return
 	}
 	if err := s.issueSession(r.Context(), w, r, u); err != nil {
@@ -378,7 +464,19 @@ func (s *Server) me(w http.ResponseWriter, r *http.Request) {
 	out := map[string]any{"id": u.ID, "email": u.Email, "fullName": u.FullName, "authOrigin": u.AuthOrigin, "onboarded": false}
 	if org, err := s.Users.OrgForUser(r.Context(), u.ID); err == nil {
 		out["onboarded"] = true
-		out["org"] = map[string]any{"id": org.ID, "name": org.Name, "tier": org.Tier, "type": org.OrgType}
+		orgOut := map[string]any{"id": org.ID, "name": org.Name, "tier": org.Tier, "type": org.OrgType}
+		if s.Billing != nil {
+			if sub, err := s.Billing.SubscriptionFor(r.Context(), org.ID); err == nil {
+				eff := s.effective(sub)
+				orgOut["subscription"] = map[string]any{"status": eff.Status, "cycle": eff.Cycle, "trial_ends_at": eff.TrialEndsAt, "current_period_end": eff.CurrentPeriodEnd}
+			}
+		}
+		out["org"] = orgOut
+	}
+	if s.mfaReady() {
+		if st, err := s.MFA.MFAFor(r.Context(), u.ID); err == nil {
+			out["mfa"] = map[string]any{"totp": st.TOTPEnabled(), "backup_remaining": st.BackupRemaining}
+		}
 	}
 	platform.JSON(w, 200, out)
 }
@@ -428,12 +526,18 @@ func (s *Server) forgotPassword(w http.ResponseWriter, r *http.Request) {
 		Email string `json:"email"`
 	}
 	_ = platform.DecodeLoose(r, &in)
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	if s.Limiter.Allow("forgot:"+platform.ClientIP(r), 5, time.Hour) {
 		if u, err := s.Users.UserByEmail(r.Context(), strings.ToLower(in.Email)); err == nil && u.PasswordHash != "" {
-			_ = s.sendToken(r.Context(), u, "password_reset", time.Hour, "Reset your ZENRES password", nil)
+			if err := s.sendToken(r.Context(), u, "password_reset", time.Hour, "Reset your ZENRES password", nil); err != nil {
+				slog.Error("password reset email failed", "err", err)
+			}
 		}
 	}
-	platform.JSON(w, 200, map[string]string{"status": "if_exists_sent"}) // identical response either way
+	platform.JSON(w, 200, map[string]string{"status": "if_exists_sent"}) // identical response for known and unknown accounts, even if a send fails
 }
 
 func (s *Server) resetPassword(w http.ResponseWriter, r *http.Request) {
@@ -501,6 +605,10 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 400, "invalid_input")
 		return
 	}
+	if !auth.HasDelivery(s.Mail) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
 	email := strings.ToLower(strings.TrimSpace(in.Email))
 	if !s.Limiter.Allow("magic:"+email, 5, 15*time.Minute) || !s.Limiter.Allow("magic-ip:"+platform.ClientIP(r), 20, 15*time.Minute) {
 		platform.Error(w, 429, "rate_limited")
@@ -516,7 +624,13 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	link := fmt.Sprintf("%s/auth/verify-email?purpose=proton_magic&token=%s", s.Cfg.PublicURL, url.QueryEscape(tok))
-	body := "Sign in to ZENRES with this single-use link (valid 15 minutes):\n" + link + "\n\nAfter signing in you can save a passkey to Proton Pass."
+	view := emails.View{
+		Preheader: "Your sign-in link expires in 15 minutes.", Title: "Sign in to ZENRES",
+		Lines:     []string{"Use this single-use link to sign in. It expires in 15 minutes."},
+		ButtonURL: link, ButtonLabel: "Sign in to ZENRES",
+		AfterLines:   []string{"If the button does not work, copy and paste this URL into your browser:", link, "After signing in, you can save a passkey to Proton Pass."},
+		SecurityNote: "If you did not request this link, you can ignore this email.",
+	}
 	var key *crypto.Key
 	if in.Encrypt {
 		ctx, cancel := context.WithTimeout(r.Context(), 5*time.Second)
@@ -525,8 +639,8 @@ func (s *Server) protonMagicLink(w http.ResponseWriter, r *http.Request) {
 			key = k
 		}
 	}
-	if err := s.Mail.Send(r.Context(), email, "Your ZENRES sign-in link", body, key); err != nil {
-		s.fail(w, err)
+	if err := s.sendView(r.Context(), email, "Your ZENRES sign-in link", view, key); err != nil {
+		s.mailError(w, fmt.Errorf("%w: %v", errMailSend, err))
 		return
 	}
 	platform.JSON(w, 200, map[string]any{"status": "sent", "encrypted": key != nil})
@@ -563,6 +677,11 @@ func (s *Server) protonVerify(w http.ResponseWriter, r *http.Request) {
 		// Possessing the mailbox proves ownership; mark verified.
 		u.EmailVerified, u.Status = true, "active"
 		_ = s.Users.UpdateUser(r.Context(), u)
+	}
+	// The magic link proves the mailbox; an enrolled authenticator app is still required.
+	if dest, need := s.mfaRedirect(r.Context(), u); need {
+		platform.JSON(w, 200, map[string]any{"mfa_required": true, "redirect": dest})
+		return
 	}
 	if err := s.issueSession(r.Context(), w, r, u); err != nil {
 		s.fail(w, err)
@@ -787,6 +906,9 @@ func (s *Server) resolveOAuthUser(ctx context.Context, w http.ResponseWriter, r 
 		if err != nil {
 			return "", err
 		}
+		if dest, need := s.mfaRedirect(ctx, u); need {
+			return dest, nil
+		}
 		if err := s.issueSession(ctx, w, r, u); err != nil {
 			return "", err
 		}
@@ -796,8 +918,8 @@ func (s *Server) resolveOAuthUser(ctx context.Context, w http.ResponseWriter, r 
 	if err == nil {
 		// Existing account with the same email: require confirmation before linking.
 		tok := platform.RandomToken(24)
-		b, _ := json.Marshal(map[string]string{"provider": provider, "subject": c.Subject, "email": c.Email, "user_id": existing.ID.String()})
-		s.KV.Put("link:"+tok, b, 10*time.Minute)
+		b, _ := json.Marshal(linkPending{Provider: provider, Subject: c.Subject, Email: c.Email, UserID: existing.ID.String(), Expires: s.Now().Add(linkTTL).Unix()})
+		s.KV.Put("link:"+tok, b, linkTTL)
 		return s.Cfg.PublicURL + "/login?link=" + tok + "&provider=" + provider, nil
 	}
 	if s.Cfg.LegalApproved {
@@ -827,6 +949,21 @@ func (s *Server) afterLogin(ctx context.Context, u *store.User) string {
 	return s.Cfg.PublicURL + "/onboarding"
 }
 
+// linkPending is an OAuth login waiting for the account owner's password before it is linked.
+type linkPending struct {
+	Provider string `json:"provider"`
+	Subject  string `json:"subject"`
+	Email    string `json:"email"`
+	UserID   string `json:"user_id"`
+	Expires  int64  `json:"exp"`
+	Tries    int    `json:"tries"`
+}
+
+const (
+	linkTTL      = 10 * time.Minute
+	linkMaxTries = 5
+)
+
 func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) {
 	var in struct {
 		LinkToken string `json:"link_token"`
@@ -841,16 +978,29 @@ func (s *Server) linkConfirm(w http.ResponseWriter, r *http.Request) {
 		platform.Error(w, 410, "link_expired")
 		return
 	}
-	var p map[string]string
+	var p linkPending
 	_ = json.Unmarshal(raw, &p)
-	uid, _ := uuid.Parse(p["user_id"])
+	uid, _ := uuid.Parse(p.UserID)
 	u, err := s.Users.UserByID(r.Context(), uid)
 	if err != nil || !auth.VerifyOrDummy(in.Password, u.PasswordHash) {
-		platform.Error(w, 401, "invalid_credentials")
+		// Put the token back so a typo doesn't force a new provider round trip,
+		// but cap the guesses per token and keep its original expiry.
+		p.Tries++
+		if left := time.Unix(p.Expires, 0).Sub(s.Now()); p.Tries < linkMaxTries && left > 0 {
+			b, _ := json.Marshal(p)
+			s.KV.Put("link:"+in.LinkToken, b, left)
+			platform.Error(w, 401, "invalid_credentials")
+			return
+		}
+		platform.Error(w, 410, "link_expired")
 		return
 	}
-	if err := s.Users.LinkIdentity(r.Context(), store.OAuthIdentity{UserID: u.ID, Provider: p["provider"], ProviderSubject: p["subject"], ProviderEmail: p["email"]}); err != nil && !errors.Is(err, store.ErrConflict) {
+	if err := s.Users.LinkIdentity(r.Context(), store.OAuthIdentity{UserID: u.ID, Provider: p.Provider, ProviderSubject: p.Subject, ProviderEmail: p.Email}); err != nil && !errors.Is(err, store.ErrConflict) {
 		s.fail(w, err)
+		return
+	}
+	if dest, need := s.mfaRedirect(r.Context(), u); need {
+		platform.JSON(w, 200, map[string]any{"status": "linked", "mfa_required": true, "redirect": dest})
 		return
 	}
 	if err := s.issueSession(r.Context(), w, r, u); err != nil {
@@ -912,7 +1062,12 @@ func (s *Server) onboardingComplete(w http.ResponseWriter, r *http.Request) {
 		s.fail(w, err)
 		return
 	}
-	platform.JSON(w, 201, map[string]any{"org_id": org.ID, "tier": tier, "redirect": s.Cfg.AppURL + "/dashboard"})
+	out := map[string]any{"org_id": org.ID, "tier": tier, "status": "trialing", "trial_days": int(store.TrialLength.Hours() / 24), "redirect": s.Cfg.AppURL + "/dashboard"}
+	if in.Plan == "growth" || in.Plan == "importer_hub" || (in.Plan == "starter" && !in.Sandbox) {
+		// They picked a paid plan on the pricing page: offer checkout right away (the trial still applies if they skip).
+		out["checkout"] = s.Cfg.PublicURL + "/billing/checkout?plan=" + in.Plan
+	}
+	platform.JSON(w, 201, out)
 }
 
 /* ------------------------------------------------------------------ */
@@ -1032,4 +1187,17 @@ func (s *Server) vaultLogout(w http.ResponseWriter, r *http.Request) {
 func (s *Server) fail(w http.ResponseWriter, err error) {
 	slog.Error("auth-api", "err", err)
 	platform.Error(w, 500, "internal_error")
+}
+
+func (s *Server) mailError(w http.ResponseWriter, err error) {
+	if errors.Is(err, errMailUnavailable) {
+		platform.Error(w, 503, "email_delivery_unavailable")
+		return
+	}
+	if errors.Is(err, errMailSend) {
+		slog.Error("mail delivery failed", "err", err)
+		platform.Error(w, 503, "email_send_failed")
+		return
+	}
+	s.fail(w, err)
 }

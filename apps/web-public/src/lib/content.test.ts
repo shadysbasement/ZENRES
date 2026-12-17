@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { TIERS, COMPARISON, cbamExposure, formatPrice, CORRIDORS, FREIGHT_STAGES, JOURNEY, PILLARS, DISCLAIMERS } from './content';
+import { TIERS, COMPARISON, cbamExposure, formatPrice, CORRIDORS, FREIGHT_STAGES, JOURNEY, PILLARS, DOMESTIC_STAGES, DOMESTIC_PILLARS, DISCLAIMERS } from './content';
 
 describe('commercial terms match the blueprint', () => {
 	it('prices and annual 2-months-free', () => {
@@ -20,10 +20,12 @@ describe('commercial terms match the blueprint', () => {
 });
 
 describe('landing content', () => {
-	it('has 4 pillars, 8 journey steps and 8 FreightLink stages', () => {
+	it('has 4 pillars, 8 journey steps, 8 FreightLink stages, 5 domestic stages and 3 domestic pillars', () => {
 		expect(PILLARS).toHaveLength(4);
 		expect(JOURNEY).toHaveLength(8);
 		expect(FREIGHT_STAGES).toHaveLength(8);
+		expect(DOMESTIC_STAGES).toHaveLength(5);
+		expect(DOMESTIC_PILLARS).toHaveLength(3);
 	});
 	it('uses the blueprint 180 L vs 140 L fuel example on Delhi → Mumbai, re-dispatched to Pune', () => {
 		const c = CORRIDORS.find((x) => x.id === 'DEL-BOM')!;

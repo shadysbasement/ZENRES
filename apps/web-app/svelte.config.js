@@ -6,7 +6,7 @@ import { vitePreprocess } from '@sveltejs/vite-plugin-svelte';
 const config = {
 	preprocess: vitePreprocess(),
 	kit: {
-		adapter: process.env.VERCEL ? vercelAdapter() : nodeAdapter({ out: 'build' }),
+		adapter: process.env.VERCEL ? vercelAdapter({runtime:'nodejs22.x'}) : nodeAdapter({ out: 'build' }),
 		alias: {
 			$design: '../../packages/design/src'
 		},
@@ -18,7 +18,7 @@ const config = {
 				'style-src': ['self', 'unsafe-inline'],
 				'img-src': ['self', 'data:', 'blob:'],
 				'font-src': ['self', 'data:'],
-				'connect-src': ['self'],
+				'connect-src': ['self', ...(process.env.ASPN_LOCAL === '1' ? ['http://127.0.0.1:5186'] : [])],
 				'worker-src': ['self', 'blob:'],
 				'frame-ancestors': ['none'],
 				'base-uri': ['self'],

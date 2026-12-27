@@ -29,3 +29,8 @@ services/bin/
 
 # Local tooling
 .claude/launch.json
+
+# Local VM runtime, disks, keys, and backups
+.local-vm/
+.aspn-local/
+/apps/web-app/static/aspn-ocr/

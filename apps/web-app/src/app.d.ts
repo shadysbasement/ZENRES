@@ -5,6 +5,7 @@ declare global {
 			code?: string;
 		}
 		interface Locals {
+			aspnOnly?: boolean;
 			opsAdmin: { handle: string; fingerprint: string } | null;
 			user: {
 				id: string;

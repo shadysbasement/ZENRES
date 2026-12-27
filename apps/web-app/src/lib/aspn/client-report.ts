@@ -3,7 +3,7 @@ import {convert,type Currency} from './currency';
 import type {ProductPricingAnalysis} from './pricing';
 import { analyze, finalFigures, type Review } from './review';
 
-export type Result = { row: Review; analysis: ProductPricingAnalysis; cost: number; price: number };
+export type Result = { row: Review; analysis: ProductPricingAnalysis; cost: number; expenses?: number; desiredMargin?: number; price: number };
 async function thumbnail(src: string): Promise<string> {
 	if (typeof Image === 'undefined' || typeof document === 'undefined') {
 		return src;
@@ -36,7 +36,7 @@ export function clientReport(results:Result[]){
  return render(results,false);
 }
 
-type Entry=Pick<Result,'row'|'analysis'> & Partial<Pick<Result,'cost'|'price'>>;
+type Entry=Pick<Result,'row'|'analysis'> & Partial<Pick<Result,'cost'|'price'|'expenses'|'desiredMargin'>>;
 
 async function render(entries:Entry[],comparison:boolean){
  const pdf=await PDFDocument.create();
@@ -120,29 +120,26 @@ async function render(entries:Entry[],comparison:boolean){
    const names=lines(p.name,325,25,serif);
    if(names.length<=2)names.forEach((name,j)=>text(name,214,119+25*j,25,serif,ink,325));
    else lines(p.name,325,12,serif).forEach((name,j)=>text(name,214,118+12*j,12,serif,ink,325));
-   text('Unit cost   '+money(a.manufacturingPrice)+'     /     Target margin   '+pct(a.targetMarginPct),214,180,10,bold,ink,334);
-   text('Fees   '+pct(a.feePct)+'     /     '+(p.currentPrice?'Entered price':'Derived price')+'   '+money(a.currentPrice),214,198,10,regular,muted,334);
+   text('Cost '+money(a.manufacturingPrice)+'  +  Expenses '+money(a.additionalExpenses)+'   /   Target '+pct(a.targetMarginPct),214,180,10,bold,ink,334);
+   text('Fees   '+pct(a.feePct)+'     /     '+(p.currentPrice?'Entered price':'Estimated price')+'   '+money(a.currentPrice),214,198,10,regular,muted,334);
    text(p.sku?'SKU   '+p.sku:p.image.startsWith('data:')?'Embedded product image':'Image   '+p.image,214,217,8.5,regular,muted,334);
   }
   if(!comparison){
    const {cost,price}=entry;
    if(cost===undefined||price===undefined)throw Error('Final values missing');
-   const final=finalFigures(cost,price,a.feePct);
+   const final=finalFigures(cost,price,a.feePct,entry.expenses??a.additionalExpenses,a.targetMarginPct);
    if(!final)throw Error('Check final figures');
    start(index,'PRICING REVIEW');
    hero();
    text('01    /    OBJECTIVE',36,264,9,bold,teal);
    text(a.objective==='sell_competitor'?'Compete on price':'Increase existing product sales',36,279,23,serif);
-   const change=Math.round((a.recommendedPrice-a.currentPrice)*100)/100;
-   const action=change>0?'Increase':change<0?'Decrease':'No change';
-   const delta=change?(' by '+money(Math.abs(change))+(a.currentPrice?' ('+pct(Math.abs(change)/a.currentPrice*100)+')':'')):'';
-   const basis=!benchmark?'Only cost and margin data were available.':!a.feasible?'The viable price floor limits the market comparison.':
-    a.recommendedPrice===benchmark.median?'The recommended price matches the market median.':'The suggested test price respects the minimum viable price.';
-   paragraph(action+delta+' from the '+(p.currentPrice?'entered':'derived')+' price. '+basis,36,311,522,10.5);
+   text('Drop '+money(a.priceDropAmount)+' ('+pct(a.priceDropPct)+')    /    Increase '+money(a.priceIncreaseAmount)+' ('+pct(a.priceIncreasePct)+')',36,309,10,bold,ink,521);
+   text(a.note,36,327,9,regular,muted,520);
+   const ceiling=a.recommendedManufacturingPrice;
    const metrics:[string,string,string][]=[
     ['RECOMMENDED PRICE',money(a.recommendedPrice),alternate(a.recommendedPrice)],
     ['MARGIN',pct(a.suggestedMarginPct),'At original cost'],
-    ['COST CEILING',money(a.recommendedManufacturingPrice),alternate(a.recommendedManufacturingPrice)],
+    ['COST CEILING',ceiling===null?'Infeasible':money(ceiling),ceiling===null?'':alternate(ceiling)],
     ['BREAK-EVEN',money(a.breakEvenFloor),alternate(a.breakEvenFloor)]
    ];
    metrics.forEach(([label,value,note],j)=>{
@@ -153,11 +150,12 @@ async function render(entries:Entry[],comparison:boolean){
     text(note,x+10,406,9,regular,muted,108);
    });
    text('02    /    COST AND MARGIN',36,454,9,bold,teal);
-   const reduction=Math.max(0,a.manufacturingPrice-a.recommendedManufacturingPrice);
-   const room=a.recommendedManufacturingPrice-a.manufacturingPrice;
-   paragraph((reduction?'Reduce unit cost by '+money(reduction)+' to keep the target margin.':'No reduction needed. The current cost is '+money(room)+' below the ceiling.')+
-     ' The cost ceiling preserves a '+pct(a.targetMarginPct)+' margin at the recommended price.',36,472,520);
-   text('Minimum viable price   '+money(a.minViablePrice)+'     /     Maximum manufacturing cost   '+money(a.recommendedManufacturingPrice),36,518,9.5,bold,ink,521);
+   const reduction=a.costReductionAmount;
+   text(reduction===null?'Target margin is infeasible even with zero manufacturing cost.':
+    'Required manufacturing cost reduction   '+money(reduction)+'   ('+(a.costReductionPct===null?'N/A':pct(a.costReductionPct))+')',36,472,10,regular,ink,521);
+   text('Original total cost '+money(a.totalCost)+'   /   Recommended fee '+money(a.platformFee)+'   /   Unit profit '+money(a.unitProfit),36,490,9,regular,muted,521);
+   text('Minimum viable price '+money(a.minViablePrice)+'   /   Target price '+money(a.targetPrice)+'   /   Maximum manufacturing cost '+(ceiling===null?'Infeasible':money(ceiling)),36,508,9,bold,ink,521);
+   if(entry.desiredMargin!==undefined)text('Desired final margin '+pct(entry.desiredMargin),36,526,9,regular,muted);
    box(36,551,523,133,ink);
    text('03    /    FINAL CLIENT FIGURES',52,565,9,bold,peach);
    text('Margin: '+pct(final.margin),410,562,12,bold,paper,130);
@@ -168,9 +166,9 @@ async function render(entries:Entry[],comparison:boolean){
     text(money(value),x,606,18,bold,paper,150);
     text(alternate(value),x,631,10,regular,peach,148);
    });
-   text('Unit profit = selling price less manufacturing cost and '+pct(a.feePct)+' fees.',52,658,9,regular,paper);
+   text('Expenses '+money(final.expenses)+'   /   Total cost '+money(final.total)+'   /   Platform fee '+money(final.platformFee)+' ('+pct(a.feePct)+')',52,658,9,regular,paper,486);
    text('04    /    WHAT TO CHECK',36,707,9,bold,teal);
-   const risk=final.profit<0?'The final price results in a loss. ':final.margin<a.targetMarginPct?'The final margin falls below your target. ':'';
+   const risk=final.profit<0?'The final price results in a loss. ':!final.meetsTarget?'The final margin falls below your target. ':'';
    paragraph(risk+(benchmark?'Compare specifications and delivery terms before adopting the price. Review the offers on the next page.':'No comparable prices were available. Treat these figures as cost estimates only.')+' Sales volume is not forecast.',36,726,522);
   }
   function evidenceHeader(continued=false){

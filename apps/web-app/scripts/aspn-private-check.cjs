@@ -74,6 +74,17 @@ async function run(){
     }
     console.log(typeof file==='string'?file:'scan',await page.locator('#analysis img').count(),'photos');
     await page.getByText('Compete on price →').click();
+    if(file===process.env.ASPN_TEST_PDF){
+     await page.getByLabel(/Final unit cost/).fill('480');
+     await page.getByLabel(/Final expenses/).fill('20');
+     await page.getByLabel(/Final margin %/).fill('20');
+     assert.equal(await page.getByLabel(/Final selling price/).inputValue(),'625');
+     await page.getByLabel(/Final expenses/).fill('24');
+     assert.equal(await page.getByLabel(/Final selling price/).inputValue(),'630');
+     await page.getByLabel(/Final selling price/).fill('500');
+     assert.equal(await page.getByLabel(/Final margin %/).inputValue(),'');
+     await page.getByText('This scenario loses money per unit.').waitFor({timeout:3000});
+    }
     await page.getByText('Create final report').click();
     await page.getByText('Final report created').waitFor({timeout:5000});
     assert.ok(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth));

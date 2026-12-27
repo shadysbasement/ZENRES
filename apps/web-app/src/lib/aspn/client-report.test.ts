@@ -119,3 +119,12 @@ it('keeps source rows on continuation pages and handles missing comparisons',asy
  const urls=execFileSync('pdfinfo',['-url','-'],{input:Buffer.from(bytes),encoding:'utf8'});
  expect(urls.match(/https:\/\/example.com/g)).toHaveLength(28);
 });
+
+it('prints corrected price protection, cost reduction and final expenses independently',async()=>{
+ const row=addOffer(createReview({row:1,name:'Finance example',image:'',manufacturingPrice:500,
+  currentPrice:800,feePct:15,profitMarginPct:20}),{name:'Table',source:'Amazon',price:700});
+ const analysis=analyze(row,'sell_competitor');
+ const text=extractPdfText(await clientReport([{row,analysis,cost:480,expenses:20,price:700.1}]));
+ for(const expected of ['INR 588.23','INR 769.23','INR 625.00','INR 45.00','(9%)','INR 105.02','INR 95.08','13.58%'])
+  expect(text).toContain(expected);
+});

@@ -12,6 +12,7 @@ it('imports mixed batches and rejects inconsistent currency within a row',()=>{
 it('requires valid quotes for cross-currency conversion and preserves cents',()=>{
  expect(convert(120,'USD','INR',fx)).toBe(9600);
  expect(convert(9601,'INR','USD',fx)).toBe(120.01);
+ expect(convert(100.03,'USD','INR',{...fx,rate:83.5})).toBe(8352.51);
  expect(()=>convert(99,'USD','INR')).toThrow();
  expect(validRate({...fx,rate:0})).toBe(false);
 });

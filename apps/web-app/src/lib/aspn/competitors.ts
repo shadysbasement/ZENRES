@@ -1,3 +1,4 @@
+import {convertPair,type Exchange} from './currency';
 export type MarketplaceSource =
 	| 'Amazon'
 	| 'Flipkart'
@@ -38,7 +39,7 @@ const SOURCE_RULES: [MarketplaceSource, RegExp][] = [
 	['JioMart', /\bjiomart\b|jiomart\.com/i]
 ];
 
-const roundPaise = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+
 
 export function normalizeSource(
 	rawSource = '',
@@ -63,7 +64,8 @@ export function normalizeCompetitorOffers(raw: RawCompetitorOffer[], currency: '
 		if (entry.currency && entry.currency.trim().toUpperCase() !== currency) continue;
 		if (!Number.isFinite(entry.price) || entry.price <= 0 || entry.price > 999_999_999) continue;
 
-		const price = roundPaise(entry.price);
+		const price = entry.price;
+		if (!/^\d+(?:\.\d{1,2})?$/.test(String(price))) continue;
 		const url = typeof entry.url === 'string' ? entry.url.trim() : '';
 		const { source, sourceLabel } = normalizeSource(entry.source ?? '', url);
 		const dedupKey = `${source}:${url || `${name.toLowerCase()}:${price}`}`;
@@ -76,12 +78,12 @@ export function normalizeCompetitorOffers(raw: RawCompetitorOffer[], currency: '
 	return out.sort((a, b) => a.price - b.price || a.source.localeCompare(b.source));
 }
 
-function medianOf(sorted: number[]): number {
+export function medianOf(sorted: number[], exchange?:Exchange): number {
 	const mid = Math.floor(sorted.length / 2);
-	return roundPaise((sorted[mid] + sorted[sorted.length - mid - 1]) / 2);
+	return convertPair(sorted[mid],sorted[sorted.length-mid-1],exchange);
 }
 
-export function summarizeBySource(offers: CompetitorOffer[]): SourceSummary[] {
+export function summarizeBySource(offers: CompetitorOffer[], exchange?:Exchange): SourceSummary[] {
 	const grouped = new Map<MarketplaceSource, number[]>();
 	for (const offer of offers) {
 		const list = grouped.get(offer.source) ?? [];
@@ -95,9 +97,9 @@ export function summarizeBySource(offers: CompetitorOffer[]): SourceSummary[] {
 		summaries.push({
 			source,
 			count: sorted.length,
-			minPrice: sorted[0],
-			medianPrice: medianOf(sorted),
-			maxPrice: sorted[sorted.length - 1]
+			minPrice: convertPair(sorted[0],sorted[0],exchange),
+			medianPrice: medianOf(sorted,exchange),
+			maxPrice: convertPair(sorted[sorted.length-1],sorted[sorted.length-1],exchange)
 		});
 	}
 

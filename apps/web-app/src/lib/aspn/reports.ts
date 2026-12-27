@@ -31,7 +31,10 @@ const REPORT_HEADER = [
 	'suggested_margin_pct',
 	'recommended_manufacturing_price_inr',
 	'feasible',
-	'note'
+	'note',
+	'additional_expenses_inr', 'total_cost_inr', 'target_price_inr', 'minimum_viable_price_inr',
+	'current_price_estimated', 'price_increase_inr', 'price_increase_pct', 'platform_fee_inr',
+	'unit_profit_inr', 'cost_reduction_inr', 'cost_reduction_pct'
 ];
 
 export function buildAnalysisCsv(items: ProductPricingAnalysis[]): string {
@@ -60,9 +63,13 @@ export function buildAnalysisCsv(items: ProductPricingAnalysis[]): string {
 				csvCell(item.priceDropAmount.toFixed(2)),
 				csvCell(item.priceDropPct.toFixed(2)),
 				csvCell(item.suggestedMarginPct.toFixed(2)),
-				csvCell(item.recommendedManufacturingPrice.toFixed(2)),
+				csvCell(item.recommendedManufacturingPrice?.toFixed(2) ?? 'Infeasible'),
 				csvCell(item.feasible ? 'yes' : 'no'),
-				csvCell(item.note)
+				csvCell(item.note),
+				...[item.additionalExpenses, item.totalCost, item.targetPrice, item.minViablePrice].map(v=>csvCell(v.toFixed(2))),
+				csvCell(item.currentEstimated?'yes':'no'),
+				...[item.priceIncreaseAmount, item.priceIncreasePct, item.platformFee, item.unitProfit,
+					item.costReductionAmount, item.costReductionPct].map(v=>csvCell(v?.toFixed(2)??'N/A'))
 			].join(',')
 		);
 	}
@@ -123,7 +130,7 @@ export function buildAnalysisPdf(
 		}
 		reportLines.push({ text: `   Goal: ${goalLabel}` });
 		reportLines.push({
-			text: `   Entered Mfg Cost: ${code} ${item.manufacturingPrice.toFixed(2)} | Target Margin: ${item.targetMarginPct.toFixed(1)}% | Fee: ${item.feePct.toFixed(1)}% | Floor: ${code} ${item.breakEvenFloor.toFixed(2)}`
+			text: `   Entered Mfg Cost: ${code} ${item.manufacturingPrice.toFixed(2)} | Target Margin: ${item.targetMarginPct.toFixed(2)}% | Fee: ${item.feePct.toFixed(2)}% | Floor: ${code} ${item.breakEvenFloor.toFixed(2)}`
 		});
 		if (item.competitive) {
 			const src = item.competitive.sources
@@ -139,11 +146,18 @@ export function buildAnalysisPdf(
 			reportLines.push({ text: '   Market Range: No competitor offers supplied' });
 		}
 		reportLines.push({
-			text: `   Recommended Price: ${code} ${item.recommendedPrice.toFixed(2)} | Price Drop: ${code} ${item.priceDropAmount.toFixed(2)} (${item.priceDropPct.toFixed(1)}%)`
+			text: `   Recommended Price: ${code} ${item.recommendedPrice.toFixed(2)} | Price Drop: ${code} ${item.priceDropAmount.toFixed(2)} (${item.priceDropPct.toFixed(2)}%)`
 		});
 		reportLines.push({
-			text: `   Suggested Margin: ${item.suggestedMarginPct.toFixed(1)}% | Target Mfg Cost to Keep: ${code} ${item.recommendedManufacturingPrice.toFixed(2)}`
+			text: `   Suggested Margin: ${item.suggestedMarginPct.toFixed(2)}% | Target Mfg Cost to Keep: ${code} ${item.recommendedManufacturingPrice?.toFixed(2) ?? 'Infeasible'}`
 		});
+		reportLines.push(
+			{ text: `   Expenses: ${code} ${item.additionalExpenses.toFixed(2)} | Total cost: ${code} ${item.totalCost.toFixed(2)}` },
+			{ text: `   Target: ${code} ${item.targetPrice.toFixed(2)} | Minimum viable: ${code} ${item.minViablePrice.toFixed(2)}` },
+			{ text: `   Current${item.currentEstimated?' (estimated)':''}: ${code} ${item.currentPrice.toFixed(2)} | Increase: ${code} ${item.priceIncreaseAmount.toFixed(2)} (${item.priceIncreasePct}%)` },
+			{ text: `   Platform fee: ${code} ${item.platformFee.toFixed(2)} | Profit: ${code} ${item.unitProfit.toFixed(2)}` },
+			{ text: `   Cost reduction: ${item.costReductionAmount===null?'Infeasible':code+' '+item.costReductionAmount.toFixed(2)} (${item.costReductionPct===null?'N/A':item.costReductionPct+'%'})` }
+		);
 		for (const line of wrapLine(`   Summary: ${item.note}`)) {
 			reportLines.push({ text: line });
 		}

@@ -1,3 +1,4 @@
+import {minor,major,protectedPrice} from './money';
 import {safeQuery} from '../../../../../scripts/aspn-paperclip/policy.mjs';
 import {matchHint,shoppingOffers,type Review} from './review';
 import type {CompetitorOffer,RawCompetitorOffer} from './competitors';
@@ -81,7 +82,8 @@ export async function research(row:Review,search:Lookup=lookup){
  return {offers,evidence:rulesOnly&&offers.length?evidence+' · Rule-based matches only. Check variants.':evidence,checkedAt:new Date().toISOString()};
 }
 
-export function priceForMargin(cost:number,margin:number,fee:number){
- if(!Number.isFinite(cost)||cost<=0||!Number.isFinite(margin)||margin<0||margin+fee>=100)return null;
- return Math.ceil((cost/(1-(fee+margin)/100)-1e-10)*100)/100;
+export function priceForMargin(cost:number,margin:number,fee:number,expenses=0){
+ try{
+  return major(protectedPrice(minor(cost)+minor(expenses),minor(fee),minor(margin)));
+ }catch{return null}
 }

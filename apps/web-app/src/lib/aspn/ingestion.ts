@@ -8,6 +8,7 @@ export interface IngestedProduct {
 	row: number;
 	name: string;
 	manufacturingPrice: number;
+	additionalExpenses?: number;
 	profitMarginPct: number;
 	feePct: number;
 	image: string;
@@ -28,7 +29,9 @@ export interface IngestionResult {
 const IMAGE_EXT_RE = /\.(?:png|jpe?g|webp|gif|bmp|svg)(?:\?.*)?$/i;
 
 function parseMoney(raw: string): number | null {
-	const cleaned = raw.trim().replace(/^(?:₹|rs\.?|inr|US\$|\$|USD)\s*/i, '').replace(/,/g, '');
+	const amount = raw.trim().replace(/^(?:₹|rs\.?|inr|US\$|\$|USD)\s*/i, '');
+	if (amount.includes(',') && !/^(?:\d{1,3}(?:,\d{3})+|\d{1,2}(?:,\d{2})+,\d{3})(?:\.\d{1,2})?$/.test(amount)) return null;
+	const cleaned = amount.replace(/,/g, '');
 	if (!/^\d+(?:\.\d{1,2})?$/.test(cleaned)) return null;
 	const value = Number(cleaned);
 	return Number.isFinite(value) && value >= 0 && value <= 999_999_999 ? value : null;
@@ -103,6 +106,7 @@ function validateRecord(
 	raw: {
 		name: string;
 		cost: string;
+		expenses?: string;
 		currency?: string;
 		margin: string;
 		image: string;
@@ -118,11 +122,23 @@ function validateRecord(
 	const declared=raw.currency?.trim().toUpperCase();
 	if(declared && declared!=='INR' && declared!=='USD')
 		return {error:{row:rowNum,reason:'Currency must be INR or USD.'}};
-	const codes=[declared,denomination(raw.cost),denomination(raw.price??'')].filter(Boolean);
-	if(new Set(codes).size>1)return {error:{row:rowNum,reason:'Use one currency for cost and selling price per product.'}};
+	const codes=[declared,denomination(raw.cost),denomination(raw.expenses??''),denomination(raw.price??'')].filter(Boolean);
+	if(new Set(codes).size>1)return {error:{row:rowNum,reason:'Use one currency for cost, expenses, and selling price per product.'}};
 	const currency=(codes[0]||'INR') as Currency;
 	const manufacturingPrice=parseMoney(raw.cost);
 	if(manufacturingPrice===null)return {error:{row:rowNum,reason:'Invalid manufacturing price. Use USD ($) or INR (₹).'}};
+	let additionalExpenses: number | undefined;
+	if (raw.expenses !== undefined) {
+		if (raw.expenses.trim() === '') {
+			additionalExpenses = 0;
+		} else {
+			const parsedExpenses = parseMoney(raw.expenses);
+			if (parsedExpenses === null) {
+				return { error: { row: rowNum, reason: 'Invalid additional expenses. Use USD ($) or INR (₹).' } };
+			}
+			additionalExpenses = parsedExpenses;
+		}
+	}
 	const profitMarginPct = parsePercent(raw.margin);
 	if (profitMarginPct === null) {
 		return { error: { row: rowNum, reason: `Invalid profit margin % for "${name}".` } };
@@ -161,6 +177,7 @@ function validateRecord(
 		feePct,
 		image: raw.image.trim()
 	};
+	if (additionalExpenses !== undefined) product.additionalExpenses = additionalExpenses;
 	if (raw.sku?.trim()) product.sku = raw.sku.trim().slice(0, 64);
 	if (currentPrice !== undefined) product.currentPrice = currentPrice;
 	return { product };
@@ -189,6 +206,14 @@ export function parseIngestionCsv(csv: string): IngestionResult {
 		'unit_cost',
 		'manufacturing_cost'
 	]);
+	const idxExpenses = findColumn(headers, [
+		'additional_expenses',
+		'additional_expense',
+		'extra_expenses',
+		'extra_cost',
+		'other_expenses',
+		'expenses'
+	]);
 	const idxMargin = findColumn(headers, [
 		'profit_margin',
 		'margin',
@@ -197,9 +222,9 @@ export function parseIngestionCsv(csv: string): IngestionResult {
 		'target_margin'
 	]);
 	const idxImage = findColumn(headers, ['image', 'image_url', 'photo', 'img']);
-	const idxFee = findColumn(headers, ['fee', 'fee_pct', 'platform_fee']);
+	const idxFee = findColumn(headers, ['fee', 'fee_pct', 'platform_fee', 'platform_fee_pct']);
 	const idxSku = findColumn(headers, ['sku', 'product_id', 'code']);
-	const idxPrice = findColumn(headers, ['selling_price', 'price', 'listed_price']);
+	const idxPrice = findColumn(headers, ['current_selling_price', 'current_price', 'selling_price', 'price', 'listed_price']);
 
 	if (idxName < 0 || idxCost < 0 || idxMargin < 0 || idxImage < 0) {
 		return {
@@ -223,6 +248,7 @@ export function parseIngestionCsv(csv: string): IngestionResult {
 			name: row[idxName] ?? '',
 			currency: row[idxCurrency],
 			cost: row[idxCost] ?? '',
+			expenses: idxExpenses >= 0 ? row[idxExpenses] : undefined,
 			margin: row[idxMargin] ?? '',
 			image: row[idxImage] ?? '',
 			fee: idxFee >= 0 ? row[idxFee] : undefined,
@@ -319,12 +345,19 @@ export function parseIngestionPdfText(text: string): IngestionResult {
 		return validateRecord(idx + 1, {
 			name,
 			cost,
+			expenses:
+				fields.additional_expenses ??
+				fields.additional_expense ??
+				fields.extra_expenses ??
+				fields.extra_cost ??
+				fields.other_expenses ??
+				fields.expenses,
 			currency: fields.currency ?? fields.currency_code,
 			margin,
 			image,
-			fee: fields.fee ?? fields.fee_pct ?? fields.platform_fee,
+			fee: fields.fee ?? fields.fee_pct ?? fields.platform_fee ?? fields.platform_fee_pct,
 			sku: fields.sku ?? fields.product_id ?? fields.code,
-			price: fields.selling_price ?? fields.price ?? fields.listed_price
+			price: fields.current_selling_price ?? fields.current_price ?? fields.selling_price ?? fields.price ?? fields.listed_price
 		}, true);
 	};
 

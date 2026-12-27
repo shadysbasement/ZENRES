@@ -78,7 +78,35 @@ Image: https://cdn.example.in/brass.jpg`;
 	expect(stacked.products[0].manufacturingPrice).toBe(1200);
 
 	const usd = parseIngestionPdfText(
-		'Product: Office Table\nManufacturing Price: $120.00\nProfit Margin: 35%\nImage: Office-table_.jpeg'
+		'Product: Office Table\nManufacturing Price: $120.00\nAdditional Expenses: $15.50\nProfit Margin: 35%\nImage: Office-table_.jpeg'
 	);
-	expect(usd.products[0]).toMatchObject({currency:"USD", manufacturingPrice:120});
+	expect(usd.products[0]).toMatchObject({currency:"USD", manufacturingPrice:120, additionalExpenses:15.5});
+});
+
+it('parses additional_expenses in CSV/PDF, defaults empty to 0, and rejects negative/malformed/mixed currency', () => {
+	const csv = `name,cost,additional_expenses,margin,image,currency
+Table A,₹100,₹25.50,20,a.png,INR
+Table B,₹100,,20,b.png,INR
+Bad Neg,100,-5,20,c.png,INR
+Bad Text,100,abc,20,d.png,INR
+Bad Mix,₹100,$10,20,e.png,`;
+
+	const res = parseIngestionCsv(csv);
+	expect(res.products).toHaveLength(2);
+	expect(res.products[0].additionalExpenses).toBe(25.5);
+	expect(res.products[1].additionalExpenses).toBe(0);
+	expect(res.errors).toHaveLength(3);
+
+	const badPdf = parseIngestionPdfText(
+		'Product: Bad\nManufacturing Price: $100\nAdditional Expenses: ₹10\nProfit Margin: 20%'
+	);
+	expect(badPdf.products).toEqual([]);
+	expect(badPdf.errors).toHaveLength(1);
+});
+
+it('accepts current price and fee labels and rejects malformed expense grouping',()=>{
+ const input=parseIngestionCsv('name,cost,margin,image,additional_expenses,current_price,platform_fee_pct\nA,480,20,a.jpg,20,800,15\nB,480,20,b.jpg,"2,0",800,15');
+ expect(input.products).toHaveLength(1);
+ expect(input.products[0]).toMatchObject({additionalExpenses:20,currentPrice:800,feePct:15});
+ expect(input.errors).toHaveLength(1);
 });

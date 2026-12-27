@@ -7,6 +7,8 @@
  import {research,priceForMargin,ResearchAccessError} from './research';
  import {onMount} from 'svelte';
  import {parseIngestionCsv} from './ingestion';
+ let minMarginPct=$state(5);
+ let discountPct=$state(5);
  let scanned=$state(false);
  import {importPdf} from './import-pdf';
  let comparison=$state<Uint8Array>();
@@ -47,7 +49,7 @@
    return;
   }
   const form=new FormData();
-  form.set('snapshot',JSON.stringify({objective,items:results.map(({row,cost,price})=>({row,cost,price}))}));
+  form.set('snapshot',JSON.stringify({objective,items:results.map(({row,cost,price,expenses,desiredMargin})=>({row,cost,price,expenses,desiredMargin}))}));
   form.set('original',original);
   form.set('comparison',new Blob([new Uint8Array(comparison)]));
   form.set('final_pdf',new Blob([new Uint8Array(report)]));
@@ -69,8 +71,10 @@
    const saved:{objective:ClientObjective;items:Omit<Result,'analysis'>[]}=await res.json();
    const restored=saved.items.map(item=>{
     item.row.market??='INR';
-    return {...item,analysis:analyze(item.row,saved.objective)};
+    return {...item,expenses:item.expenses??item.row.product.additionalExpenses??0,analysis:analyze(item.row,saved.objective)};
    });
+   minMarginPct=restored[0]?.row.minMarginPct??5;
+   discountPct=restored[0]?.row.discountPct??5;
    objective=saved.objective;
    results=restored;rows=results.map(r=>r.row);errors=[];invalidMargin=[];go(3);
   }catch{message='Unable to reopen this revision.'}finally{busy=false}
@@ -173,13 +177,28 @@
  }
  function calculate(goal:ClientObjective){
   try{
+  if(!Number.isFinite(minMarginPct)||!Number.isFinite(discountPct))throw Error('Enter both pricing percentages.');
   invalidMargin=[];report=undefined;objective=goal;
   results=rows.map(row=>{
+   row.minMarginPct=minMarginPct;row.discountPct=discountPct;
    const analysis=analyze(row,goal);
-   return {row,analysis,cost:Math.min(analysis.manufacturingPrice,analysis.recommendedManufacturingPrice),price:analysis.recommendedPrice};
+   return {row,analysis,expenses:analysis.additionalExpenses,cost:Math.min(analysis.manufacturingPrice,analysis.recommendedManufacturingPrice??analysis.manufacturingPrice),price:analysis.recommendedPrice};
   });
   go(3);
   }catch(e){message=String(e)}
+ }
+ function updateFinal(r:Result,i:number,field:'price'|'cost'|'expenses'|'desiredMargin',value:number){
+  if(field==='price'){
+   r.price=value;
+   r.desiredMargin=undefined;
+  }else if(field==='desiredMargin'&&Number.isNaN(value))r.desiredMargin=undefined;
+  else r[field]=value;
+  invalidMargin[i]=false;
+  if(r.desiredMargin!==undefined){
+   const price=priceForMargin(r.cost,r.desiredMargin,r.analysis.feePct,r.expenses);
+   invalidMargin[i]=price===null;
+   if(price!==null)r.price=price;
+  }
  }
  async function finish(){
   busy=true;message='';status='Creating your final report…';
@@ -197,6 +216,7 @@
   setTimeout(()=>URL.revokeObjectURL(link.href),15000);
  }
  function reset(){
+  minMarginPct=5;discountPct=5;
   generation++;signIn=false;needsRate=false;original=undefined;rows=[];results=[];objective=undefined;comparison=report=undefined;
   errors=[];status='';busy=false;go(0);
  }
@@ -263,6 +283,13 @@
    </article>
   {/each}
   <h3>What do you want to achieve?</h3><p>Choose one objective for this batch. You can return to compare another scenario.</p>
+  <details>
+   <summary>Pricing rules for this batch</summary>
+   <div class="row-bar">
+    <label>Minimum margin % (capped at target)<input type="number" min="0" max="99.99" step=".01" bind:value={minMarginPct}/></label>
+    <label>Sales test discount %<input type="number" min="0" max="100" step=".01" bind:value={discountPct}/></label>
+   </div>
+  </details>
   <div class="choices">
    <button onclick={()=>calculate('sell_competitor')}><strong>Compete on price →</strong><p>Match the median of comparable offers where your cost floor allows it.</p></button>
    <button onclick={()=>calculate('increase_sales')}><strong>Increase existing sales →</strong><p>Test a lower price against the market median and viable floor. Sales growth is not guaranteed.</p></button>
@@ -275,39 +302,40 @@
     {@const a=r.analysis}
    {@const base=a.currency??'INR'}
    {@const money=(n:number)=>display(n,base,r.row.fx)}
-   {@const f=finalFigures(r.cost,r.price,a.feePct)}
+   {@const f=finalFigures(r.cost,r.price,a.feePct,r.expenses,a.targetMarginPct)}
    <article>
     <strong>{r.row.product.name}</strong>
-    <p>Current {money(a.currentPrice)} {r.row.product.currentPrice?'':'(derived)'} · {#if a.competitive}Market median {money(a.competitive.median)} · {a.competitive.count} offers {a.competitive.lowConfidence?'· Limited evidence':''}{:else}Cost-based estimate only{/if}</p>
+    <p>Current {money(a.currentPrice)} {a.currentEstimated?'(estimated)':''} · {#if a.competitive}Market median {money(a.competitive.median)} · {a.competitive.count} offers {a.competitive.lowConfidence?'· Limited evidence':''}{:else}Cost-based estimate only{/if}</p>
     <div class="metrics">
      <span>Selling price<b>{money(a.recommendedPrice)}</b></span>
      <span>Margin at current cost<b>{a.suggestedMarginPct}%</b></span>
-     <span>Maximum unit cost<b>{money(a.recommendedManufacturingPrice)}</b></span>
+     <span>Maximum manufacturing cost<b>{a.recommendedManufacturingPrice===null?'Infeasible':money(a.recommendedManufacturingPrice)}</b></span>
     </div>
     <p>{a.note}</p>
-    <p>{#if a.manufacturingPrice-a.recommendedManufacturingPrice>=0.005}Reduce cost by {money(a.manufacturingPrice-a.recommendedManufacturingPrice)} from {money(a.manufacturingPrice)} to retain the {a.targetMarginPct}% target margin.{:else}No cost reduction required.{/if} Fees {a.feePct}%.</p>
+    <p>Break-even {money(a.breakEvenFloor)} · Minimum viable {money(a.minViablePrice)} · Target {money(a.targetPrice)}</p>
+    <p>Drop {money(a.priceDropAmount)} ({a.priceDropPct}%) · Increase {money(a.priceIncreaseAmount)} ({a.priceIncreasePct}%)</p>
+    <p>Original total cost {money(a.totalCost)} including {money(a.additionalExpenses)} expenses · Fee {money(a.platformFee)} ({a.feePct}%) · Profit {money(a.unitProfit)}</p>
+    <p>{#if a.costReductionAmount===null}No manufacturing cost can meet the target at this price.{:else}Cost reduction needed for {a.targetMarginPct}% margin · {money(a.costReductionAmount)} ({a.costReductionPct===null?'N/A':a.costReductionPct+'%'}){/if}</p>
     {#if step===3}
      <div class="row-bar">
-      <label>Final unit cost {symbol(base)}<input type="number" min="0" step=".01" disabled={busy} oninput={()=>invalidMargin[i]=false} bind:value={r.cost}/></label>
-      <label>Final selling price {symbol(base)}<input type="number" min=".01" step=".01" disabled={busy} oninput={()=>invalidMargin[i]=false} bind:value={r.price}/></label>
-      <label>Final margin %<input type="number" min="0" step=".01" disabled={busy} value={f?.margin} onchange={e=>{
-       const price=priceForMargin(r.cost,e.currentTarget.valueAsNumber,a.feePct);
-       invalidMargin[i]=price===null;
-       if(price!==null)r.price=price;
-      }}/></label>
-      {#if invalidMargin[i]}<p role="alert">Enter a positive cost and a margin below {100-a.feePct}%.</p>{/if}
+      <label>Final unit cost {symbol(base)}<input type="number" min="0" step=".01" disabled={busy} value={r.cost} oninput={e=>updateFinal(r,i,'cost',e.currentTarget.valueAsNumber)}/></label>
+      <label>Final expenses {symbol(base)}<input type="number" min="0" step=".01" disabled={busy} value={r.expenses} oninput={e=>updateFinal(r,i,'expenses',e.currentTarget.valueAsNumber)}/></label>
+      <label>Final selling price {symbol(base)}<input type="number" min=".01" step=".01" disabled={busy} value={r.price} oninput={e=>updateFinal(r,i,'price',e.currentTarget.valueAsNumber)}/></label>
+      <label>Final margin % (desired)<input type="number" min="0" step=".01" disabled={busy} value={r.desiredMargin} placeholder="Optional" oninput={e=>updateFinal(r,i,'desiredMargin',e.currentTarget.valueAsNumber)}/></label>
+      {#if invalidMargin[i]}<p role="alert">Use non-negative costs and a desired margin below {100-a.feePct}%.</p>{/if}
      </div>
     {/if}
-    {#if f}<strong>Cost {money(f.cost)} · Price {money(f.price)} · Unit profit {money(f.profit)} · Margin {f.margin}%</strong>
-     {#if f.profit<0}<p role="alert">This scenario loses money per unit.</p>{/if}
-    {:else}<p role="alert">Enter a valid cost and positive selling price.</p>{/if}
+    {#if f&&!invalidMargin[i]}<strong>Cost {money(f.cost)} · Price {money(f.price)} · Unit profit {money(f.profit)} · Actual margin {f.margin}%</strong>
+     <p>Expenses {money(f.expenses)} · Total cost {money(f.total)} · Platform fee {money(f.platformFee)}</p>
+     {#if f.profit<0}<p role="alert">This scenario loses money per unit.</p>{:else if !f.meetsTarget}<p role="alert">Actual margin is below the original target.</p>{/if}
+    {:else if !invalidMargin[i]}<p role="alert">Use non-negative costs and a positive selling price with at most two decimal places.</p>{/if}
    </article>
   {/each}
  {/if}
  {#if message}<p role="alert">{message} {#if signIn}<a target="_blank" rel="noopener" href="https://www.zenres.in/login?next=%2Faspn">Sign in to Zenres</a>{/if}</p>{/if}
  <div class="row-bar">
   {#if step===3&&comparison}<button class="btn" disabled={busy} onclick={()=>go(2)}>Back</button>{/if}
-  {#if step===3}<button class="btn btn-primary" disabled={busy||invalidMargin.some(Boolean)||results.some(r=>!finalFigures(r.cost,r.price,r.analysis.feePct))} onclick={finish}>Create final report</button>
+  {#if step===3}<button class="btn btn-primary" disabled={busy||invalidMargin.some(Boolean)||results.some(r=>!finalFigures(r.cost,r.price,r.analysis.feePct,r.expenses,r.analysis.targetMarginPct))} onclick={finish}>Create final report</button>
   {:else if step===4}
    <button class="btn" disabled={busy} onclick={()=>{report=undefined;go(3)}}>Edit final figures</button>
   {/if}

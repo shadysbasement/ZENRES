@@ -1,0 +1,6 @@
+CREATE TABLE IF NOT EXISTS jobs (
+ id TEXT PRIMARY KEY, query TEXT NOT NULL, market TEXT NOT NULL,
+ due INTEGER NOT NULL, expires INTEGER NOT NULL, attempts INTEGER DEFAULT 0,
+ listings TEXT, result TEXT
+);
+CREATE INDEX IF NOT EXISTS pending ON jobs(due) WHERE result IS NULL;

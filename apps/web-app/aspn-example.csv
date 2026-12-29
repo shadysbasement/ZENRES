@@ -1,0 +1,3 @@
+product_name,manufacturing_price,profit_margin,image,fee_pct,sku
+Demo valve,80,20,valve.jpg,0,DEMO-1
+Demo fan,120,20,fan.jpg,0,DEMO-2

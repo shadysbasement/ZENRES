@@ -17,6 +17,7 @@ export const NAV: { group: string; items: NavItem[] }[] = [
 	{
 		group: 'Operations',
 		items: [
+            { href: '/aspn', label: 'ASPN', icon: 'package', hint: 'Analyse products, market prices and margins' },
 			{ href: '/production', label: 'Production', icon: 'clipboard', hint: 'Work orders from engineering to dispatch' },
 			{ href: '/quality', label: 'Quality Lab', icon: 'flask', hint: 'Coil leak, AMCA fan, CCU run and EN 1886 tests; Top-5 boards' },
 			{ href: '/machines', label: 'Machines', icon: 'wrench', hint: 'OEE, states, preventive maintenance and breakdowns' },
